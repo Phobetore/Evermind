@@ -5,15 +5,18 @@
  *  S1: a call has one line. Each call the host had, and each one a page still open made, is under a key of the day
  *      it began on, and ended there; no line is of a call nobody made. Let through, each judged for the call at
  *      hand and counted (Excuse):
- *      - one a clear took, or that another page took over, found nowhere and left so, as a clear since covers it;
+ *      - one a clear took, or that another page took over, found nowhere and left so, as a clear since covers it; and
+ *        one left running, of a page closed since, whose beginning was on its way as a clear took its end, which
+ *        another page had written: it lands only then, when a phone slept in between;
  *      - one of a page whose link takes more than five seconds for each call of the storage: it creates no key;
  *      - one whose page closed before a write that held its line, or its end, landed, when nobody else can write
  *        it: a pass, a pen or a card; a turn's whose root named it no more, as the page that led it last had let it
  *        go; and a turn's whose conversation went. She closed before it was over, with its end on its way, or no
  *        later than it may wait to be written: 12 s for a call of her own; for a turn she took over 17 s, 27 s when
  *        she asked the host whether it had the call, and a minute more only when it could not say;
- *      - and a line with no call, for a run its page closed just before it sent: its root had said it was about to,
- *        and the host can no longer say that it never had it, its session being over.
+ *      - and a line with no call, for a run its page closed just before it sent, or slept since for as long as a
+ *        session lasts: its root had said it was about to, and the host can no longer say that it never had it, its
+ *        session being over.
  *  S2: a call is ended under one key at most, and a copy of it left running under another is named taken.
  *  S3: the metadata of each key are what its lines add up to.
  *  S4: what Spending says of a period, read from those metadata, is what all its lines add up to.
@@ -89,8 +92,9 @@ export type Called = {
   host: "had" | "refused" | null; sent: number;
   /** The writes that were to put its line down: how many left, and when the first landed. */
   left: number; landed: number | null;
-  /** The last clear that took it, when no line of it came since. `ended`: it took it as one that was. */
-  cleared: { by: Writer; ended: boolean; order: number } | null;
+  /** The last clear that took it, when no line of it came since. `ended`: it took it as one that was. And whether its
+   *  beginning, on its way by then, landed only after: nobody but its own page ends it again. */
+  cleared: { by: Writer; ended: boolean; order: number } | null; late: boolean;
 } & Ended;
 
 /** What each page does of the end of a call: one that took its turn over may do it all before the page that made it,
@@ -107,14 +111,14 @@ type Ended = {
 };
 
 /** Some work of a page on Spending. `ends`: the calls its writes end; `clear`: what it was asked to take, for a
- *  clear, and `noted`, once it said so; `seen`: the keys as it last listed them, for a work that is judged by what it saw;
- *  `failed`: its last call of the storage was; `carried`: when the link of its page carried what it sent, or its
- *  answer. */
+ *  clear, and `noted`, once it said so; `since`: when it was begun, in the books' own count; `seen`: the keys as it last
+ *  listed them, for a work that is judged by what it saw; `failed`: its last call of the storage was; `carried`: when the
+ *  link of its page carried what it sent, or its answer. */
 export type Work = {
-  looks: Look[]; ends: Set<string>; clear: { before: string | null } | null; noted: boolean; seen: Map<string, DayRoot> | null; failed: boolean;
+  looks: Look[]; ends: Set<string>; clear: { before: string | null } | null; noted: boolean; since: number; seen: Map<string, DayRoot> | null; failed: boolean;
   carried: [from: number, to: number][];
 };
-const work = (more: Partial<Work> = {}): Work => ({ looks: [], ends: new Set(), clear: null, noted: false, seen: null, failed: false, carried: [], ...more });
+const work = (more: Partial<Work> = {}): Work => ({ looks: [], ends: new Set(), clear: null, noted: false, since: 0, seen: null, failed: false, carried: [], ...more });
 
 /** How long some intervals last together since an instant, where they overlap counted once. */
 function together(some: readonly [from: number, to: number][], since: number, until: number): number {
@@ -231,7 +235,7 @@ export class Books {
       }),
       spendStore: (real: typeof import("../spendStore")): typeof import("../spendStore") => ({
         ...real,
-        begin: (line) => doing(work(), () => real.begin(line)),
+        begin: (...asked) => doing(work({ since: this.order }), () => real.begin(...asked)),
         end: (line, how = {}) => {
           const { ends, progress } = this.ending(line.id);
           const asked = { by: writer, line, how, order: ++this.order, over: Infinity, standing: null as Line | null, refused: false };
@@ -340,7 +344,7 @@ export class Books {
     const mark = markOf(who);
     const its: Called = {
       id, by, purpose: who.purpose, mark, conversation: who.conversation_id, attempt, day, made: ++this.order, host: null, sent: 0, left: 0,
-      landed: null, cleared: null, ...this.ending(id),
+      landed: null, cleared: null, late: false, ...this.ending(id),
     };
     this.trace?.(`  ${by.name} makes ${short(id)} ${who.purpose} ${attempt} under ${mark?.slice(0, 12)}\n`);
     if (this.calls.has(id)) this.wrong(`S6 ${short(id)} is made twice, the second time by ${by.name}`);
@@ -477,6 +481,7 @@ export class Books {
         const made = this.calls.get(id);
         if (made) {
           made.landed ??= this.order;
+          made.late = !isOver(line) && made.cleared?.ended === true && its !== null && its.since < made.cleared.order;
           made.cleared = null;
         } else if (!this.perhapsNeverSent(writer, id)) this.wrong(`S1 ${writer.name} puts ${short(id)} under ${key}, a call nobody made`);
         const drew = this.drawnBy.get(key);
@@ -494,13 +499,13 @@ export class Books {
 
   /** Whether a page puts down the line of a run that was never sent as it must: it took the turn over, whose page
    *  had said in its root that it was about to send it, and closed; and the host, asked, could not say that it never
-   *  had it, the session being over by itself, or said nothing in time. It may have had it, and been paid for it. */
+   *  had it, the session being over by itself, or said nothing in time. It may have had it, and been paid for it. One
+   *  that is still open slept, when its session is over by itself: it was to write its root again long before. */
   private perhapsNeverSent(writer: Writer, run: string): boolean {
     const turn = this.turns.get(run);
     const answers = (this.statuses.get(run) ?? []).filter(({ by }) => by === writer);
-    return turn !== undefined && turn.asked && turn.by.dead && turn.by !== writer && answers.length > 0
-      && answers.every(({ said }) => said === null || said === "gone" || said === "lost")
-      && (answers.at(-1)!.said === "gone" || this.store.now() - answers[0].at >= ASKING_MS);
+    if (!turn?.asked || turn.by === writer || !answers.length || answers.some(({ said }) => said !== null && said !== "gone" && said !== "lost")) return false;
+    return answers.at(-1)!.said === "gone" || (turn.by.dead && this.store.now() - answers[0].at >= ASKING_MS);
   }
 
   /** Whether a line left running is of a call still under way, by the host's time as a page may measure it. One
@@ -586,7 +591,7 @@ export class Books {
       const ended = its.filter(({ line }) => isOver(line));
       const running = its.filter(({ line }) => !isOver(line));
       if (!ended.length) {
-        const why = this.whyUnwritten(call, false);
+        const why = call.late && call.by.dead ? "cleared" : this.whyUnwritten(call, false);
         if (why) excuse(`left running: ${why}`);
         else this.wrong(`S1 ${said} is never ended, under ${running.map(({ key }) => key).join(" and ")}: ${call.ends.length} ends, ${how(call)}`);
       }
