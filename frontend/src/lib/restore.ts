@@ -1,0 +1,292 @@
+/** The import of what the person has in the browser edition, where an edition takes one. Like the export
+ *  (backup.ts) it is the page's, not Settings': the files go on their way with Settings left. Once they
+ *  are there the import is the server's, and outlives the page: the device keeps its id until its end
+ *  was shown, and a page loaded again finds it where it is. One at a time. */
+import { useSyncExternalStore } from "react";
+import { data, DataError, type Asking, type DataSource, type ImportDone, type ImportPreview, type ImportState } from "@/data";
+import { isUnanswered } from "@/lib/errors";
+import { keepAsking, POLL_MS, RETRY_MS, type Asked } from "@/lib/keepAsking";
+
+export type RestoreSource = NonNullable<DataSource["restore"]>;
+
+/** How far something is, in bytes. */
+interface HowFar { done: number; total: number }
+
+/** `waiting`: Evermind gives no answer for now, and is asked again. `answering`: a yes or a no is on its
+ *  way. `unheard`: the last one got no answer, and the import still waits for it. */
+interface OnServer { waiting: boolean; answering: boolean; unheard: boolean }
+
+export type Restore =
+  | { step: "start" }
+  /** What became of it is being asked: a page loaded again, or files whose sending got no answer. */
+  | { step: "finding"; waiting: boolean }
+  /** `behind`: files sent before are still expected, by a server that takes one import at a time. */
+  | { step: "sending"; at: HowFar | null; behind: boolean }
+  | ({ step: "checking"; at: HowFar } & OnServer)
+  | ({ step: "ready"; preview: ImportPreview } & OnServer)
+  | { step: "writing"; waiting: boolean }
+  | { step: "done"; done: ImportDone }
+  /** Given up: nothing was added. */
+  | { step: "cancelled" }
+  /** It did not go to its end, and nothing is known of why: nothing was added. */
+  | { step: "gone" }
+  /** `names`: those of the files sent, when this page sent them, in their order. */
+  | { step: "failed"; error: unknown; names: readonly string[] };
+
+const KEY = "evermind:import";
+/** What is kept in place of its id while its files are on their way. */
+const SENDING = "sending";
+/** One that waits for an answer changes only when it expires, or from another device. */
+const READY_MS = 10_000;
+/** How long files wait behind others that are still expected: those of a phone that left the network
+ *  keep their place on the server for a minute. */
+const BEHIND_MS = 75_000;
+
+// Replaced, never changed in place: React compares it by identity.
+let current: Restore = { step: "start" };
+let id: string | null = null;
+let names: readonly string[] = [];
+/** The files on their way, until they are there or given up on. */
+let sending: AbortController | null = null;
+/** Whom to ask while somebody looks, and the asking under way. */
+let watching: RestoreSource | null = null;
+let asking: AbortController | null = null;
+const listeners = new Set<() => void>();
+
+function become(next: Restore): void {
+  current = next;
+  for (const listener of [...listeners]) listener();
+}
+
+export const getRestore = (): Restore => current;
+
+/** Its end, which nothing is left to ask about. */
+function over(end: Restore): void {
+  id = null;
+  data.device.remove(KEY);
+  become(end);
+}
+
+const fail = (error: unknown) => over({ step: "failed", error, names });
+const notReceived = () => fail(new DataError("The files did not all arrive.", { kind: "import_not_received" }));
+
+const kindOf = (error: unknown) => (error instanceof DataError ? error.kind : undefined);
+
+/** Shows the import of that id from now on. */
+function follow(its: string): void {
+  id = its;
+  data.device.set(KEY, its);
+  if (current.step !== "finding") become({ step: "finding", waiting: false });
+  look();
+}
+
+// --- The files on their way.
+
+/** Sends the files of an export, unless an import is under way. `labels`: the names the built-in ways
+ *  take when they come as ways of the person's own. */
+export function sendRestore(source: RestoreSource, files: readonly File[], labels: Record<string, string>): void {
+  if (!files.length || ["finding", "sending", "checking", "ready", "writing"].includes(current.step)) return;
+  void send(source, files, labels);
+}
+
+async function send(source: RestoreSource, files: readonly File[], labels: Record<string, string>): Promise<void> {
+  const mine = new AbortController();
+  sending = mine;
+  names = files.map(({ name }) => name);
+  // Once given up on, nothing more is heard of it.
+  const still = (at: HowFar | null, behind = false) => {
+    if (sending === mine) become({ step: "sending", at, behind });
+  };
+  let gone = false;
+  still(null);
+  try {
+    await place(source, files.reduce((sum, { size }) => sum + size, 0), mine.signal, () => still(null, true));
+    if (sending !== mine) return;
+    gone = true;
+    data.device.set(KEY, SENDING);
+    still(null);
+    const made = await source.send(files, labels, (done, total) => still({ done, total }), mine.signal);
+    if (sending === mine) follow(made.id);
+    else source.cancel(made.id).catch(() => {}); // no answer: it waits for half an hour, and ends by itself
+  } catch (error) {
+    if (sending !== mine) return;
+    // With no answer, they may be there all the same.
+    if (gone && isUnanswered(error)) {
+      become({ step: "finding", waiting: false });
+      look();
+    } else if (kindOf(error) === "locked") notReceived();
+    else fail(error);
+  } finally {
+    if (sending === mine) sending = null;
+  }
+}
+
+/** Waits until files of that size would be taken. Files still expected are waited for, as the ones this
+ *  very phone was sending when it lost the network may be. */
+async function place(source: RestoreSource, size: number, signal: AbortSignal, behind: () => void): Promise<void> {
+  for (let waited = 0; ; waited += RETRY_MS) {
+    try {
+      return await source.place(size, { signal, within: data.patience });
+    } catch (error) {
+      if (signal.aborted || !isExpecting(error) || waited >= BEHIND_MS) throw error;
+    }
+    behind();
+    await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
+    if (signal.aborted) throw signal.reason;
+  }
+}
+
+/** Another import is in the way, whose files are not all there. */
+const isExpecting = (error: unknown) => kindOf(error) === "import_running" && !(error as DataError).id;
+
+// --- The import on the server.
+
+/** Keeps what is shown up to date while somebody looks, and finds what this device remembers. Returns
+ *  the way to stop. */
+export function watchRestore(source: RestoreSource): () => void {
+  watching = source;
+  if (current.step === "start" && data.device.get(KEY)) {
+    const kept = data.device.get(KEY);
+    id = kept === SENDING ? null : kept;
+    names = [];
+    become({ step: "finding", waiting: false });
+  }
+  look();
+  return () => {
+    watching = null;
+    asking?.abort();
+  };
+}
+
+/** Asks from now on, when there is something to ask: an answer to what was asked before is not heard. */
+function look(): void {
+  asking?.abort();
+  if (!watching || !["finding", "checking", "ready", "writing"].includes(current.step)) return;
+  asking = new AbortController();
+  void (id ? askAfter(watching, id, asking.signal) : askWhatBecame(watching, asking.signal));
+}
+
+const onWaiting = (waiting: boolean) => {
+  if ("waiting" in current && current.waiting !== waiting) become({ ...current, waiting });
+};
+
+/** A question asked only of a page in sight, for an end nobody saw is not one that was shown. Nothing but
+ *  the two answers it waits for ends it: a proxy before Evermind has an answer of its own while
+ *  Evermind is stopped. */
+const patiently = <T>(ask: (asking: Asking) => Promise<T>) => async (asking: Asking): Promise<T> => {
+  await inSight(asking.signal);
+  try {
+    return await ask(asking);
+  } catch (error) {
+    if (["not_found", "locked"].includes(kindOf(error) ?? "") || asking.signal?.aborted) throw error;
+    throw new DataError("No answer.", { kind: "network", cause: error });
+  }
+};
+
+const inSight = (signal?: AbortSignal) => new Promise<void>((resolve) => {
+  const seen = () => {
+    if (globalThis.document?.visibilityState === "hidden" && !signal?.aborted) return;
+    globalThis.document?.removeEventListener("visibilitychange", seen);
+    signal?.removeEventListener("abort", seen);
+    resolve();
+  };
+  globalThis.document?.addEventListener("visibilitychange", seen);
+  signal?.addEventListener("abort", seen);
+  seen();
+});
+
+/** What became of files whose sending got no answer, or that a page loaded again was sending. */
+async function askWhatBecame(source: RestoreSource, signal: AbortSignal): Promise<void> {
+  const bySender = names.length > 0;
+  const found: Asked<{ id?: string } | null> = await keepAsking(patiently(async (asking) => {
+    try {
+      await source.place(0, asking);
+    } catch (error) {
+      if (kindOf(error) === "import_running") return { id: (error as DataError).id };
+      if (!kindOf(error)?.startsWith("import_")) throw error;
+    }
+    return null;
+  }), { signal, onWaiting, onState: () => {}, again: () => null });
+  if (found.kind !== "ended") return;
+  if (found.state?.id) follow(found.state.id);
+  // Still expected: from this page, whose sending is over, they will not all come. A page that sent
+  // nothing has met another's, and says nothing of it.
+  else if (found.state && !bySender) become({ step: "start" });
+  else notReceived();
+}
+
+/** Where the import is, as long as it changes. One the server does not know was ended by its stop, or
+ *  ended long ago: it was done if, and only if, it is among those that were. */
+async function askAfter(source: RestoreSource, its: string, signal: AbortSignal): Promise<void> {
+  const end = await keepAsking(patiently(async (asking) => {
+    try {
+      return await source.state(its, asking);
+    } catch (error) {
+      const done = kindOf(error) === "not_found" && (await source.done(asking)).find((one) => one.id === its);
+      if (!done) throw error;
+      return { state: "done", done } as ImportState;
+    }
+  }), { signal, onWaiting, onState: show, again: ({ state }) => AGAIN[state] ?? null });
+  if (end.kind === "gone") over({ step: "gone" });
+}
+
+const AGAIN: Partial<Record<ImportState["state"], number>> = { checking: POLL_MS, writing: POLL_MS, ready: READY_MS };
+
+function show({ state, read, total, preview, done, error }: ImportState): void {
+  const unheard = current.step === state && "unheard" in current && current.unheard;
+  const here = { waiting: false, answering: false, unheard };
+  if (state === "checking") become({ step: state, at: { done: read, total }, ...here });
+  else if (state === "ready") become({ step: state, preview: preview!, ...here });
+  else if (state === "writing") become({ step: state, waiting: false });
+  else if (state === "done") over({ step: state, done: done! });
+  else if (state === "cancelled") over({ step: state });
+  else fail(new DataError(error!.error, { kind: error!.kind, params: error!.params }));
+}
+
+/** Says yes or no to the import. `quiet`: there was nothing to say yes to, and nothing is said of it. */
+export async function answerRestore(source: RestoreSource, yes: boolean, { quiet = false } = {}): Promise<void> {
+  if (!id || !("answering" in current) || current.answering) return;
+  // What was asked before the answer would be told after it.
+  asking?.abort();
+  become({ ...current, answering: true });
+  const given = { within: data.patience };
+  let unheard = false;
+  try {
+    if (yes) show(await source.confirm(id, given));
+    else {
+      await source.cancel(id, given);
+      over({ step: quiet ? "start" : "cancelled" });
+    }
+  } catch (error) {
+    // Heard or not, where the import is says what became of the answer.
+    unheard = isUnanswered(error);
+  }
+  if ("answering" in current) become({ ...current, answering: false, unheard });
+  look();
+}
+
+/** Stops the files on their way, or gives up the import they made. */
+export function stopRestore(source: RestoreSource): void {
+  if (current.step !== "sending") return void answerRestore(source, false);
+  // Once they are all gone the server has them, whatever is done here: it is told when it answers.
+  if (!current.at || current.at.done < current.at.total) sending?.abort();
+  sending = null;
+  over({ step: "cancelled" });
+}
+
+/** Shows the import that is in the way of the files chosen. */
+export function showOther(): void {
+  if (current.step !== "failed" || !(current.error instanceof DataError) || !current.error.id) return;
+  names = [];
+  follow(current.error.id);
+}
+
+export function subscribeRestore(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
+export function useRestore(): Restore {
+  // The third reader is for a page drawn without a browser (a test): the same import.
+  return useSyncExternalStore(subscribeRestore, getRestore, getRestore);
+}
