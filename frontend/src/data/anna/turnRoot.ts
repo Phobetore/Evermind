@@ -55,7 +55,8 @@ export type Asked = { at: string; day: string; attempt: number; tokens_in: numbe
 /** `last`: how the last turn ended, with the message it left as it was when nothing of it was kept. */
 export type TurnRoot = {
   turn: TurnRecord | null; last: (TurnFailure & { mode: TurnMode; unwritten?: string | null }) | null;
-  /** The runs of its last turns that the host said it never had (`neverHad`). */
+  /** The runs of its last turns that the host never had: as it told a page that took one over (`neverHad`), or as the
+   *  page that was to send one knew (`release`). */
   never?: string[];
 };
 

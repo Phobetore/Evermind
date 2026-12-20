@@ -67,8 +67,8 @@ function pricesOf(entry: Listed | null): Pick<Line, "model_name" | "price_in" | 
 /** How a call ended, for what its reader knows better than its events. `wrote`: whether anything of it is
  *  used, where that takes more than words having come. `cut`: it did not end on its own, being closed where it
  *  was seen to repeat itself. `error`: what was thrown in place of its end. `unheard`: the host was not read to
- *  its end, and what is said here comes from elsewhere. `turn`: what its root
- *  says of it once this page let its turn go. */
+ *  its end, and what is said here comes from elsewhere. `turn`: of one taken over, what its root says of it once this
+ *  page let its turn go. */
 type How = { stopped?: boolean; wrote?: boolean; cut?: boolean; discarded?: boolean; error?: unknown; unheard?: boolean; turn?: () => ReturnType<typeof became> };
 
 /** The line of one call, as its reader tells it. */
