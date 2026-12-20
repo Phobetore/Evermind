@@ -385,11 +385,11 @@ slept, then cleared from Spending, may come back there when that page wakes. And
 
 It shows less than was taken while the end of a call is not written: its line, `running`,
 counts for nothing until an hour has gone by. Its page tries an end the storage refused again
-every twenty seconds, at once when it is back on the network or on the screen, and before it
-reads Spending. A page closed before that leaves the line `running`, as does one closed within
-about five seconds of its call's end; an hour on, it counts as stopped: its prompt as it was
-estimated, and nothing of what was written. A link where each call of the storage takes some
-half a minute keeps no line.
+every twenty seconds for ten minutes, and at once when it is back on the network or on the
+screen, writes another line, or reads Spending. A page closed before that leaves the line
+`running`, as does one closed within about five seconds of its call's end; an hour on, it
+counts as stopped: its prompt as it was estimated, and nothing of what was written. A link
+where each call of the storage takes some half a minute keeps no line.
 
 A conversation in sight that nobody touches asks the platform nothing on a timer, where
 the self-hosted page glances at its server every five seconds: each glance would be a
