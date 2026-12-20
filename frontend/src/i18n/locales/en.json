@@ -1300,7 +1300,7 @@
       "computed_read": "computed with the service's price",
       "computed_read@anna": "computed at Anna's price",
       "computed_typed": "computed with your price",
-      "estimated": "of which estimated"
+      "estimated": "estimated, among the computed amounts"
     },
     "how": {
       "title": "How it is counted",
