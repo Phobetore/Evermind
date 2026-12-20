@@ -308,7 +308,8 @@ const rich: ImportPreview = {
     characters: { count: 1, named: [{ name: "Wilhelmina von der Nachtigallenschlucht" }] },
     conversations: { count: 30, named: Array.from({ length: 20 }, (_, n) => ({ name: n % 2 ? "" : `The night of the storm ${n}`, character: "The Tide House", versions_lost: false })) },
   },
-  played_as: { persona: "Iris", conversations: 3 },
+  // One word, longer than any line here.
+  played_as: { persona: "Nebelschwadenwandererinnungsvorsitzendenenkelin", conversations: 3 },
   settings_kept: { global_instructions: 1, auto_memory: 1, default_play_style: 1, default_persona: 1, built_in_ways: 2 },
   settings_taken: { global_instructions: 1, default_persona: 1 }, bytes: 1,
 };

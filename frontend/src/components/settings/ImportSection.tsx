@@ -1,6 +1,7 @@
 import { DataError, type ImportCounts, type ImportPreview } from "@/data";
 import { BUILT_IN } from "@/engine";
 import { useI18n, type Translate } from "@/i18n/I18nProvider";
+import { useT } from "@/i18n/useT";
 import { importFailure } from "@/lib/importWords";
 import {
   answerRestore, closeRestore, sendRestore, showOther, stopRestore, useRestore, watchRestore, type Restore, type RestoreSource,
@@ -100,7 +101,9 @@ export function ImportSection({ restore, onDone }: { restore: RestoreSource; onD
       {state.step === "nothing" && (
         <>
           <Preview preview={state.preview} />
-          <button ref={next} type="button" className={clsx(BUTTON, "btn-primary mt-4")} onClick={closeRestore}>{t("common.close")}</button>
+          <button ref={next} type="button" className={clsx(BUTTON, "btn-primary mt-4")} onClick={closeRestore}>
+            {t("common.close")}
+          </button>
         </>
       )}
 
@@ -124,7 +127,7 @@ export function ImportSection({ restore, onDone }: { restore: RestoreSource; onD
 
       {state.step === "done" && (
         <>
-          <Counted counts={state.done.counts} sentence="settings.import.came" />
+          <Listed things={counted(state.done.counts, t)} sentence="settings.import.came" className="mt-2 text-parchment-dim" />
           <div className="mt-4 flex flex-wrap gap-2">
             <Link ref={next} to="/chat" className={clsx(BUTTON, "btn-primary text-center")}>{t("settings.import.see")}</Link>
             {choose}
@@ -186,21 +189,18 @@ function Failed({ error, names, choose, next }: {
 
 const KINDS = ["characters", "personas", "conversations", "ways"] as const;
 
-/** Things in a sentence: "3 personnages, 2 personas et 18 conversations". */
-const listed = (locale: string) => new Intl.ListFormat(locale, { type: "conjunction" });
-
 const FIXED = "\u00a0";
 
-/** How many there are of each kind, and nothing of those there are none of. */
-function Counted({ counts, sentence, comes = true }: { counts: Partial<ImportCounts>; sentence: string; comes?: boolean }) {
+/** Things in a sentence, "3 personnages, 2 personas et 18 conversations", and nothing for none. */
+function Listed({ things, sentence, className }: { things: string[]; sentence: string; className?: string }) {
   const { t, locale } = useI18n();
-  const what = Object.entries(counts).filter(([, count]) => count > 0).map(([kind, count]) => t(`settings.import.count.${kind}`, { count }));
-  if (!what.length) return null;
-  // A number goes to the next line with what it counts, and with the mark that follows: a fixed space
-  // alone would run out of a small screen at the largest text.
-  const pieces = t(sentence, { what: listed(locale).format(what.map((one) => one.replace(/ /g, FIXED))) }).split(" ");
+  if (!things.length) return null;
+  // A number goes to the next line with the word after it, and the mark that follows: a fixed space alone
+  // would run out of a small screen at the largest text.
+  const held = things.map((thing) => thing.replace(/(\d) /, `$1${FIXED}`));
+  const pieces = t(sentence, { what: new Intl.ListFormat(locale, { type: "conjunction" }).format(held) }).split(" ");
   return (
-    <p className={clsx("mt-2", comes && "text-parchment-dim")}>
+    <p className={className}>
       {pieces.map((piece, index) => (
         <Fragment key={index}>
           {piece.includes(FIXED) ? <span className="inline-block">{piece.replaceAll(FIXED, " ")}</span> : piece}{" "}
@@ -210,10 +210,14 @@ function Counted({ counts, sentence, comes = true }: { counts: Partial<ImportCou
   );
 }
 
+/** How many there are of each kind, and nothing of those there are none of. */
+const counted = (counts: Partial<ImportCounts>, t: Translate) =>
+  Object.entries(counts).filter(([, count]) => count > 0).map(([kind, count]) => t(`settings.import.count.${kind}`, { count }));
+
 /** What comes, what does not, and what the person would not expect. */
 function Preview({ preview }: { preview: ImportPreview }) {
-  const { t, locale } = useI18n();
-  const of = (fate: "new" | "same" | "copies") => Object.fromEntries(KINDS.map((kind) => [kind, preview[kind][fate]]));
+  const t = useT();
+  const of = (fate: "new" | "same" | "copies") => counted(Object.fromEntries(KINDS.map((kind) => [kind, preview[kind][fate]])), t);
   const { incomplete, played_as, settings_kept, settings_taken, images_missing } = preview;
   // Those a person may be told of, by name: a server newer than this page may name others.
   const kept = (["global_instructions", "auto_memory", "default_play_style", "default_persona", "built_in_ways"] as const)
@@ -227,20 +231,24 @@ function Preview({ preview }: { preview: ImportPreview }) {
   }
   if (images_missing) missing.push({ told: t("settings.import.missingImages", { count: images_missing }) });
 
+  const comes = "mt-2 text-parchment-dim";
   return (
-    <>
-      <Counted counts={of("new")} sentence="settings.import.new" />
-      <Counted counts={of("copies")} sentence="settings.import.copies" />
-      <Counted counts={{ messages: preview.messages, facts: preview.facts, images: preview.images }} sentence="settings.import.with" />
-      <Counted counts={of("same")} sentence="settings.import.same" comes={false} />
+    <div>
+      <Listed things={of("new")} sentence="settings.import.new" className={comes} />
+      <Listed things={of("copies")} sentence="settings.import.copies" className={comes} />
+      <Listed
+        things={counted({ messages: preview.messages, facts: preview.facts, images: preview.images }, t)}
+        sentence="settings.import.with" className={comes}
+      />
+      <Listed things={of("same")} sentence="settings.import.same" className="mt-2" />
       {missing.length > 0 && <Shortfalls told={missing} />}
       {played_as && (
-        <p className="mt-3">
+        <p className="mt-3 [overflow-wrap:anywhere]">
           {t("settings.import.playedAs", { count: played_as.conversations, persona: isolated(played_as.persona || t("chatList.untitled")) })}
         </p>
       )}
       {taken.map((name) => <p key={name} className="mt-3">{t(`settings.import.taken.${name}`)}</p>)}
-      {kept.length > 0 && <p className="mt-3">{t("settings.import.kept", { what: listed(locale).format(kept) })}</p>}
-    </>
+      <Listed things={kept} sentence="settings.import.kept" className="mt-3" />
+    </div>
   );
 }

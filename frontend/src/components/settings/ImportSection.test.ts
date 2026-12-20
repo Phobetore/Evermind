@@ -301,7 +301,24 @@ describe("what an import brings, before anything is added", () => {
     expect(words(html)).toContain("Evening 20 · Vane and 5 more");
   });
 
+  // At the end of a line, a number would be read without what it counts.
+  test.each([
+    ["en", "3 characters,", "1,234 conversations,", "4,210 messages,", "2 changed"],
+    ["fr", "3 personnages,", "1 234 conversations", "4 210 messages,", "2 façons"],
+    ["de", "3 Charaktere,", "1.234 Unterhaltungen", "4.210 Nachrichten,", "2 geänderte"],
+  ] as const)("a number keeps to the line of what it counts, and of the mark after it, in %s", (locale, ...held) => {
+    const html = drawn(ready(brings({
+      conversations: { ...nothing, new: 1234 }, ways: { ...nothing, new: 2 }, settings_kept: { auto_memory: 1, built_in_ways: 2 },
+    })), locale);
+    const together = [...html.matchAll(/<span class="inline-block">(.*?)<\/span>/g)].map(([, inside]) => words(inside));
+    for (const one of held) expect(together).toContain(one);
+    // The rest of a long name is free to go on.
+    expect(together.filter((one) => one.split(" ").length > 3)).toEqual([]);
+  });
+
   test("says who plays the conversations that have nobody", () => {
+    // A name written right to left leaves the sentence around it where it is.
+    expect(drawn(ready(brings({ played_as: { persona: "דן", conversations: 3 } })))).toContain("\u2068דן\u2069");
     expect(words(drawn(ready(brings({ played_as: { persona: "Iris", conversations: 3 } })))))
       .toContain("3 conversations have no persona: you will play them as Iris, your default persona here.");
     expect(words(drawn(ready(brings({ played_as: { persona: "Iris", conversations: 1 } })))))
