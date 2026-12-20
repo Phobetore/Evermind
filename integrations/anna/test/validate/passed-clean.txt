@@ -1,0 +1,2 @@
+[validate] @anna-ai/app-schema dispatcher_version=0.41.0  (/usr/local/lib/node_modules/@anna-ai/cli/node_modules/@anna-ai/app-schema)
+✓ validate passed

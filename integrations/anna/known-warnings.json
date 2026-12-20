@@ -2,9 +2,9 @@
   "warnings": [
     {
       "id": "clipboard-read",
-      "all": ["clipboard.readText(", "clipboard-read"],
+      "all": ["browser-permissions:", "bundle calls navigator.clipboard.read but", "\"clipboard-read\" is not declared in ui.browser_permissions"],
       "source": "frontend/src/components/ai/AddAiFlow.tsx:411",
-      "reason": "The self-hosted edition's \"My AIs\" screen offers to paste a key from the clipboard. That screen is never shown in the browser edition, where the host provides the models, but its module is shared and ships in the build."
+      "reason": "The self-hosted edition's \"My AIs\" screen offers to paste a key from the clipboard (navigator.clipboard.readText, which the tool reports as navigator.clipboard.read). That screen is never shown in the browser edition, where the host provides the models, but its module is shared and ships in the build. Declaring the permission would grant a reading of the clipboard nothing in this edition needs."
     }
   ]
 }

@@ -2,33 +2,35 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { hostOf, type AnnaHost, type AnnaStorage, type Runtime } from "./host";
 
-/** The manifest grants what the edition asks of the host, and nothing more. The platform's own
- *  check looks for `anna.<space>.<method>(` in the package, which minified code never holds: this
- *  test does that work, on the one file that talks to the platform. */
+/** What the edition asks of the host, and that the manifest asks nothing for it. Since the
+ *  platform's manifest schema 4, the host's models, an app's own storage and agent sessions are
+ *  open to every installed app without a word in the manifest; it names only what involves
+ *  someone else, and the edition needs none of that. So what the door reaches is held here, to a
+ *  list: the platform's own check looks for `anna.<space>.<method>(` in the package, which
+ *  minified code never holds, and this test does that work on the one file that talks to it. */
 
 type Manifest = {
-  ui: {
-    host_api: {
-      llm?: string[];
-      storage?: string[];
-      agent?: { session?: { auto?: boolean }; tools?: string[] };
-    } & Record<string, unknown>;
-  } & Record<string, unknown>;
+  ui: Record<string, unknown>;
 } & Record<string, unknown>;
 
 const manifest = JSON.parse(
   readFileSync(new URL("../../../../integrations/anna/manifest.json", import.meta.url), "utf8"),
 ) as Manifest;
 
-test("the manifest is the edition's", () => {
-  expect(Object.keys(manifest).sort()).toEqual(["required_executas", "schema", "storage", "ui"]);
-  expect(manifest.schema).toBe(3);
+test("the manifest is the edition's, at the platform's schema 4", () => {
+  expect(Object.keys(manifest).sort()).toEqual(["required_executas", "schema", "ui"]);
+  // Schema 4: an older one is folded when the platform takes it, and the tool warns of each field
+  // it drops.
+  expect(manifest.schema).toBe(4);
   expect(manifest.required_executas).toEqual([]);
-  expect(manifest.storage).toEqual({ kv: true });
+  // No `storage`: an app's own storage needs no declaration; only data shared with the person's
+  // other apps does, and the edition reads and writes its own only.
 
   const { ui } = manifest;
-  // No browser permission, no `dev` block, no override of the platform's policy.
-  expect(Object.keys(ui).sort()).toEqual(["bundle", "csp_overrides", "form_factors", "host_api", "state_merge", "views"]);
+  // No browser permission, no `dev` block, no override of the platform's policy, and no
+  // `host_api`: it declares a conversation, a share, peers, a preview, a terminal, credentials or
+  // the tools of an agent session on the person's own machine, and the edition asks for none.
+  expect(Object.keys(ui).sort()).toEqual(["bundle", "csp_overrides", "form_factors", "state_merge", "views"]);
   expect(ui.bundle).toEqual({ format: "static-spa", entry: "index.html", external_origins: [] });
   expect(ui.form_factors).toEqual(["desktop", "mobile"]);
   expect(ui.csp_overrides).toEqual({});
@@ -48,8 +50,6 @@ test("the manifest is the edition's", () => {
       single_instance: true,
     },
   ]);
-  // No image, voice, search, files, upload or device: the window's calls are granted to every app.
-  expect(Object.keys(ui.host_api).sort()).toEqual(["agent", "llm", "storage"]);
 });
 
 /** How each method of the door is called once, with what the host would accept. */
@@ -149,20 +149,30 @@ async function reach(): Promise<{ host: AnnaHost; reached: string[] }> {
   return { host, reached };
 }
 
-const { host_api } = manifest.ui;
-const grantedMethods = new Set([
-  ...(host_api.llm ?? []).map((method) => `llm.${method}`),
-  ...(host_api.storage ?? []).map((method) => `storage.${method}`),
-]);
-/** A session's every call is granted by `agent.session.auto`, as a whole. */
-const asGrant = (call: string) => (call.startsWith("agent.session.") ? "agent.session.auto" : call);
-const granted = [...grantedMethods, ...(host_api.agent?.session?.auto === true ? ["agent.session.auto"] : [])];
+/** Every call the door may make of the SDK: the host's models, the edition's own storage, and
+ *  agent sessions, text only (the door gives them no tool, `host.test.ts`). Nothing else. */
+const ASKED = [
+  "agent.session.cancel",
+  "agent.session.create",
+  "agent.session.delete",
+  "agent.session.frames",
+  "agent.session.history",
+  "agent.session.run",
+  "agent.session.runStatus",
+  "llm.catalog",
+  "llm.complete",
+  "llm.stream",
+  "storage.delete",
+  "storage.get",
+  "storage.list",
+  "storage.set",
+];
 
-test("the host's door reaches nothing the manifest does not grant", async () => {
+test("the host's door reaches nothing beyond the host's models, its own storage and text sessions", async () => {
   const { host, reached } = await reach();
 
-  const ungranted = reached.filter((call) => !granted.includes(asGrant(call)));
-  expect(ungranted, "the door reaches what the manifest does not grant").toEqual([]);
+  const unasked = reached.filter((call) => !ASKED.includes(call));
+  expect(unasked, "the door reaches what the edition does not ask of the host").toEqual([]);
 
   // A door that grows is seen: a method it gains fails here until this test calls it.
   expect(Object.keys(host).sort()).toEqual(["agent", "llm", "locale", "mono", "now", "storage", "windowId"]);
@@ -188,10 +198,7 @@ test("the host's door reaches nothing the manifest does not grant", async () => 
   expect(handedOn, "host.ts uses the SDK out of the scan's sight").toEqual([]);
 });
 
-test("the manifest grants no more than the door reaches", async () => {
+test("the list of what the edition asks holds no call the door no longer makes", async () => {
   const { reached } = await reach();
-
-  expect([...new Set(reached.map(asGrant))].sort()).toEqual([...granted].sort());
-  // Sessions write text only: no tool is granted to them.
-  expect(host_api.agent).toEqual({ session: { auto: true }, tools: [] });
+  expect([...new Set(reached)].sort()).toEqual([...ASKED].sort());
 });

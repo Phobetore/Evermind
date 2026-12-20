@@ -111,6 +111,13 @@ test("a bundle the platform takes is laid out with the manifest, and nothing els
   assert.doesNotMatch(run.all, /more than 200 files/);
 });
 
+test("the manifest is written at the schema of the tool whose output is read", () => {
+  // An older schema is folded when the platform takes it, and the tool warns of every field it
+  // drops: a warning known-warnings.json does not name, so warnings.mjs fails on it.
+  const { cli } = JSON.parse(readFileSync(join(HERE, "..", "platform.json"), "utf8"));
+  assert.equal(MANIFEST.schema, cli.manifest_schema);
+});
+
 test("app.json carries the slug, the name and the category, and never a version", () => {
   const b = bundle();
   const run = pack(b, "--slug", "my-story-app", "--name", "Evermind", "--category", "entertainment");

@@ -1,0 +1,4 @@
+[validate] @anna-ai/app-schema dispatcher_version=0.41.0  (/usr/local/lib/node_modules/@anna-ai/cli/node_modules/@anna-ai/app-schema)
+⚠ manifest: manifest uses retired fields (ui.host_api.llm, ui.host_api.storage, ui.host_api.agent.session) — they are ignored; run with schema 4 to silence
+⚠ browser-permissions: /work/package/bundle/assets/index-Bs1sq3dt.js: bundle calls navigator.clipboard.read but "clipboard-read" is not declared in ui.browser_permissions — the Dashboard will deny it (Permissions-Policy)
+✓ validate passed (2 warning(s))
