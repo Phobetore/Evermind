@@ -929,6 +929,31 @@ describe("what a conversation has cost, at the end of a turn", () => {
     expect(await truth(store, id)).toEqual(spent);
   });
 
+  test("is not said once another window replied while the last write of this one's turn, which landed, was without its answer", async () => {
+    const { store, a, id } = await scene();
+    await reply(store, a, id);
+    await quiet();
+    const b = await windowOn(store);
+    await settled(b.data.turns.state(id));
+    expect(await ask(a, id)).toMatchObject({ calls: 1 });
+    let met = false;
+    a.host.afterCall = async (call, key) => {
+      if (met || call !== "set" || key !== `t/${id}` || rootOf(store, id).turn !== null) return;
+      met = true;
+      await reply(store, b, id);
+      throw new Error("The link was lost.");
+    };
+    await reply(store, a, id);
+    await until(ended(store, id));
+    await quiet();
+    expect(met).toBe(true);
+    await reply(store, a, id);
+    expect(await carried(a, id)).toBeNull();
+    await ask(a, id);
+    await reply(store, a, id);
+    expect(await carried(a, id)).toEqual(await truth(store, id));
+  });
+
   test.each<[string, (a: Win, id: string, store: FakeStore) => Promise<unknown>]>([
     ["replied", (a, id, store) => reply(store, a, id)],
     ["remembered", async (a, id, store) => {

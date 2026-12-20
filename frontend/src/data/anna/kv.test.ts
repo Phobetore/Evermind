@@ -2260,69 +2260,252 @@ describe("the cache, and lists", () => {
     async function listening() {
       const store = new FakeStore();
       const a = await windowOn(store);
+      const b = await windowOn(store);
       const told: string[] = [];
       a.kv.onWrittenElsewhere((key) => told.push(key));
       await a.kv.update<Doc>("doc/k", () => ({ n: 0 }), { create: true });
-      return { store, a, told, other: server(store).storage };
+      await b.kv.read("doc/k");
+      pauses();
+      const by = (w: Win, n: number) => w.kv.update<Doc>("doc/k", () => ({ n }));
+      /** What this page is told of, once it has looked again. */
+      const heard = async () => {
+        a.hook = a.host.afterCall = null;
+        const got = await a.kv.read<Doc>("doc/k");
+        return { n: got && got.value.n, told: told.splice(0) };
+      };
+      return { store, a, b, told, by, heard, other: server(store).storage };
     }
 
     test("is told to this page once, as it reads it, finds it gone or is refused a write of its own", async () => {
-      const { a, told, other } = await listening();
-      await other.set({ key: "doc/k", value: { n: 1 } });
+      const { a, b, told, by, heard, other } = await listening();
+      await by(b, 1);
       await a.kv.readListed<Doc>("doc/k");
-      expect(told).toEqual(["doc/k"]);
-      await a.kv.read<Doc>("doc/k");
-      expect(told).toHaveLength(1);
-      await other.set({ key: "doc/k", value: { n: 2 } });
+      expect(told.splice(0)).toEqual(["doc/k"]);
+      expect(await heard()).toEqual({ n: 1, told: [] });
+      await by(b, 2);
       await a.kv.update<Doc>("doc/k", (now) => ({ n: now!.n + 1 }));
-      expect(told).toHaveLength(2);
+      expect(await heard()).toEqual({ n: 3, told: ["doc/k"] });
       // Nothing to change by what it had: looked at again, it is another's.
-      await other.set({ key: "doc/k", value: { n: 7 } });
+      await by(b, 7);
       await a.kv.update<Doc>("doc/k", (now) => (now!.n === 7 ? undefined : now!));
-      expect(told).toHaveLength(3);
-      // Written between this page's read and its write.
-      await other.delete({ key: "doc/j" }).catch(() => {});
-      await other.set({ key: "doc/j", value: { n: 0 } });
-      a.hook = async (call, key) => {
-        if (call !== "set" || key !== "doc/j") return;
-        a.hook = null;
-        await other.set({ key, value: { n: 5 } });
-      };
-      await a.kv.update<Doc>("doc/j", (now) => ({ n: now!.n + 1 }));
-      expect(told).toEqual([...Array<string>(3).fill("doc/k"), "doc/j"]);
+      expect(await heard()).toEqual({ n: 7, told: ["doc/k"] });
+      // Written by no hand that signs what it writes.
+      await other.set({ key: "doc/k", value: { n: 8 } });
+      expect(await heard()).toEqual({ n: 8, told: ["doc/k"] });
       await other.delete({ key: "doc/k" });
-      expect(await a.kv.read("doc/k")).toBeNull();
-      expect(told).toHaveLength(5);
+      expect(await heard()).toEqual({ n: null, told: ["doc/k"] });
+      expect(await heard()).toEqual({ n: null, told: [] });
+      expect(await a.kv.remove("doc/k")).toBe(false);
+      expect(told).toEqual([]);
     });
 
-    test("is not one this page never had, nor one of its own writes, whose answer was lost or comes after that of a read", async () => {
+    test("is told when what it deletes is gone already, by another", async () => {
       const { a, told, other } = await listening();
-      await other.set({ key: "doc/other", value: { n: 1 } });
-      await a.kv.read("doc/other");
-      const add = () => a.kv.update<Doc>("doc/k", (now) => ({ n: now!.n + 1 }));
-      await add();
-      pauses();
-      a.host.failNext("set", "transport", { applied: true });
-      await add();
-      // A read that finds what this page wrote before it is told that it did.
-      let answered = () => {};
-      a.host.afterCall = (call) => (call === "set" ? new Promise<void>((resolve) => (answered = resolve)) : undefined);
-      const writing = add();
-      await wait(5);
-      expect((await a.kv.read<Doc>("doc/k"))!.value.n).toBe(3);
-      a.host.afterCall = null;
-      answered();
-      await writing;
-      // And one that left before a write of this page, and is answered after it.
-      let read = () => {};
-      a.hook = (call) => (call === "get" ? new Promise<void>((resolve) => (read = resolve)) : undefined);
+      await other.delete({ key: "doc/k" });
+      expect(await a.kv.remove("doc/k")).toBe(false);
+      expect(told).toEqual(["doc/k"]);
+    });
+
+    test("is told though the write it refused could not look again", async () => {
+      const { a, b, by, heard } = await listening();
+      await by(b, 5);
+      a.hook = (call) => {
+        if (call === "get") a.host.failNext("get", "transport");
+      };
+      await expect(by(a, 6)).rejects.toMatchObject({ kind: "network" });
+      expect(await heard()).toEqual({ n: 5, told: ["doc/k"] });
+    });
+
+    test.each([[true, "landed"], [false, "never landed"]])("is told over a write of this page whose answer was lost, whether it %s (%s)", async (applied) => {
+      const { a, b, by, heard } = await listening();
+      a.host.failNext("set", "transport", { applied });
+      // Between the answer lost and the look that follows it.
+      let met = false;
+      a.hook = async (call) => {
+        if (call !== "get" || met) return;
+        met = true;
+        await by(b, 7);
+      };
+      await by(a, 6);
+      expect(met).toBe(true);
+      // Landed, it is done, and another's stands on it; otherwise this one goes over the other's.
+      expect(await heard()).toEqual({ n: applied ? 7 : 6, told: ["doc/k"] });
+    });
+
+    test("is told by a read that left before a write of this page and is served after another's", async () => {
+      const { a, b, told, by, heard } = await listening();
+      let go = () => {};
+      a.hook = (call) => (call === "get" ? new Promise<void>((resolve) => (go = resolve)) : undefined);
       const reading = a.kv.read<Doc>("doc/k");
       await wait(5);
       a.hook = null;
-      await add();
-      read();
-      await reading;
+      await by(a, 1);
+      await by(b, 2);
+      go();
+      expect((await reading)!.value.n).toBe(2);
+      // By that read: what it found is kept, and a listing that says the same has nothing read again.
+      expect(told).toEqual(["doc/k"]);
+      expect(await heard()).toEqual({ n: 2, told: ["doc/k"] });
+    });
+
+    test("is told by each of two reads that find one more, whichever left first", async () => {
+      const { a, b, told, by, heard } = await listening();
+      let go = () => {};
+      a.hook = (call) => (call === "get" ? new Promise<void>((resolve) => (go = resolve)) : undefined);
+      const first = a.kv.read<Doc>("doc/k");
+      await wait(5);
+      a.hook = null;
+      await by(b, 1);
+      await a.kv.read<Doc>("doc/k");
+      expect(told).toEqual(["doc/k"]);
+      await by(b, 2);
+      go();
+      expect((await first)!.value.n).toBe(2);
+      expect(told).toEqual(["doc/k", "doc/k"]);
+      expect(await heard()).toEqual({ n: 2, told: ["doc/k", "doc/k"] });
+    });
+
+    test("is not told again by the answer of a read overtaken by another, or by this page's own deletion", async () => {
+      const { a, b, told, by, heard } = await listening();
+      let answered = () => {};
+      const overtaken = async () => {
+        a.host.afterCall = (call) => (call === "get" ? new Promise<void>((resolve) => (answered = resolve)) : undefined);
+        const reading = a.kv.read<Doc>("doc/k");
+        await wait(5);
+        a.host.afterCall = null;
+        return reading;
+      };
+      await by(b, 1);
+      const older = overtaken();
+      await wait(10);
+      await by(b, 2);
+      await a.kv.read<Doc>("doc/k");
+      expect(told.splice(0)).toEqual(["doc/k"]);
+      answered();
+      expect((await older)!.value.n).toBe(1);
+      expect(await heard()).toEqual({ n: 2, told: [] });
+      const before = overtaken();
+      await wait(10);
+      await a.kv.remove("doc/k");
+      answered();
+      expect((await before)!.value.n).toBe(2);
+      expect(await heard()).toEqual({ n: null, told: [] });
+    });
+
+    test("is told after a write of this page that was given up", async () => {
+      const { a, b, by, heard } = await listening();
+      a.hook = (call) => {
+        if (call === "set") a.host.failNext("set", "transport");
+      };
+      await expect(by(a, 6)).rejects.toMatchObject({ kind: "network" });
+      await by(b, 7);
+      expect(await heard()).toEqual({ n: 7, told: ["doc/k"] });
+    });
+
+    test("is told once when it stands on a write of this page still waiting for its answer", async () => {
+      const { a, b, by, heard } = await listening();
+      let answered = () => {};
+      a.host.afterCall = (call) => (call === "set" ? new Promise<void>((resolve) => (answered = resolve)) : undefined);
+      const writing = by(a, 1);
+      await wait(5);
+      await by(b, 2);
+      expect((await a.kv.read<Doc>("doc/k"))!.value.n).toBe(2);
+      answered();
+      await writing;
+      expect(await heard()).toEqual({ n: 2, told: ["doc/k"] });
+    });
+
+    test("is not one this page never had, nor a write of its own: two in a row, one whose answer was lost, one that is played again", async () => {
+      const { a, by, heard, other } = await listening();
+      await other.set({ key: "doc/other", value: { n: 1 } });
+      await a.kv.read("doc/other");
+      await Promise.all([by(a, 1), by(a, 2)]);
+      expect(await heard()).toEqual({ n: 2, told: [] });
+      a.host.failNext("set", "transport", { applied: true });
+      await by(a, 3);
+      expect(await heard()).toEqual({ n: 3, told: [] });
+      a.host.failNext("set", "transport");
+      await by(a, 4);
+      a.host.failNext("set", "rate_limited");
+      await by(a, 5);
+      expect(await heard()).toEqual({ n: 5, told: [] });
+    });
+
+    test("is not one this page only passed by, nor one it has seen go from a listing", async () => {
+      const { a, told, other } = await listening();
+      await other.set({ key: "docs/a", value: { n: 1 } });
+      const [item] = (await other.list({ prefix: "docs/a" })).items;
+      await a.kv.readAt<Doc>(item, { passing: true });
+      await other.set({ key: "docs/a", value: { n: 2 } });
+      expect(await a.kv.readAll<Doc>("docs/")).toHaveLength(1);
+      await other.delete({ key: "docs/a" });
+      expect(await a.kv.readAll<Doc>("docs/")).toHaveLength(0);
+      await other.set({ key: "docs/a", value: { n: 3 } });
+      expect(await a.kv.readAll<Doc>("docs/")).toHaveLength(1);
       expect(told).toEqual([]);
+    });
+
+    test("is not a write of this page that a read finds before its answer comes, nor one it gave up that lands late", async () => {
+      const { a, by, heard } = await listening();
+      let answered = () => {};
+      a.host.afterCall = (call) => (call === "set" ? new Promise<void>((resolve) => (answered = resolve)) : undefined);
+      const writing = by(a, 1);
+      await wait(5);
+      expect((await a.kv.read<Doc>("doc/k"))!.value.n).toBe(1);
+      answered();
+      await writing;
+      expect(await heard()).toEqual({ n: 1, told: [] });
+      const late: (() => void)[] = [];
+      a.hook = (call) => (call === "set" ? new Promise<void>((resolve) => late.push(resolve)) : undefined);
+      vi.restoreAllMocks();
+      timers((ms) => (ms === 20 * MINUTE ? 50 : ms >= 200 && ms <= 2_000 ? 0 : ms));
+      await expect(by(a, 2)).rejects.toMatchObject({ kind: "network" });
+      late.forEach((land) => land());
+      await wait(20);
+      expect(await heard()).toEqual({ n: 2, told: [] });
+    });
+
+    test("is not what a read that left before a write of this page still says of it", async () => {
+      const { a, b, by, heard } = await listening();
+      // The last it had was another's.
+      await by(b, 1);
+      expect(await heard()).toEqual({ n: 1, told: ["doc/k"] });
+      let answered = () => {};
+      a.host.afterCall = (call) => (call === "get" ? new Promise<void>((resolve) => (answered = resolve)) : undefined);
+      const reading = a.kv.read<Doc>("doc/k");
+      await wait(5);
+      await by(a, 2);
+      answered();
+      expect((await reading)!.value.n).toBe(1);
+      expect(await heard()).toEqual({ n: 2, told: [] });
+      // Nor is what comes next missed for it.
+      await by(b, 3);
+      expect(await heard()).toEqual({ n: 3, told: ["doc/k"] });
+    });
+
+    test("is not one this page deleted, its answer lost or not, nor one it made again", async () => {
+      const { a, by, heard } = await listening();
+      await a.kv.remove("doc/k");
+      expect(await heard()).toEqual({ n: null, told: [] });
+      await a.kv.update<Doc>("doc/k", () => ({ n: 4 }), { create: true });
+      a.host.failNext("delete", "transport", { applied: true });
+      expect(await a.kv.remove("doc/k")).toBe(true);
+      expect(await heard()).toEqual({ n: null, told: [] });
+      await a.kv.update<Doc>("doc/k", () => ({ n: 5 }), { create: true });
+      await by(a, 6);
+      expect(await heard()).toEqual({ n: 6, told: [] });
+    });
+
+    test("is read, and written, whatever comes of telling it", async () => {
+      const { a, b, by } = await listening();
+      a.kv.onWrittenElsewhere(() => {
+        throw new Error("A listener broke.");
+      });
+      await by(b, 5);
+      expect((await a.kv.read<Doc>("doc/k"))!.value.n).toBe(5);
+      await by(b, 6);
+      await a.kv.update<Doc>("doc/k", (now) => ({ n: now!.n + 1 }));
+      expect((await b.kv.read<Doc>("doc/k"))!.value.n).toBe(7);
     });
   });
 

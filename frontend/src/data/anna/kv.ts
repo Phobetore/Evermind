@@ -32,6 +32,12 @@ function hex(digits: number): string {
 
 /** 12 hex digits at random: the part of a leaf's name, or of a write's, that no other has. */
 export const unique = (): string => hex(12);
+/** The first digits of the name of each write of this page: the last name of a root's list tells whether the
+ *  last to write it was this page or another. */
+const PAGE = hex(8);
+let calls = 0;
+/** The name of an update, 12 hex digits too, which no other has in the sixteen a root keeps. */
+const nameOfCall = (): string => PAGE + (calls++ & 0xffff).toString(16).padStart(4, "0");
 /** 32 hex digits, as the server's identifiers. */
 export const id32 = (): string => hex(32);
 
@@ -310,21 +316,48 @@ function takeLine(): Promise<() => void> {
   return before.then(() => release);
 }
 
+/** What this page last read of a root: its etag, and the list of its last writes. */
+type Known = { etag: string; ops: string[] };
+
+/** Of each root this page has read, apart from `cache`, which is let go at each refusal and each answer lost.
+ *  Those read in passing are not kept here either: no more of them than of roots the page has held, at a few
+ *  hundred bytes each. */
+const lastKnown = new Map<string, Known>();
+
 let foundChanged: (key: string) => void = () => {};
 
-/** Has `listener` told of each root this page had that another has written, or deleted, since: as this page
- *  finds it out, by a read or by a write of its own refused for it. */
+/** Has `listener` told of each root this page had that another has written, or deleted, since. A page is told
+ *  nothing by the storage: it finds out when it next reads the root, or is refused a write of it. */
 export function onWrittenElsewhere(listener: (key: string) => void): void {
   foundChanged = listener;
+}
+
+/** What a read says of a root, or null when it is not there; `asOf`: what was known of it as the read left. The
+ *  last name in its list says whose write it is: this page's own say nothing new. */
+function learn(key: string, now: Known | null, asOf: Known | undefined): void {
+  const had = lastKnown.get(key);
+  // This page deleted it or read it again meanwhile: the answer may be older than that, unless it holds the
+  // last write found then.
+  const last = had?.ops.at(-1);
+  if (had !== asOf && !(now && last !== undefined && now.ops.includes(last))) return;
+  if (now) lastKnown.set(key, now);
+  else lastKnown.delete(key);
+  if (!had || had.etag === now?.etag || now?.ops.at(-1)?.startsWith(PAGE)) return;
+  try {
+    foundChanged(key);
+  } catch {
+    // Nothing of a read or of a write hangs on who is told.
+  }
 }
 
 /** `held`: the caller holds a place for this read already. `passing`: the root is not kept here, but
  *  for a newer value of one that is. */
 async function rawRead(key: string, gone?: () => boolean, held = false, passing = false): Promise<Kept | null> {
-  const known = cache.get(key);
+  const asOf = lastKnown.get(key);
   const got = await replayed((s) => s.get({ key }), gone, "other", held);
-  // What this page wrote while it read, or is writing, is its own.
-  if (known && known.etag !== got.etag && cache.get(key) === known && !turns.has(key)) foundChanged(key);
+  if (!isLeaf(key) && (!passing || lastKnown.has(key)) && (!got.exists || typeof got.etag === "string")) {
+    learn(key, got.exists ? { etag: got.etag!, ops: opsOf(got.value) } : null, asOf);
+  }
   if (!got.exists) {
     cache.delete(key);
     return null;
@@ -484,7 +517,11 @@ export async function readAll<T>(prefix: string, asking?: Asking): Promise<{ key
   return asked(async (gone) => {
     const items = await listKeys(prefix, gone);
     const there = new Set(items.map((item) => item.key));
-    for (const key of cache.keys()) if (key.startsWith(prefix) && !there.has(key)) cache.delete(key);
+    for (const key of cache.keys()) {
+      if (!key.startsWith(prefix) || there.has(key)) continue;
+      cache.delete(key);
+      lastKnown.delete(key);
+    }
     const got = await inBatches(items.map((item) => async () => {
       const read = await readAt<T>(item, { gone });
       return read ? { key: item.key, ...read } : null;
@@ -589,14 +626,12 @@ async function attempts<T>(key: string, change: Change<T>, options: Options<T>):
 async function attempted<T>(
   key: string, change: Change<T>, options: Options<T>, unknown: Unknown<T>[], unsure: () => boolean,
 ): Promise<Updated<T>> {
-  const call = unique();
+  const call = nameOfCall();
   let lastLost = false;
   let lastSlowedDown = false;
   let missingOnce = false;
   let slowOnce = false;
   const passing = options.passing === true && !cache.has(key);
-  /** What the attempt before started from. */
-  let seen: Kept | null = null;
   // The leaves of an attempt that does not write its root go, but for the keys an attempt of
   // unknown outcome wrote too: those stay for as long as nobody knows.
   const drop = (leaves: Leaves) => dropLeaves(but(leaves, unknown.flatMap((u) => u.leaves)));
@@ -618,10 +653,7 @@ async function attempted<T>(
         // After an attempt nobody heard back from, a read that fails says nothing of that write:
         // `attempts` tells it as `network`.
         current = await rawRead(key, undefined, false, passing);
-        // But after an attempt nobody heard back from: that one may be what changed it.
-        if (seen && seen.etag !== current?.etag && !unsure()) foundChanged(key);
       }
-      seen = current;
 
       // 2. An attempt of this call whose outcome is unknown, found in the list of writes: it was
       // done, and is finished with its own leaves.
@@ -896,12 +928,15 @@ export async function remove(key: string, options: { ifMatch?: string; turn?: nu
       try {
         await sent((s) => s.delete(options.ifMatch === undefined ? { key } : { key, if_match: options.ifMatch }));
         cache.delete(key);
+        lastKnown.delete(key);
         return true;
       } catch (error) {
         const code = codeOf(error);
         if (code === "not_found") {
           cache.delete(key);
           // Gone after an attempt nobody heard back from: that attempt deleted it.
+          if (unanswered) lastKnown.delete(key);
+          else learn(key, null, lastKnown.get(key));
           return unanswered;
         }
         if (code === "precondition_failed") return false;
