@@ -8,6 +8,7 @@ import { data } from "@/data";
 import { fold, tagFound } from "@/engine";
 import { useT } from "@/i18n/useT";
 import { describeError } from "@/lib/errors";
+import { onTaken } from "@/lib/taking";
 import type { Character, CharacterTile, Kind } from "@/types";
 import { clsx } from "clsx";
 import { FileUp, LibraryBig, Plus, Search, Sparkles, Star } from "lucide-react";
@@ -42,7 +43,8 @@ export function HomePage() {
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [failure, setFailure] = useState<{ error: unknown } | null>(null);
-  // Said on the card whose star did not go through, until the next star.
+  // Said on the card whose star did not go through, or whose deletion was refused once its window was left,
+  // until the next star.
   const [favoriteFailure, setFavoriteFailure] = useState<{ id: string; error: unknown } | null>(null);
   const [showLibrary, setShowLibrary] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -57,6 +59,14 @@ export function HomePage() {
   useEffect(() => {
     load();
   }, []);
+
+  // A card's deletion goes on though its window is left.
+  useEffect(() => onTaken(({ kind }) => kind === "card", ({ kind, id, gone, refused }) => {
+    if (kind !== "card") return;
+    if (gone) setCharacters((before) => before && before.filter((card) => card.id !== id));
+    if (refused) setFavoriteFailure(refused);
+    data.characters.tiles().then(setCharacters, () => {});
+  }), []);
 
   // The star is all a favourite changes on a tile; the card returned is a whole one.
   const replace = (updated: Character) =>

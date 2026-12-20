@@ -21,6 +21,7 @@ import { draftHeld, newLoreEntry, NO_LORE_DRAFT, readLoreDraft, type LoreDraft }
 import { usePlaceholderRoom } from "@/lib/placeholderRoom";
 import { savePortrait } from "@/lib/portraitSizes";
 import { keptByThePage } from "@/lib/spending";
+import { taking } from "@/lib/taking";
 import { describeError, isUnanswered } from "@/lib/errors";
 import { downloadBlob, isolated, newId } from "@/lib/utils";
 import type { Ai, CharacterWithLore, LoreEntry, NoteRole } from "@/types";
@@ -456,7 +457,10 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
     if (keptByThePage()) {
       // Her name is on a key for each day she was called on, as her conversations' titles are: the question
       // stays while they are written, and says itself what fails, with nothing deleted then.
-      if (!(await confirm(question, { ...asked, work: gone }))) return;
+      const deletion = taking({ kind: "card", id: initial.id }, gone);
+      const done = await confirm(question, { ...asked, work: deletion.work });
+      deletion.left();
+      if (!done) return;
     } else {
       if (!(await confirm(question, asked))) return;
       try {

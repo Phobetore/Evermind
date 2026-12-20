@@ -13,6 +13,7 @@ import { clearDraft, pruneDrafts } from "@/lib/drafts";
 import { describeError } from "@/lib/errors";
 import { personaPlayed } from "@/lib/persona";
 import { keptByThePage } from "@/lib/spending";
+import { onTaken, taking } from "@/lib/taking";
 import { isolated, smallPortrait, timeAgo } from "@/lib/utils";
 import type { Conversation, ConversationFound, Persona } from "@/types";
 import { BookOpenText, GitBranch, MessagesSquare, Pencil, PenLine, Search, Trash2 } from "lucide-react";
@@ -40,10 +41,6 @@ export function ChatListPage() {
   // Said on the conversation it was asked of, until the next change.
   const [writeError, setWriteError] = useState<{ id: string; error: unknown } | null>(null);
 
-  /** After a change that failed, which may have gone through all the same; a list that cannot be read
-   *  either stays as it is. */
-  const readAfterFailure = () => void data.conversations.list().then(setConversations, () => {});
-
   /** A change asked of one conversation, and whether the server took it. */
   async function write(id: string, change: () => Promise<unknown>) {
     setWriteError(null);
@@ -52,7 +49,8 @@ export function ChatListPage() {
       return true;
     } catch (error) {
       setWriteError({ id, error });
-      readAfterFailure();
+      // It may have gone through all the same; a list that cannot be read either stays as it is.
+      data.conversations.list().then(setConversations, () => {});
       return false;
     }
   }
@@ -85,6 +83,14 @@ export function ChatListPage() {
   useEffect(() => {
     load();
   }, []);
+  // A deletion begun here goes on though the list is left, and may end once it is back.
+  useEffect(() => onTaken(({ kind }) => kind === "conversation", ({ kind, id, gone, refused }) => {
+    if (kind === "history") return;
+    if (kind === "conversation" && gone) setConversations((before) => before && before.filter((convo) => convo.id !== id));
+    if (refused) setWriteError(refused);
+    // Refused, it may have gone through all the same.
+    data.conversations.list().then(setConversations, () => {});
+  }), []);
 
   // The titles and the characters' names are searched here, at once; the messages by the server, which
   // searches two characters or more, once the typing pauses. The previous question is dropped, and one
@@ -159,14 +165,14 @@ export function ChatListPage() {
       // Its name is on a key for each day it was called on: the question stays while they are written,
       // and says itself what fails, with nothing deleted then.
       setWriteError(null);
-      const work = () => gone().catch((error) => {
-        readAfterFailure();
-        throw error;
-      });
-      if (!(await confirm(question, { ...asked, work }))) return;
-    } else if (!(await confirm(question, asked)) || !(await write(convo.id, gone))) return;
-    clearDraft(convo.id);
-    load();
+      const deletion = taking({ kind: "conversation", id: convo.id }, gone);
+      await confirm(question, { ...asked, work: deletion.work });
+      return deletion.left();
+    }
+    if (await confirm(question, asked) && await write(convo.id, gone)) {
+      clearDraft(convo.id);
+      load();
+    }
   }
 
   return (

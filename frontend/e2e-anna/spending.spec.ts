@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { answer, makeConversation, open, openTab, scriptModel, spent, storedUnder } from "./fixtures";
+import { answer, makeConversation, open, openTab, scriptModel, seed, spent, storedUnder } from "./fixtures";
 
 /** What the calls of this edition cost, in Energy: said beside the conversation they were for, reply after
  *  reply, and kept once it is deleted, under no name when that is asked for. */
@@ -182,6 +182,10 @@ for (const what of ["conversation", "card"] as const) {
     await storage(page, "isFull");
     await page.waitForTimeout(600);
     const yes = box.getByRole("button").last();
+    // Changed elsewhere meanwhile: what it says by then is read again with the refusal.
+    const tab = await page.context().newPage();
+    await seed(tab, ({ data }, id) => data.conversations.update(id, { title: "Renamed elsewhere" }), convo.id);
+    await tab.close();
     await yes.click();
     await expect(box.getByRole("alert")).toContainText("Your storage is full.");
     await expect(yes).not.toHaveAttribute("aria-busy", "true");
@@ -199,14 +203,20 @@ for (const what of ["conversation", "card"] as const) {
 
     // Asked again with room made, the window of the failure still open.
     await open(page, what === "conversation" ? "/chat" : `/characters/${convo.character_id}/edit`);
+    // What was typed of a card goes with her, and holds nobody back on her page.
+    if (what === "card") await page.locator("main input.field").first().fill("Vane, unsaved");
     await deletes.click();
     await box.locator("label").click();
     await storage(page, "isFull");
     await page.waitForTimeout(600);
     await yes.click();
     await expect(box.getByRole("alert")).toBeVisible();
-    await storage(page, "answers");
+    // What refused it is said no more while it is asked again.
+    await storage(page, "waits");
     await yes.click();
+    await expect(yes).toHaveAttribute("aria-busy", "true");
+    await expect(box.getByRole("alert")).toHaveCount(0);
+    await released(page);
     await expect(box).toHaveCount(0);
     await expect.poll(() => storedUnder(page, `c/${convo.id}`)).toEqual([]);
     if (what === "card") await expect(page).not.toHaveURL(/\/edit$/);
@@ -398,4 +408,134 @@ test("a conversation whose messages take less than they did says so, and gives n
   await open(page, `/spending?cut=conversation&key=${other.id}`);
   await page.reload();
   await expect(detail).toContainText("Each message sends the reread story again: the longer it grows, the more Energy a message takes.");
+});
+
+test("a deletion goes on when its window is left: the list on screen hears of its end, and its draft goes too", async ({ page }) => {
+  const convo = await conversationSpent(page, 3);
+  await open(page, `/chat/${convo.id}`);
+  await page.locator("textarea").first().fill("I was about to say");
+  const drafted = () => page.evaluate(() => window.evermindFake!.store.dump().includes("I was about to say"));
+  await expect.poll(drafted).toBe(true);
+  const at = (name: string) => page.locator(`nav a[href$='${name}']:visible`).first();
+  const row = page.locator(`main a[href$="/chat/${convo.id}"]`);
+  const box = page.getByRole("alertdialog");
+  await open(page, "/settings");
+  await at("/chat").click();
+  await row.getByRole("button", { name: "Delete", exact: true }).click();
+  await box.locator("label").click();
+  await storage(page, "waits");
+  await page.waitForTimeout(600);
+  await box.getByRole("button").last().click();
+  await page.goBack();
+  await expect(box).toHaveCount(0);
+  await expect(page).toHaveURL(/\/settings$/);
+  await at("/chat").click();
+  await expect(row).toBeVisible();
+  // It leaves the list at once, however long the list takes to be read again.
+  const go = await page.evaluateHandle(() => (window as unknown as { released: () => void }).released);
+  await page.evaluate(() => {
+    window.evermindFake!.host.beforeCall = (call, key) => (call === "list" && key === "c/" ? new Promise(() => {}) : undefined);
+  });
+  await go.evaluate((released) => released());
+  await expect(row).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await storage(page, "answers");
+
+  // Left for good, its draft goes all the same: no list is read again here.
+  const other = await conversationSpent(page, 3);
+  await open(page, `/chat/${other.id}`);
+  await page.locator("textarea").first().fill("I was about to say");
+  await expect.poll(drafted).toBe(true);
+  await open(page, "/settings");
+  await at("/chat").click();
+  await page.locator(`main a[href$="/chat/${other.id}"]`).getByRole("button", { name: "Delete", exact: true }).click();
+  await box.locator("label").click();
+  await storage(page, "waits");
+  await page.waitForTimeout(600);
+  await box.getByRole("button").last().click();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/settings$/);
+  await released(page);
+  await expect.poll(drafted).toBe(false);
+});
+
+for (const back of ["before", "after"] as const) {
+  test(`a deletion refused ${back} the list is back says so on its row, its window gone`, async ({ page }) => {
+    const convo = await conversationSpent(page, 3);
+    const at = (name: string) => page.locator(`nav a[href$='${name}']:visible`).first();
+    const row = page.locator(`main a[href$="/chat/${convo.id}"]`);
+    const box = page.getByRole("alertdialog");
+    await open(page, "/settings");
+    await at("/chat").click();
+    await row.getByRole("button", { name: "Delete", exact: true }).click();
+    await box.locator("label").click();
+    await storage(page, "waits");
+    await page.waitForTimeout(600);
+    await box.getByRole("button").last().click();
+    await page.goBack();
+    await expect(box).toHaveCount(0);
+    const refuse = async () => {
+      const go = await page.evaluateHandle(() => (window as unknown as { released: () => void }).released);
+      await storage(page, "isFull");
+      await go.evaluate((released) => released());
+    };
+    if (back === "after") {
+      await refuse();
+      await page.waitForTimeout(800);
+    }
+    await at("/chat").click();
+    await expect(row).toBeVisible();
+    if (back === "before") {
+      await expect(row.getByRole("alert")).toHaveCount(0);
+      await refuse();
+    }
+    await expect(row.getByRole("alert")).toContainText("Your storage is full.");
+    await storage(page, "answers");
+    await row.click();
+    await expect(page.locator("[data-message-id]")).toHaveCount(1);
+  });
+}
+
+test("a card's deletion that ends once its window was left takes her from the gallery and from her page, and its refusal is said there", async ({ page }) => {
+  const convo = await conversationSpent(page, 3);
+  const box = page.getByRole("alertdialog");
+  const tile = page.getByRole("heading", { name: "Vane" });
+  const refused = page.getByRole("alert").filter({ hasText: "Your storage is full." });
+  const begin = async () => {
+    await open(page, "/");
+    await open(page, `/characters/${convo.character_id}`);
+    await page.getByRole("link", { name: "Edit" }).click();
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await box.locator("label").click();
+    await storage(page, "waits");
+    await page.waitForTimeout(600);
+    await box.getByRole("button").last().click();
+    await page.goBack();
+    await expect(box).toHaveCount(0);
+    await expect(tile).toBeVisible();
+  };
+  const release = async (does: "isFull" | "answers") => {
+    const go = await page.evaluateHandle(() => (window as unknown as { released: () => void }).released);
+    await storage(page, does);
+    await go.evaluate((released) => released());
+  };
+  // On her page.
+  await begin();
+  await release("isFull");
+  await expect(refused).toBeVisible();
+  await begin();
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/$/);
+  await release("isFull");
+  await expect(refused).toBeVisible();
+  await begin();
+  await page.goBack();
+  await expect(tile).toBeVisible();
+  await release("answers");
+  await expect(tile).toHaveCount(0);
+  const other = await conversationSpent(page, 3);
+  convo.character_id = other.character_id;
+  await begin();
+  await release("answers");
+  await expect(tile).toHaveCount(0);
 });
