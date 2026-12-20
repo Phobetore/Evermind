@@ -7,7 +7,7 @@ import {
 } from "@/lib/restore";
 import { dayMonth, isolated } from "@/lib/utils";
 import { clsx } from "clsx";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { BUTTON, Shortfalls, TransferAlert, TransferPanel, useTransfer, type Figures, type Shortfall } from "./Transfer";
 
@@ -131,7 +131,7 @@ export function ImportSection({ restore, onDone }: { restore: RestoreSource; onD
         <>
           <Counted counts={state.done.counts} sentence="settings.import.came" />
           <div className="mt-4 flex flex-wrap gap-2">
-            <Link ref={next} to="/chat" className={clsx(BUTTON, "btn-primary")}>{t("settings.import.see")}</Link>
+            <Link ref={next} to="/chat" className={clsx(BUTTON, "btn-primary text-center")}>{t("settings.import.see")}</Link>
             {choose}
           </div>
         </>
@@ -198,19 +198,23 @@ const isNothing = (preview: ImportPreview) =>
 /** Things in a sentence: "3 personnages, 2 personas et 18 conversations". */
 const listed = (locale: string) => new Intl.ListFormat(locale, { type: "conjunction" });
 
+const FIXED = "\u00a0";
+
 /** How many there are of each kind, and nothing of those there are none of. */
 function Counted({ counts, sentence, comes = true }: { counts: Partial<ImportCounts>; sentence: string; comes?: boolean }) {
   const { t, locale } = useI18n();
   const what = Object.entries(counts).filter(([, count]) => count > 0).map(([kind, count]) => t(`settings.import.count.${kind}`, { count }));
   if (!what.length) return null;
-  const [head, tail] = t(sentence, { what: "\n" }).split("\n");
+  // A number goes to the next line with what it counts, and with the mark that follows: a fixed space
+  // alone would run out of a small screen at the largest text.
+  const pieces = t(sentence, { what: listed(locale).format(what.map((one) => one.replace(/ /g, FIXED))) }).split(" ");
   return (
     <p className={clsx("mt-2", comes && "text-parchment-dim")}>
-      {head}
-      {/* A number goes to the next line with what it counts. */}
-      {listed(locale).formatToParts(what).map(({ type, value }, index) =>
-        (type === "element" ? <span key={index} className="inline-block">{value}</span> : value))}
-      {tail}
+      {pieces.map((piece, index) => (
+        <Fragment key={index}>
+          {piece.includes(FIXED) ? <span className="inline-block">{piece.replaceAll(FIXED, " ")}</span> : piece}{" "}
+        </Fragment>
+      ))}
     </p>
   );
 }
