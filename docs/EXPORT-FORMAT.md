@@ -522,7 +522,8 @@ One import is under way at a time, from the first byte of its files to its end. 
 another one is, or that the disk has no room, comes before the body is read. A browser does not
 read it before it has sent everything, though, and on a slow link it finds its connection closed
 instead: a page asks `GET /api/imports/place` first, with the sum of the sizes of its files. A page
-that lost its import, reloaded for one, learns its id there too.
+that lost its import, reloaded for one, learns the id of the one there is there too, and knows it for
+its own by its `total`: another device may have taken the place meanwhile.
 
 A body that stops coming, its connection closed or silent for a minute, leaves nothing, and the
 next is taken at once. Each file is written once, in the data folder (`imports/`), and never in the
