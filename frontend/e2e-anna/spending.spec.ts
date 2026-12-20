@@ -317,7 +317,7 @@ test("settings lead to Spending, and find it again after a storage that did not 
   const heading = page.getByRole("heading", { name: "Spending" });
   await expect(heading).toBeVisible();
   // Two replies and two drafts, 83.35 Energy; and two calls at a price nobody knows.
-  await expect(line).toHaveText(/^Spending · 83\.35\sEnergy \+ 2 calls at an unknown price in the last 30 days$/);
+  await expect(line).toHaveText(/^83\.35\sEnergy \+ 2 calls at an unknown price in the last 30 days$/);
   await line.click();
   await expect(page).toHaveURL(/#\/spending\?per=30$/);
   await expect(page.locator("[data-total]")).toContainText(/83\.35\sEnergy/);

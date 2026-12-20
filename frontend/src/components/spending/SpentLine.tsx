@@ -16,7 +16,8 @@ type Query = { model?: string; card?: string; conversation?: string; days: 30 | 
  *  unpriced: a free AI's line would only say "$0". */
 export function SpentLine({ query, sentence, name, to, known, reread = 0, hideWhenNothing }: {
   query: Query;
-  sentence: "settings" | "ai" | "conversation" | "card";
+  /** `titled`: that of the settings, under a heading that already names Spending. */
+  sentence: "settings" | "titled" | "ai" | "conversation" | "card";
   name?: string;
   /** #/spending?cut=…&key=…&per=… */
   to: string;
@@ -57,8 +58,8 @@ export function SpentLine({ query, sentence, name, to, known, reread = 0, hideWh
 
   if (!spentLineShown(data, spent, hideWhenNothing) || !spent) return null;
   const money = moneyText({ cost: spent.total, unpriced: spent.unpriced_calls, currency: spent.currency }, "total", locale, t);
-  const said = sentence === "settings"
-    ? `${t("spending.title")} · ${t("spending.link.settings", { money })}`
+  const said = sentence === "settings" || sentence === "titled"
+    ? (sentence === "titled" ? "" : `${t("spending.title")} · `) + t("spending.link.settings", { money })
     : sentence === "card"
       ? t("spending.link.card", { name: isolated(name ?? ""), money })
       : t(`spending.link.${sentence}`, { money });

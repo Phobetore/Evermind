@@ -182,7 +182,7 @@ export function SettingsPage() {
       {data.spending && !data.connections && (
         <section className="mb-10 hidden has-[[data-spent-line]]:block" aria-labelledby={spendingTitle}>
           <h2 id={spendingTitle} className="ui-label mb-1">{t("spending.title")}</h2>
-          <SpentLine query={{ days: 30 }} sentence="settings" to="#/spending?per=30" reread={reloads} hideWhenNothing={false} />
+          <SpentLine query={{ days: 30 }} sentence="titled" to="#/spending?per=30" reread={reloads} hideWhenNothing={false} />
         </section>
       )}
 
