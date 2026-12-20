@@ -1,8 +1,12 @@
 /** What this page's own calls add to Spending while the storage does not say it yet: those whose end it is
  *  writing, which whoever reads Spending waits for; and what each conversation it was asked about has cost, as
- *  it was read and with each of its calls that ended since, for the end of a turn to say it with nothing
- *  read. That total is held only while nothing can have made it wrong: a page hears that another had a call
- *  for a conversation, never what it cost. */
+ *  it was read and with each of its calls that ended since, for the end of a turn to say it with nothing read.
+ *
+ *  That total is let go as soon as this page hears that another made a call for the conversation, which it does
+ *  when it next looks at the root of its turns or at its memory, or that one cleared the calls it keeps. Three
+ *  things it never hears, and the total is off by them until it is read again: what a pen of another window
+ *  took, as it writes to neither; a clear by another window, where it took none of the keys this page writes; and
+ *  a call of another window whose line had not reached the storage when the total was read. */
 import type { SpentTotal } from "@/types";
 import * as kv from "./kv";
 import { addLine } from "./spendingRules";
@@ -45,8 +49,8 @@ export function letGo(conversation?: string): void {
   else held.delete(conversation);
 }
 
-// The root of its turns and its memory tell that another page had a call for a conversation; a key of this
-// page's calls written by another, that Spending was cleared.
+// Whoever replies in a conversation writes the root of its turns, and whoever remembers it, its memory. A key of
+// this page's calls is written by another that cleared them, or took one over.
 kv.onWrittenElsewhere((key) => {
   const conversation = /^[tf]\/([^/]+)$/.exec(key)?.[1];
   if (conversation !== undefined) letGo(conversation);

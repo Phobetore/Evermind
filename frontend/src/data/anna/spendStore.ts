@@ -347,8 +347,9 @@ type Noted = { since: string; all?: string; part?: { at: string; before: string 
 
 const readNoted = async (): Promise<Partial<Noted>> => (await orNone(kv.read<Noted>(keys.spending), null))?.value ?? {};
 
-/** Since when calls are counted: as it was noted, or since the oldest of those kept, of which the first key
- *  of all tells when and on which day. A clear of the days before one leaves calls older than its note. */
+/** Since when calls are counted: as it was noted, or since the oldest of those kept, as a clear of the days
+ *  before one leaves calls older than its note. The first key of all tells it, right to the day: another page's
+ *  key of that same day may hold an earlier call. */
 export async function countedFrom(): Promise<{ at: string | null; day: string | null }> {
   const [{ since }, first] = await Promise.all([readNoted(), kv.firstUnder("spend/", isOfADay)]);
   const { oldest } = (first?.metadata ?? {}) as Partial<DayMeta>;
