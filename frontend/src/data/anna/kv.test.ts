@@ -2431,6 +2431,15 @@ describe("the cache, and lists", () => {
       expect(await heard()).toEqual({ n: 5, told: [] });
     });
 
+    test("is told as it is read in passing too, when this page has it", async () => {
+      const { a, b, told, by, heard, other } = await listening();
+      await by(b, 1);
+      const [item] = (await other.list({ prefix: "doc/k" })).items;
+      expect((await a.kv.readAt<Doc>(item, { passing: true }))!.value.n).toBe(1);
+      expect(told.splice(0)).toEqual(["doc/k"]);
+      expect(await heard()).toEqual({ n: 1, told: [] });
+    });
+
     test("is not one this page only passed by, nor one it has seen go from a listing", async () => {
       const { a, told, other } = await listening();
       await other.set({ key: "docs/a", value: { n: 1 } });

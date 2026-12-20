@@ -63,7 +63,9 @@ async function thereNow(): Promise<{ cards: ReadonlySet<string>; conversations: 
   return { cards, conversations: new Map([...conversations].filter(([, { character_id }]) => cards.has(character_id))) };
 }
 
-/** A card is first saved some days after the assistant wrote its first draft, most often none. */
+/** How long before a card is first saved the assistant may have written its first draft: most often it is the
+ *  same day. An older draft counts under her name in Spending, and is left out of what her own page says, which
+ *  would otherwise list all there is for every card. */
 const DRAFTED_DAYS = 31;
 
 /** The first day a conversation, or a card, can have a call on: the one before it was made, as a device may
