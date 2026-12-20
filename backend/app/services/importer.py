@@ -88,8 +88,9 @@ class ExportReading:
     ``lines`` gives each line but the first and the last of each part. ``read`` and ``total`` say how
     far it is, in bytes of the files, and may be looked at from another thread. ``header`` is known
     from the first line given on, and ``counts``, how many lines of each kind there were, is complete
-    after the last. ``size`` is how many bytes the line given last has. ``stop``, once set, ends the
-    reading with ``Stopped``, between two lines or in the middle of a long one."""
+    after the last. ``size`` is how many bytes the line given last has, and ``image`` the bytes it holds
+    when it is one of an image. ``stop``, once set, ends the reading with ``Stopped``, between two lines
+    or in the middle of a long one."""
 
     def __init__(self, paths: Iterable[Path], stop: threading.Event | None = None) -> None:
         self.paths = list(paths)
@@ -99,6 +100,7 @@ class ExportReading:
         self._references = ex.References()
         self.stop = stop or threading.Event()
         self.size = 0
+        self.image: bytes | None = None
         self._number: int | None = None  # of the part being read
         # What a conversation is told by, and the name of each character, by their ids.
         self._conversations: dict[str, dict[str, str]] = {}
@@ -227,8 +229,7 @@ class ExportReading:
         try:
             held = _value(raw)
             line = ex.LINE.validate_python(ex.no_more_fields(held, ex.FIELDS_MOST))
-            if isinstance(line, ex.ImageLine):
-                image_bytes(line)
+            self.image = image_bytes(line) if isinstance(line, ex.ImageLine) else None
             if not isinstance(line, ex.EndLine):
                 self._references.read(line)
             if isinstance(line, ex.CharacterLine):

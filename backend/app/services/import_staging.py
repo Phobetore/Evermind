@@ -47,7 +47,7 @@ from ..repositories.base import dumps, loads, loads_object, new_id
 from ..repositories.memories import IN_FORCE
 from . import media
 from .disk_room import Room, no_room
-from .importer import ExportReading, Stopped, image_bytes, shown
+from .importer import ExportReading, Stopped, shown
 
 logger = logging.getLogger(__name__)
 
@@ -350,7 +350,7 @@ class _Staging:
             self._item("way", way["id"], print=ex.print_of([way]))
 
     def _image(self, line: ex.ImageLine, held: dict) -> None:
-        data, extension = image_bytes(line), media.ALLOWED_IMAGE_TYPES[line.type]
+        data, extension = self.reading.image, media.ALLOWED_IMAGE_TYPES[line.type]
         (self.pictures / f"{line.id}{extension}").write_bytes(data)
         self.db.execute("INSERT INTO pictures (id, extension, size) VALUES (?, ?, ?)",
                         (line.id, extension, len(data)))

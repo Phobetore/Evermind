@@ -417,6 +417,14 @@ def test_a_context_that_is_none_of_ours_stays_as_it_is(context):
     assert json.loads(held(prepared, "messages")[2]["meta"]) == {"context": context, "perf": [1.5]}
 
 
+def test_the_bytes_of_a_picture_are_those_the_reading_checked(monkeypatch):
+    read_out, bytes_of = [], importer.image_bytes
+    monkeypatch.setattr(importer, "image_bytes", lambda image: read_out.append(image.id) or bytes_of(image))
+    monkeypatch.setattr(staging, "image_bytes", importer.image_bytes, raising=False)
+    staged()
+    assert len(read_out) == len(of_kind("image")) == len(pictures_here())
+
+
 def test_a_picture_that_is_not_there_is_none_and_is_counted():
     lines = [line for line in LINES if line["kind"] != "image"]
     prepared = staged(lines)

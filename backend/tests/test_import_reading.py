@@ -112,6 +112,19 @@ def test_the_sample_is_read_line_after_line_in_the_order_of_the_file(files):
     assert reading.counts == counted(LINES)
 
 
+def test_the_bytes_of_an_image_are_worked_out_once_and_held_no_longer_than_its_line(files, monkeypatch):
+    read_out, bytes_of = [], importer.image_bytes
+    monkeypatch.setattr(importer, "image_bytes", lambda image: read_out.append(image.id) or bytes_of(image))
+    reading = importer.ExportReading(files(*SAMPLE))
+    with contextlib.closing(reading.lines()) as lines:
+        for line, _ in lines:
+            assert (reading.image is not None) == (line.kind == "image")
+            if reading.image:
+                assert hashlib.sha256(reading.image).hexdigest() == line.id
+    assert reading.image is None
+    assert read_out == [line["id"] for line in LINES if line["kind"] == "image"]
+
+
 @pytest.mark.parametrize("order", [(2, 0, 1), (2, 1, 0), (1, 2, 0)])
 def test_parts_sent_in_any_order_are_read_in_the_order_of_the_file(files, order):
     # Two facts of one second are told apart by their order alone, and so is a conversation's print.
