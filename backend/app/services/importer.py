@@ -226,7 +226,7 @@ class ExportReading:
         held = None
         try:
             held = _value(raw)
-            line = ex.LINE.validate_python(held)
+            line = ex.LINE.validate_python(ex.no_more_fields(held, ex.FIELDS_MOST))
             if isinstance(line, ex.ImageLine):
                 image_bytes(line)
             if not isinstance(line, ex.EndLine):
@@ -284,20 +284,21 @@ class ExportReading:
     def _cut_in_lines(self, read: Callable[[int], bytes]) -> Iterator[bytes]:
         """The lines of a part, each measured before it is kept. EOFError at the end of one that does
         not end on a whole line, and one of _UNREADABLE where it cannot be read further."""
-        kept, size = [], 0
+        kept, size, long = [], 0, None
         for block in _blocks(read, BLOCK):
             self.go_on()
-            *ended, rest = block.split(b"\n")
-            for piece in ended:
-                if size + len(piece) > ex.LINE_MAX:
-                    raise ValueError("a line is too long")
-                line = b"".join([*kept, piece])
-                kept, size = [], 0
-                yield line
-            size += len(rest)
-            if size > ex.LINE_MAX:
-                raise ValueError("a line is too long")
-            kept.append(rest)
+            pieces = block.split(b"\n")
+            last = len(pieces) - 1
+            for n, piece in enumerate(pieces):
+                kept.append(piece)
+                size += len(piece)
+                if size > ex.PLAIN_MAX or size > ex.LINE_MAX:
+                    long = long or _Long(b"".join(kept[:-1]))
+                    long.take(piece, size)
+                if n < last:
+                    line = b"".join(kept)
+                    kept, size, long = [], 0, None
+                    yield line
         if size:
             raise EOFError
 
@@ -314,6 +315,39 @@ class ExportReading:
         """The refusal of the line given last, in which nothing is wrong but that it cannot be kept: it
         is told as the reading tells one."""
         return _damaged(part=self._number, **self._told_of(held))
+
+
+# A text of a line, or what there is of it when it is cut, with the half of an escape it may end on.
+_TEXT = re.compile(rb'"(?:[^"\\]++|\\.)*+(?:"|(\\?)\Z)', re.DOTALL)
+
+
+class _Long:
+    """A line longer than most are, as its pieces come, ``begun`` being all there was of it before. Refused
+    (ValueError) as soon as it has more than one of its kind can have: what is kept of a file that no
+    exporter wrote is then a few megabytes, and none of it is parsed. ``outside``: how many bytes of it are
+    in none of its texts, wherever it is cut."""
+
+    __slots__ = ("_most", "_text", "outside")
+
+    def __init__(self, begun: bytes) -> None:
+        self.outside, self._most = 0, None
+        self._text = b""  # of one the next piece goes on with: its quote, and the half of an escape
+        self._measure(begun)
+
+    def take(self, piece: bytes, size: int) -> None:
+        self._measure(piece)
+        if self.outside > self._most or size > ex.LINE_MAX:
+            raise ValueError("a line is too long")
+
+    def _measure(self, piece: bytes) -> None:
+        if self._most is None and piece:
+            kind = _KIND.match(piece)
+            self._most = ex.OUTSIDE_MAX.get(kind[1].decode("ascii"), -1) if kind else -1
+        piece, text, inside = self._text + piece, None, 0
+        for text in _TEXT.finditer(piece):
+            inside += text.end() - text.start()
+        self.outside += len(piece) - inside
+        self._text = b"" if text is None or text[1] is None else b'"' + text[1]
 
 
 def image_bytes(image: ex.ImageLine) -> bytes:

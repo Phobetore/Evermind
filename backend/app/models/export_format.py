@@ -17,7 +17,9 @@ from typing import Annotated, Any, Literal
 
 from pydantic import (
     AfterValidator,
+    BeforeValidator,
     ConfigDict,
+    FailFast,
     Field,
     TypeAdapter,
     create_model,
@@ -64,6 +66,16 @@ STORED_MAX = 1_000_000_000
 # So no longer line can be both written there and kept here. A reader measures a line before it
 # keeps it in memory. A card is cut there into as many values as it takes, and has no other bound.
 LINE_MAX = min(MESSAGE_WRITTEN_MAX, STORED_MAX)
+# All but three kinds of line are read there from three values at the most, and hold no more than them
+# beside the names of their fields: a conversation, from its root and its memory, whose summary is there
+# twice when it was all written by the person. So no such line is longer than this.
+PLAIN_MAX = 4 * VALUE_MAX
+# The three others are long by their texts. What is outside them, the lists, the numbers and the commas,
+# takes a reader many times what it weighs, a list of two bytes some sixty: it is bounded apart. A message
+# names as many versions as fit in MESSAGE_MAX, and marks each: less than this, if every one was cut. So
+# for the corrections of a fact. A card has 156 bytes of it for each entry of its lorebook, which is there
+# as it is and as its file gave it: this is 26,800 entries, where that edition has no bound.
+OUTSIDE_MAX = {"message": PLAIN_MAX, "fact": PLAIN_MAX, "character": 4 * PLAIN_MAX}
 
 # Strict: the edition writes each value as what it is, and "1" or 1 for true is a damaged line.
 _AS_WRITTEN = ConfigDict(extra="forbid", strict=True)
@@ -101,8 +113,36 @@ def _finite(value) -> bool:
     return not isinstance(value, float) or math.isfinite(value)
 
 
+def _texts(held):
+    if isinstance(held, dict) and not all(isinstance(text, str) for text in held.values()):
+        raise ValueError("not only texts")
+    return held
+
+
+# Refused at the first thing in them that is wrong: told one by one, the millions there can be in a hostile
+# file would take some hundred times its weight.
+Texts = Annotated[list[str], FailFast()]
+TextsByName = Annotated[dict[str, str], BeforeValidator(_texts)]
+
+
 class Line(Input):
     model_config = _AS_WRITTEN
+
+
+class _OfACard(Line):
+    """An object there may be thousands of in one line."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _no_more_fields_than_it_has(cls, held):
+        return no_more_fields(held, len(cls.model_fields))
+
+
+def no_more_fields(held, than: int):
+    """What was read, refused when it is an object of more fields than its model has."""
+    if isinstance(held, dict) and len(held) > than:
+        raise ValueError("it has fields that are not of this version")
+    return held
 
 
 class _OnlyChanges(Line):
@@ -153,7 +193,7 @@ WayEdits = create_model("WayEdits", __base__=_OnlyChanges, **{
 
 class PlayStyles(Line):
     overrides: dict[str, WayEdits]
-    custom: list[Way]
+    custom: Annotated[list[Way], FailFast()]
 
     @field_validator("custom")
     @classmethod
@@ -190,15 +230,15 @@ class PersonaLine(Line):
     updated_at: Moment
 
 
-class LoreEntry(Line):
-    keys: list[str]
+class LoreEntry(_OfACard):
+    keys: Texts
     content: str
     enabled: bool
     origin: _as_asked(LoreEntryIn, "origin")
     comment: str
     constant: bool
     selective: bool
-    secondary_keys: list[str]
+    secondary_keys: Texts
     selective_logic: _as_asked(LoreEntryIn, "selective_logic")
     insertion_order: _as_asked(LoreEntryIn, "insertion_order")
     position: _as_asked(LoreEntryIn, "position")
@@ -209,7 +249,7 @@ class LoreEntry(Line):
     prevent_recursion: bool
 
 
-class _CardFields(Line):
+class _CardFields(_OfACard):
     """What a card says, as the person has it now and as its file gave it."""
 
     name: _as_asked(CharacterIn, "name")
@@ -219,20 +259,20 @@ class _CardFields(Line):
     personality: str
     scenario: str
     greeting: str
-    alternate_greetings: list[str]
+    alternate_greetings: Texts
     example_dialogues: str
     system_prompt: str
     post_history_instructions: str
     creator_notes: str
-    creator_notes_multilingual: dict[str, str]
-    tags: list[str]
+    creator_notes_multilingual: TextsByName
+    tags: Texts
     creator: str
     character_version: str
     character_note: str
     character_note_depth: _as_asked(CharacterIn, "character_note_depth")
     character_note_role: Role
     card_rules: _as_asked(CharacterIn, "card_rules")
-    lore_entries: list[LoreEntry]
+    lore_entries: Annotated[list[LoreEntry], FailFast()]
 
     _lore_entries = field_validator("lore_entries")(_one_entry_per_origin)
 
@@ -243,7 +283,7 @@ class Reading(_CardFields):
     kind: Kind
 
 
-class CardFile(Line):
+class CardFile(_OfACard):
     text: _as_asked(OriginalCardIn, "text")
     format: _as_asked(OriginalCardIn, "format")
     read: Reading
@@ -301,7 +341,7 @@ class MessageLine(Line):
     id: Id
     role: Literal["user", "assistant"]
     position: Count
-    variants: list[str] = Field(min_length=1)
+    variants: Texts = Field(min_length=1)
     active_index: Count
     meta: dict[str, Any]
     created_at: Moment
@@ -335,7 +375,8 @@ class FactLine(Line):
     outdated_at: Count | None
     forgotten_at: Moment | None
     # JSON has no tuple: the pair comes as a list, and what it holds is as strict as the rest.
-    earlier_corrections: list[Annotated[tuple[Count, str], Field(strict=False)]]
+    earlier_corrections: Annotated[
+        list[Annotated[tuple[Count, str], Field(strict=False)]], FailFast()]
 
 
 class SummaryLine(Line):
@@ -383,6 +424,8 @@ AnyLine = Annotated[
     | FactLine | SummaryLine | EndLine,
     Field(discriminator="kind")]
 LINE: TypeAdapter = TypeAdapter(AnyLine)
+# No line has more fields than a character's.
+FIELDS_MOST = len(CharacterLine.model_fields)
 
 
 class References:

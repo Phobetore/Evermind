@@ -682,6 +682,115 @@ def test_the_longest_line_the_format_allows_is_taken_and_a_longer_one_is_not(fil
     assert refusal(files(data)) == DAMAGED
 
 
+def with_one_more(kind: str, line: bytes) -> bytes:
+    """The sample with this line too, in place of its own when it is of the settings."""
+    lines = [held for held in LINES if not held["kind"] == kind == "settings"]
+    end = {"kind": "end", "part": 1, "last": True, "records": len(lines) + 1,
+           "counts": counted([*lines, {"kind": kind}])}
+    return b"".join(held + b"\n" for held in (
+        PARTS[0][0].encode(), *(written(held).encode() for held in lines), line, written(end).encode()))
+
+
+# A line of each kind, for a file that has the sample too, and a text of it that may be of any length.
+MORE = {"settings": (SETTINGS, "global_instructions"),
+        "persona": ({**of_kind("persona"), "id": "p-x"}, "description"),
+        "character": ({**CHARACTER, "id": "c-x"}, "description"),
+        "conversation": ({**of_kind("conversation"), "id": "s-x"}, "author_note"),
+        "message": ({**of_kind("message"), "conversation": "id-29", "id": "m-x", "position": 7, "active_index": 0},
+                    "created_at"),
+        "fact": ({**of_kind("fact"), "conversation": "id-29", "id": "f-x"}, "content"),
+        "summary": ({**of_kind("summary"), "position": 99}, "summary")}
+# What a long line may hold besides its texts: where, and what of it again and again.
+STRUCTURE = {"message": ({"meta": {"x": "@"}}, b"1,"), "fact": ({"earlier_corrections": "@"}, b'[1,""],'),
+             "character": ({"tags": "@"}, b'"",')}
+TEXT = re.compile(rb'"(?:[^"\\]|\\.)*"')
+
+
+def outside(line: bytes) -> int:
+    return len(TEXT.sub(b"", line))
+
+
+@pytest.mark.parametrize("kind", [kind for kind in MORE if kind not in STRUCTURE])
+def test_a_line_of_a_few_values_is_no_longer_than_they_are(files, kind):
+    line, field = MORE[kind]
+    room = ex.PLAIN_MAX - len(written({**line, field: ""}).encode())
+    _, lines = read(files(with_one_more(kind, written({**line, field: "a" * room}).encode())))
+    assert {"a" * room} < {held.get(field) for held in lines}
+    assert refusal(files(with_one_more(kind, written({**line, field: "a" * (room + 1)}).encode()))) == DAMAGED
+
+
+def test_an_image_and_a_line_that_does_not_begin_with_its_kind_are_held_to_the_same(files, monkeypatch):
+    """Long before they are read: the bytes of one could be counted in hundreds of megabytes."""
+    parsed, value = [], importer._value
+    monkeypatch.setattr(importer, "_value", lambda line: parsed.append(len(line)) or value(line))
+    long = "A" * ex.PLAIN_MAX
+    image = {**of_kind("image"), "data": long}
+    for line in (image, dict(reversed(image.items())), {"kind": "film", "data": long},
+                 {"kind": "end", "data": long}, [long], {"a": 1, "kind": "message", "data": long}):
+        assert refusal(files(b"".join([PARTS[0][0].encode(), b"\n", written(line).encode(), b"\n"]))) == DAMAGED
+    assert max(parsed) < 2_000
+
+
+@pytest.mark.parametrize("kind", STRUCTURE)
+def test_a_long_line_is_long_by_its_texts(files, kind):
+    """What is outside them, its lists and its numbers, takes many times its weight once it is read."""
+    (line, field), (held, again) = MORE[kind], STRUCTURE[kind]
+
+    def holding(size: int) -> bytes:
+        empty = written({**line, **held}).encode()
+        many, spaces = divmod(size - outside(empty) - len("[]") + len(","), outside(again))
+        full = empty.replace(b'"@"', b"[" + (again * many)[:-1] + b" " * spaces + b"]")
+        assert outside(full) == size
+        return full
+
+    most = ex.OUTSIDE_MAX[kind]
+    assert [held["kind"] for held in read(files(with_one_more(kind, holding(most))))[1]].count(kind) > 1
+    assert refusal(files(with_one_more(kind, holding(most + 1)))) == DAMAGED
+    # A text is none of it, whatever it holds.
+    text = '[{1,"2":\\],[]}]\u2028\n\\"' * (most // 4)
+    over = {"variants": [text]} if kind == "message" else {field: text}
+    assert over.items() <= read(files(with_one_more(kind, written({**line, **over}).encode())))[1][-1].items()
+
+
+def test_a_line_of_lists_is_refused_long_before_its_end(files):
+    for kind, opens in (("message", b'"meta":{"x":['), ("character", b'"tags":['), ("fact", b'"earlier_corrections":[')):
+        squeezed = zlib.compressobj(9, zlib.DEFLATED, 31)
+        data = squeezed.compress(PARTS[0][0].encode() + b'\n{"kind":"%s",' % kind.encode() + opens)
+        for _ in range(60):
+            data += squeezed.compress(b"[]," * 333_333)  # 60 MB of one line
+        paths = files(data + squeezed.flush())
+        assert peak(lambda paths=paths: refusal(paths)) < 3 * ex.OUTSIDE_MAX[kind]
+        assert refusal(paths) == DAMAGED
+
+
+def test_a_line_of_fields_nobody_knows_is_refused_before_they_are_told_one_by_one(files, monkeypatch):
+    class Model:
+        def validate_python(self, held, real=ex.LINE):
+            assert len(held) <= ex.FIELDS_MOST
+            return real.validate_python(held)
+
+    monkeypatch.setattr(ex, "LINE", Model())
+    line = {**MORE["message"][0], **{f"x{n}": 1 for n in range(1000)}}
+    assert refusal(files(with_one_more("message", written(line).encode()))) == {
+        **DAMAGED, "what": "message", "character": "The ferryman"}
+
+
+def test_what_is_outside_the_texts_is_the_same_wherever_a_line_is_cut():
+    dice = random.Random(5)
+    texts = ["", "a", '"', "\\", '\\"', "\\\\", "[1,2]", "é\n", "\\" * 7]
+    for _ in range(400):
+        line = written({"kind": "message", "meta": [
+            dice.choice(texts) if dice.random() < 0.6 else dice.choice([[], {}, 1, None, {'"': "\\"}])
+            for _ in range(dice.randrange(30))]}).encode()
+        at = dice.randrange(17, 25)
+        long = importer._Long(line[:at])
+        while at < len(line):
+            size = dice.randrange(1, 9)
+            long.take(line[at:at + size], at + size)
+            at += size
+        assert long.outside == outside(line), line
+
+
 def many_lines(path: Path, lines: int) -> None:
     """An export of conversations of 200 messages, written as it comes."""
     stories = lines // 201
@@ -761,7 +870,7 @@ def test_it_stops_in_the_middle_of_a_long_line(files, monkeypatch):
 
     monkeypatch.setattr(importer, "_blocks", watched)
     with pytest.raises(importer.Stopped):
-        read_until(stop, files(PARTS[0][0].encode() + b"\n" + b"a" * importer.BLOCK * 400))
+        read_until(stop, files(PARTS[0][0].encode() + b'\n{"kind":"message","x":"' + b"a" * importer.BLOCK * 400))
     assert len(gone_through) < 50
 
 

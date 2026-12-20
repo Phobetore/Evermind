@@ -40,6 +40,15 @@ smaller of two:
 - the longest value SQLite stores, 1,000,000,000 bytes: all the versions of a message are one
   value there, so a longer line could not be kept.
 
+Most lines are far from it. **But for a message, a fact and a character, a line holds at most
+1,048,576 bytes**, the room of four values: it is read from three at the most, a conversation from its
+own and its memory's, whose summary is in it twice when it was all written by the person. Those three
+are long by their texts, and it is what is outside them that is bounded, as a list or a number takes a
+reader many times what it weighs: 1,048,576 bytes for a message or a fact, and 4,194,304 for a
+character, which are some 26,000 entries of a lorebook. A reader stops at these too, as the line comes
+and before it makes anything of it. So a line begins with its `kind`, as the browser edition writes it:
+one that does not is held to the shorter bound.
+
 A card has no figure of its own: the browser edition cuts it into as many values as it takes.
 What bounds it is what goes in. Where it is imported, a card's file is read up to 15 MiB, and
 the text a PNG holds up to 60 MiB once inflated. As it is kept, its root holds 250,000 bytes of

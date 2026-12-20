@@ -5,7 +5,7 @@ import type { Backdrop, Kind, Length, NoteRole, PlayOverrides, Reminders } from 
 import { BUILT_IN } from "@/engine/ways";
 import { codePoints, isWritable, pyStrip } from "@/engine/text";
 import {
-  EXPORT_FORMAT, EXPORT_VERSION,
+  EXPORT_FORMAT, EXPORT_VERSION, isTaken,
   type ExportCharacter, type ExportConversation, type ExportFact, type ExportHeader, type ExportImage,
   type ExportLoreEntry, type ExportMessage, type ExportPersona, type ExportReading, type ExportRecord,
   type ExportSettings, type ExportSummary, type ExportWay, type ExportWayFields,
@@ -166,7 +166,9 @@ export function flaws(lines: readonly ExportRecord[]): string[] {
   let stage = 0;
   let under = { conversation: "", rank: 0 };
   for (const line of lines) {
-    if (!RECORDS[line.kind]?.(line)) out.push(`refused: ${JSON.stringify(line).slice(0, 400)}`);
+    const json = JSON.stringify(line);
+    if (!RECORDS[line.kind]?.(line)) out.push(`refused: ${json.slice(0, 400)}`);
+    if (!isTaken(line.kind, json, new TextEncoder().encode(json).length)) out.push(`too long: ${json.slice(0, 400)}`);
     if (line.kind === "message" || line.kind === "fact" || line.kind === "summary") {
       const rank = UNDER.indexOf(line.kind);
       if (line.conversation !== under.conversation || rank < under.rank) out.push(`${line.kind} of ${line.conversation} is out of its place`);

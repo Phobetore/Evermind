@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { LINE_MAX, type ExportEnd, type ExportHeader, type ExportPersona, type ExportRecord } from "../exportFormat";
+import { LINE_MAX, outsideOf, OUTSIDE_MAX, PLAIN_MAX, type ExportEnd, type ExportHeader, type ExportPersona, type ExportRecord } from "../exportFormat";
 import { header as firstLine } from "../exportFormat.fixture";
 import type { ExportProgress, PreparedExport } from "../types";
 import { CHUNK, ExportFiles, PART_MAX, PIECE } from "./exportFile";
@@ -20,6 +20,9 @@ const NONE = { settings: 0, image: 0, persona: 0, character: 0, conversation: 0,
 const lineOf = (n: number, size = 300): ExportPersona => ({
   kind: "persona", id: `p${n}`, name: "Alex", description: "d".repeat(size), avatar: null, created_at: FIRST.created_at, updated_at: FIRST.created_at,
 });
+
+/** A line as long as a card's can be, where a persona is one value of a storage. */
+const longOf = (text: string) => ({ ...lineOf(1), kind: "character", description: text }) as unknown as ExportRecord;
 
 /** These lines made into files, then read again. */
 async function made(lines: ExportRecord[], options?: ConstructorParameters<typeof ExportFiles>[1]) {
@@ -91,7 +94,31 @@ describe("the parts", () => {
 
   test("a part and a line are bounded as the page says", () => {
     expect(page).toContain(`A part is closed before its lines pass ${PART_MAX / 1024 / 1024} MiB`);
-    expect(page).toContain(`**A line holds at most ${LINE_MAX.toLocaleString("en-US")} bytes**`);
+    const said = page.replace(/\s+/g, " ");
+    expect(said).toContain(`**A line holds at most ${LINE_MAX.toLocaleString("en-US")} bytes**`);
+    expect(said).toContain(`a line holds at most ${PLAIN_MAX.toLocaleString("en-US")} bytes**`);
+    expect(Object.keys(OUTSIDE_MAX).sort()).toEqual(["character", "fact", "message"]);
+    expect(said).toContain(`${OUTSIDE_MAX.message.toLocaleString("en-US")} bytes for a message or a fact, and ${OUTSIDE_MAX.character.toLocaleString("en-US")} for a character`);
+  });
+
+  test("what is outside the texts of a line is counted, whatever they hold", () => {
+    for (const held of [[], "a", '"', "\\", '\\"', ["\\\\", 1, "[{,", { '"\\': ["é\n", null] }, "\\"], { a: true, b: "" }]) {
+      const json = JSON.stringify(held);
+      expect(outsideOf(json), json).toBe(json.replace(/"(?:[^"\\]|\\.)*"/g, "").length);
+    }
+  });
+
+  test("a line no reader takes stops the export: long by anything but its texts, or of a kind that has no long text", async () => {
+    const take = (record: object) => new ExportFiles(FIRST).take(record as ExportRecord);
+    const fact = { kind: "fact", content: "", earlier_corrections: [] as number[] };
+    const room = PLAIN_MAX - outsideOf(JSON.stringify(fact));
+    await take({ ...fact, earlier_corrections: Array.from({ length: (room + 1) / 2 }, () => 1), content: "long ".repeat(10) });
+    await expect(take({ ...fact, earlier_corrections: Array.from({ length: (room + 3) / 2 }, () => 1) })).rejects.toMatchObject({ kind: "value_too_large" });
+    await take({ ...fact, content: '"[1,2]"'.repeat(PLAIN_MAX / 4) });
+    const persona = lineOf(1, PLAIN_MAX - JSON.stringify(lineOf(1, 0)).length);
+    expect(JSON.stringify(persona)).toHaveLength(PLAIN_MAX);
+    await take(persona);
+    await expect(take({ ...persona, name: `${persona.name}a` })).rejects.toMatchObject({ kind: "value_too_large", resource: "persona" });
   });
 
   test("a browser that cannot compress writes the same lines plain", async () => {
@@ -141,7 +168,7 @@ describe("what they are made of", () => {
     setImmediate(tick);
     // What does not shrink: compressed, it is still more than one piece kept.
     const noise = randomBytes(1_200_000).toString("base64");
-    const { read } = await made([{ ...lineOf(1), description: noise }, ...Array.from({ length: 900 }, (_, n) => lineOf(n + 2))]);
+    const { read } = await made([longOf(noise), ...Array.from({ length: 900 }, (_, n) => lineOf(n + 2))]);
     run.on = false;
     expect(read[0].lines[0]).toMatchObject({ description: noise });
     expect([PIECE, CHUNK]).toEqual([65_536, 1_048_576]);
@@ -285,7 +312,7 @@ describe("an export prepared", () => {
       const why = new Error("Stopped.");
       const stop = new AbortController();
       const files = new ExportFiles(FIRST, { signal: stop.signal });
-      const taking = files.take(lineOf(1, 40 * PIECE));
+      const taking = files.take(longOf("d".repeat(40 * PIECE)));
       await vi.waitFor(() => expect(begun[0].given).toBeGreaterThan(3 * PIECE), { interval: 1 });
       stop.abort(why);
       await expect(taking).rejects.toBe(why);

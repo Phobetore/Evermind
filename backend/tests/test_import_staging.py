@@ -961,13 +961,13 @@ def test_the_preview_of_the_sample():
 
 
 def test_the_weight_told_is_of_what_comes_its_pictures_included():
-    data = base64.b64decode(of_kind("image")[0]["data"]) + bytes(3_000_000)
+    data = base64.b64decode(of_kind("image")[0]["data"]) + bytes(600_000)
     picture = {**of_kind("image")[0], "id": hashlib.sha256(data).hexdigest(), "data": base64.b64encode(data).decode()}
     lines = [*LINES, picture]
     without = staged(lines)
     shown = staged([line if line["kind"] != "persona" else {**line, "avatar": picture["id"]} for line in lines])
     assert 0 < without.preview["bytes"] < 400_000
-    assert 3_000_000 < shown.preview["bytes"] < 3_400_000
+    assert 600_000 <= shown.preview["bytes"] - without.preview["bytes"] < 700_000
     # And none of them is kept a second time in the folder, whether it came or not.
     assert [path.name for path in shown.folder.iterdir() if path.is_dir()] == []
     assert [path.name for path in without.folder.iterdir() if path.is_dir()] == []
@@ -1288,14 +1288,14 @@ def test_a_journal_gone_since_it_was_seen_weighs_nothing(monkeypatch):
 
 
 def test_an_import_that_brings_the_general_instructions_alone_has_its_room_and_its_copy():
-    lines = changed("settings", global_instructions="Be brief. " * 300_000)
+    lines = changed("settings", global_instructions="Be brief. " * 100_000)
     write(staged())
     assert not staged(lines).owed
     set_here(global_instructions="")
     prepared = staged(lines)
     assert moving(prepared)["conversations"] == (0, 3, 0) and not held(prepared, "imported_ids")
     weight = staging.size_of_home()
-    assert weight + 2 * 3_000_000 < prepared.owed < weight + 2 * 3_300_000
+    assert weight + 2 * 1_000_000 < prepared.owed < weight + 2 * 1_300_000
 
 
 def test_an_import_that_brings_nothing_asks_for_no_room_to_write_it(disk):

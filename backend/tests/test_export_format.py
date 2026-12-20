@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import get_args
 
 import pytest
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, BeforeValidator, FailFast, ValidationError
 
 from app import db
 from app.models import export_format as ex
@@ -327,6 +327,7 @@ FIELDS = [(model, name) for model in MODELS for name in model.model_fields
 
 def test_every_model_a_line_is_read_by_is_held_to_the_page():
     assert models_in(ex.AnyLine) | {ex.Header} == set(MODELS)
+    assert max(len(model.model_fields) for model in MODELS) == ex.FIELDS_MOST
 
 
 @pytest.mark.parametrize(("model", "name"), FIELDS, ids=lambda value: getattr(value, "__name__", value))
@@ -398,8 +399,34 @@ def test_the_last_end_is_the_one_that_counts():
 def test_a_field_of_a_request_is_in_the_file_at_the_same_bounds(request_model, line, apart):
     asked = {name: (field.annotation, field.metadata)
              for name, field in request_model.model_fields.items() if name not in apart}
-    held = {name: (field.annotation, field.metadata) for name, field in line.model_fields.items()}
+    held = {name: (field.annotation, [bound for bound in field.metadata if not isinstance(bound, AT_ONCE)])
+            for name, field in line.model_fields.items()}
     assert asked and {name: held.get(name) for name in asked} == asked
+
+
+# How a field is refused, and not what it takes.
+AT_ONCE = (FailFast, BeforeValidator)
+
+
+@pytest.mark.parametrize("model", [model for model in MODELS if model not in WITHOUT_TABLE], ids=lambda model: model.__name__)
+def test_a_thing_wrong_a_thousand_times_is_refused_once(model):
+    """Each refusal takes some six hundred bytes, and what is refused may take three. The fields of a line
+    itself are counted before it is read by its model (importer.py)."""
+    example, _ = MODELS[model]
+    of_a_card = model in (ex.CharacterLine, ex.CardFile, ex.Reading, ex.LoreEntry)
+    for name in (*(["more of them"] if of_a_card else []), *model.model_fields):
+        held = example.get(name)
+        if name == "more of them":
+            wrong = {**example, **{f"no field {n}": 1 for n in range(1000)}}
+        elif isinstance(held, list):
+            wrong = {**example, name: [None] * 1000}
+        elif isinstance(held, dict) and name in ("creator_notes_multilingual", "meta"):
+            wrong = {**example, name: {f"{n}": float("nan") for n in range(1000)}}
+        else:
+            continue
+        with pytest.raises(ValidationError) as refused_:
+            model.model_validate(wrong)
+        assert refused_.value.error_count() == 1, name
 
 
 def test_a_fact_the_memory_wrote_is_not_held_to_what_a_person_may_type():
@@ -593,6 +620,51 @@ def test_the_largest_line_is_the_smaller_of_what_the_edition_writes_and_sqlite_s
         conn.close()
     assert ex.LINE_MAX == min(ex.MESSAGE_WRITTEN_MAX, ex.STORED_MAX)
     assert told(f"**A line holds at most {ex.LINE_MAX:,} bytes**")
+
+
+def sized(line: dict) -> tuple[int, int]:
+    """How long a line is as that edition writes it, and how much of it is outside its texts."""
+    text = json.dumps(line, ensure_ascii=False, separators=(",", ":"))
+    return len(text.encode()), len(re.sub(r'"(?:[^"\\]|\\.)*"', "", text))
+
+
+def test_no_line_that_edition_can_write_is_past_the_bounds():
+    """The longest of each kind, from values that are full."""
+    whole = "a" * ex.VALUE_MAX
+    for line in (
+            {**SETTINGS, "global_instructions": whole}, {**of_kind("image")[0], "data": whole},
+            {**of_kind("persona")[0], "description": whole},
+            # Its root, its memory, and a summary of before what a person wrote was kept apart: all theirs.
+            {**of_kind("conversation")[0], "author_note": whole,
+             "memory": {"position": 1, "summary": whole, "summary_own": whole}},
+            {**of_kind("summary")[0], "summary": whole, "own": whole}):
+        assert line["kind"] not in ex.OUTSIDE_MAX and sized(line)[0] < ex.PLAIN_MAX
+
+    # A message whose every version is kept apart, as many as its root can name, each cut at its ceiling.
+    many = 0
+    while True:
+        root = {"variants": [""] * (many + 1000), "away": {"00000012-0123456789ab": [*range(many + 1000)]}}
+        if sized(root)[0] > ex.MESSAGE_MAX:
+            break
+        many += 1000
+    assert many > 20_000
+    each = [str(n) for n in range(many)]
+    cut = {"length": "medium", "mode": "unsent", "model_id": "a model", "thought": False}
+    message = {**of_kind("message")[2], "variants": ["a"] * many, "meta": {
+        **of_kind("message")[2]["meta"], "interrupted": [*range(many)], "ceiling": dict.fromkeys(each, 100_000),
+        "cut": dict.fromkeys(each, cut)}}
+    assert sized(message)[1] < ex.OUTSIDE_MAX["message"]
+    # A card: what the page says of its lorebook, twice in it.
+    entry = {**of_kind("character")[0]["lore_entries"][1], "origin": 26_000, "insertion_order": 26_000}
+    of_one = 2 * (sized([entry, entry])[1] - sized([entry])[1])
+    assert ex.OUTSIDE_MAX["character"] // of_one > 26_000 and told("some 26,000 entries")
+    # And that edition writes none that is past them: it stops, and says what is too long.
+    written = (SOURCES / "data/exportFormat.ts").read_text(encoding="utf-8")
+    assert constant("data/exportFormat.ts", "PLAIN_MAX") == ex.PLAIN_MAX
+    assert "OUTSIDE_MAX = { message: PLAIN_MAX, fact: PLAIN_MAX, character: 4 * PLAIN_MAX };" in written
+    assert ex.OUTSIDE_MAX == {"message": ex.PLAIN_MAX, "fact": ex.PLAIN_MAX, "character": 4 * ex.PLAIN_MAX}
+    assert constant("data/exportFormat.ts", "LINE_MAX") == ex.LINE_MAX
+    assert told(f"{ex.PLAIN_MAX:,} bytes") and told(f"{ex.OUTSIDE_MAX['character']:,}")
 
 
 def test_the_page_tells_what_bounds_a_card():

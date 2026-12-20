@@ -10,6 +10,10 @@ export const EXPORT_FORMAT = "evermind-export";
 export const EXPORT_VERSION = 1;
 /** The most bytes a reader takes in one line, its end not counted. */
 export const LINE_MAX = 1_000_000_000;
+/** And in one of most kinds, which hold what three values of the storage do at the most. */
+export const PLAIN_MAX = 1_048_576;
+/** The others are long by their texts: how many bytes they have outside them. */
+export const OUTSIDE_MAX = { message: PLAIN_MAX, fact: PLAIN_MAX, character: 4 * PLAIN_MAX };
 
 /** The first line of each part. */
 export interface ExportHeader {
@@ -228,6 +232,28 @@ export interface ExportEnd {
   /** In the last part alone: the lines of each kind in the whole export. */
   counts?: Record<ExportRecord["kind"], number>;
 }
+
+/** How many characters of a JSON are in none of its texts, quotes included in these. All of them are one
+ *  byte long. */
+export function outsideOf(json: string): number {
+  let outside = 0;
+  let from = 0;
+  for (let opens = json.indexOf('"'); opens !== -1; opens = json.indexOf('"', from)) {
+    outside += opens - from;
+    let closes = opens;
+    let escapes: number;
+    do {
+      closes = json.indexOf('"', closes + 1);
+      for (escapes = 0; json[closes - 1 - escapes] === "\\"; escapes++);
+    } while (escapes % 2);
+    from = closes + 1;
+  }
+  return outside + json.length - from;
+}
+
+/** Whether a reader takes a line of that kind, of so many bytes. */
+export const isTaken = (kind: ExportRecord["kind"], json: string, bytes: number): boolean =>
+  bytes <= PLAIN_MAX || (bytes <= LINE_MAX && kind in OUTSIDE_MAX && outsideOf(json) <= OUTSIDE_MAX[kind as keyof typeof OUTSIDE_MAX]);
 
 /** A line of the file: one value, and its end. */
 export const line = (value: ExportHeader | ExportRecord | ExportEnd): string => `${JSON.stringify(value)}\n`;

@@ -141,7 +141,10 @@ for the rest of a request's line and headers or for a body sent after its
 answer; uploads and replies are not timed, but for the files of an import, which
 are given up after a minute without a byte: only one import is taken at a time.
 Those files are written to the data folder as they come, and refused when they
-would leave less than 128 MB free on the disk. A request whose body turns out
+would leave less than 128 MB free on the disk. They are read one line at a time,
+and a compressed one that swells is stopped there: a line of most kinds holds
+1 MB at the most, and the others, whose texts can be long, 1 GB, of which 1 MB
+outside those texts, or 4 MB for a character. A request whose body turns out
 malformed once Evermind has started answering it, after the `401` of a locked
 route for instance, has its connection closed at once.
 

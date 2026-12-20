@@ -3,7 +3,7 @@
  *  compressed, and that in Blobs, which a browser can keep outside of it. */
 import type { DataSource } from "../contract";
 import { DataError } from "../errors";
-import { line, LINE_MAX, type ExportEnd, type ExportHeader, type ExportRecord } from "../exportFormat";
+import { isTaken, line, LINE_MAX, type ExportEnd, type ExportHeader, type ExportRecord } from "../exportFormat";
 import type { ExportProgress, PreparedExport } from "../types";
 import { breath, collect, header } from "./export";
 
@@ -30,11 +30,14 @@ const END_MAX = bytesOf({
 const TOO_LONG: Partial<Record<ExportRecord["kind"], string>> = { character: "card", message: "message", conversation: "conversation", persona: "persona" };
 
 /** The line, in UTF-8. A browser holds no text past some 500 million characters, nor a reader a line past
- *  `most` bytes: the export then stops, as a file without that line would say nothing of it. */
+ *  its bounds, or past `most` bytes: the export then stops, as a file without that line would say nothing
+ *  of it. */
 function written(record: ExportRecord, most: number): Uint8Array {
   try {
-    const bytes = bytesOf(record);
-    if (bytes.length - 1 <= most) return bytes;
+    const json = JSON.stringify(record);
+    const bytes = encoder.encode(`${json}\n`);
+    const size = bytes.length - 1;
+    if (size <= most && isTaken(record.kind, json, size)) return bytes;
   } catch (error) {
     if (!(error instanceof RangeError)) throw error;
   }
