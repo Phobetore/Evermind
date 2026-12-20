@@ -283,6 +283,8 @@ async function put(line: Line, as: "begun" | "ended", how: Ending = {}): Promise
       }, { create: true, meta: sumsOf, turn: TURN_MS });
     } catch (error) {
       refused = error instanceof kv.NotSent;
+      // Nothing left for the key: what is looked for next may be anywhere.
+      if (error instanceof kv.TooSlow) throw error;
       if (!refused) {
         // A creation has no condition to be refused by. One nobody answered may still land, over whatever
         // the key holds by then: no other line is put there.

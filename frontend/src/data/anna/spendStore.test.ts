@@ -57,6 +57,28 @@ async function counted(store: FakeStore, clocks: Clocks = { server: Date.now() +
 }
 const callsTo = (page: Page, call: string) => page.calls.filter((c) => c.call === call && /^(spend\/|meta\/spending)/.test(c.key)).length;
 
+describe("a link too slow to create a key", () => {
+  test("leaves an end to the place of its beginning, which lands meanwhile: nothing of it had left", LONG, async () => {
+    slowClock();
+    const store = new FakeStore();
+    const other = await openPage(store);
+    await other.kv.read("meta/schema");
+    const page = await openPage(store, { link: { rate: 1_000, base: 31_000 } });
+    const line = begun("c");
+    let reads = 0;
+    page.before = async (call, key) => {
+      // By the third time she looks whether her key is there, her beginning has landed under another of hers.
+      if (call !== "get" || !key.startsWith("spend/") || ++reads !== 3) return;
+      const root: DayRoot = { day: line.day, w: "first", lines: { c: line }, taken: [] };
+      await new FakeHost(store).storage.set({ key: `spend/${line.day}/first`, value: root, metadata: sumsOf(root) });
+    };
+    const ending = page.spend.end(over(line));
+    await pass(20 * 60_000);
+    expect(await ending).toMatchObject({ outcome: "whole" });
+    expect((await kept(store)).map(({ root }) => [root.w, root.taken, root.lines.c.outcome])).toEqual([["first", [], "whole"]]);
+  });
+});
+
 describe("a line", () => {
   test("a line made of the longest names and the largest usage still fits in LINE_MAX", () => {
     // Six bytes of JSON a character.

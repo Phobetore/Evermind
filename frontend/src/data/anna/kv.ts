@@ -75,6 +75,15 @@ export class NotSent extends DataError {
   }
 }
 
+/** A creation given up before it left, on a link too slow for it to leave soon after a read that saw its key absent:
+ *  nothing of it can land, nor of an update sent before it, which the key it was made on is no longer there for.
+ *  `network` to whoever does not ask further. */
+export class TooSlow extends DataError {
+  constructor() {
+    super("The link is too slow to send this.", { kind: "network" });
+  }
+}
+
 /** The storage codes Anna was measured to answer with. Anything else, with or without a code of its
  *  own, is a call whose outcome nobody knows. */
 const KNOWN = new Set([
@@ -805,7 +814,7 @@ async function attempted<T>(
         if (reads === 6) {
           giveBack();
           await drop(fresh);
-          throw failed("network", "The link is too slow to send this.");
+          throw new TooSlow();
         }
         readAt = now();
         let again: Kept | null;
