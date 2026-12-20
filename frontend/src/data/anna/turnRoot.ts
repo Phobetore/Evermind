@@ -304,13 +304,13 @@ export async function telling(id: string, runId: string, last: TurnRoot["last"])
  *  page has had it since (`another's`); or nobody can tell (`unsure`). */
 export type LetGo = "ours" | "another's" | "unsure";
 
-/** Ends the turn `runId` in the root, with how it ended. False when the root no longer names it; null when it is
- *  gone, with its conversation. */
+/** Ends the turn `runId` in the root, with how it ended, unless a try of this page whose answer was lost did. False
+ *  when the root no longer names it; null when it is gone, with its conversation. */
 export async function release(id: string, runId: string, last: TurnRoot["last"]): Promise<boolean | null> {
   let ok: boolean | null = false;
   try {
     await kv.update<TurnRoot>(keys.turn(id), (now) => {
-      ok = now ? false : null;
+      ok = now ? now.turn === null && kv.isLastOurs(keys.turn(id)) : null;
       if (!now || !now.turn || now.turn.run_id !== runId) return undefined;
       ok = true;
       return { turn: null, last };

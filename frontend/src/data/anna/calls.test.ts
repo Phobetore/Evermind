@@ -1369,8 +1369,8 @@ describe("the line of a turn taken over, beside the root that lets the turn go",
     return w;
   };
   /** A conversation whose window went as it sent its call, which the host has or never had, or once its first words had
-   *  come; and the window that comes a minute later. */
-  async function left(when: "before its call left" | "as the host had it" | "with words come") {
+   *  come; and the window that comes a minute later, or after the `gap`. */
+  async function left(when: "before its call left" | "as the host had it" | "with words come", gap = 70 * SECOND) {
     const { store, a, id } = await scene();
     a.before = (call) => {
       if (call === "run" && when === "before its call left") a.host.halt();
@@ -1381,7 +1381,7 @@ describe("the line of a turn taken over, beside the root that lets the turn go",
     store.model.queue("run", { pieces: words(60), every: 500, usage: COUNTED });
     void send(a, id);
     await until(() => (when === "with words come" ? !!rootOf(store, id).turn?.partial : a.calls.some(({ call }) => call === "run")));
-    await vi.advanceTimersByTimeAsync(70 * SECOND);
+    await vi.advanceTimersByTimeAsync(gap);
     return { store, id, b: await next(store) };
   }
   /** Has a window lose each answer of the host about a run. */
@@ -1389,8 +1389,12 @@ describe("the line of a turn taken over, beside the root that lets the turn go",
     if (call === "runStatus") w.host.failNext("runStatus", "transport");
   };
 
-  test.each([2, 4, 8, 30].flatMap((seconds) => [[seconds, "had it", false], [seconds, "says nothing of it", true]] as const))("is kept when the answer of its release is lost, the link down %i s, and the host %s", async (seconds, _, mute) => {
-    const { store, id, b } = await left("as the host had it");
+  test.each([
+    ...[2, 4, 8, 30].flatMap((seconds) => ["had it", "says nothing of it", "closed its session long after its window"].map((how) => [seconds, how, ""] as const)),
+    [8, "says nothing of it", ", while another window has its own reply there"] as const,
+  ])("is kept when the answer of its release is lost, the link down %i s, and the host %s%s", async (seconds, how, other) => {
+    const mute = how === "says nothing of it";
+    const { store, id, b } = await left("as the host had it", how.startsWith("closed") ? 20 * MINUTE : undefined);
     let [taken, lost] = [false, 0];
     b.host.afterCall = (call, key) => {
       if (call !== "set" || key !== `t/${id}`) return;
@@ -1405,12 +1409,17 @@ describe("the line of a turn taken over, beside the root that lets the turn go",
       if (lost && Date.now() - lost < seconds * SECOND) b.host.failNext(call, "transport");
     };
     void b.data.turns.stop(id).catch(() => {});
+    if (other) {
+      const c = await next(store);
+      await until(() => lost > 0);
+      await reply(store, c, id);
+    }
     await vi.advanceTimersByTimeAsync(2 * MINUTE);
     expect(lost).toBeGreaterThan(0);
     // Whatever its window could not write goes with its next reply.
     await reply(store, b, id);
     await quiet();
-    expect((await onceEach(store)).map(({ outcome }) => outcome)).toEqual(["stopped", "whole"]);
+    expect((await onceEach(store)).map(({ outcome }) => outcome)).toEqual(["stopped", "whole", ...(other ? ["whole"] : [])]);
   });
 
   test.each(["as the host had it", "with words come"] as const)("is written without a look at that root, whose release hangs, for a call whose window went %s", async (when) => {
