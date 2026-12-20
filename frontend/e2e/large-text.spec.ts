@@ -272,6 +272,33 @@ for (const locale of [...LOCALES, "es"] as const) {
       if (usual) await request.put(`${API}/api/personas/${usual.id}`, { data: { is_default: true } });
     }
   });
+
+  test(`the summary of a card fits a phone at either text size, whatever the name, in ${locale}`, async ({ context, request }) => {
+    const convos: { name: string; id: string }[] = [];
+    for (const name of BOX_NAMES) {
+      const convo = await makeConversation(request, {
+        name, tagline: "Keeper of the north light", tags: ["Mystery", "Drama"], description: "{{char}} counts the ships that never come back.",
+      });
+      convos.push({ name, id: convo.id });
+    }
+    await onEachPhone(context, locale, async (page, at) => {
+      for (const { name, id } of convos) {
+        await page.goto(`/#/chat/${id}`);
+        await page.getByRole("button", { name: t("chat.cardSummary.aboutAriaLabel", { name }, locale), exact: true }).first().click();
+        const box = page.locator("dialog[open]");
+        await expect(box.getByRole("link", { name: t("chat.cardSummary.openButton", undefined, locale) })).toBeVisible();
+        await settled(page);
+        // At the usual size what the card is stands beside its portrait, as it always did.
+        if (at.endsWith("root 16px")) {
+          const kind = box.getByText(t("chat.panel.kindCharacter", undefined, locale), { exact: true });
+          expect.soft(await besidePortrait(page, kind), `the kind beside the portrait ${at}`).toBe(true);
+        }
+        expect.soft(await boxMisfits(page), `${name.slice(0, 4)} ${at}`).toEqual([]);
+        await page.keyboard.press("Escape");
+        await expect(box).toHaveCount(0);
+      }
+    });
+  });
 }
 
 /** The start page's title: none of its words is cut, and nothing of it runs past its column. */
