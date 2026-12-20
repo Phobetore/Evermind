@@ -70,6 +70,11 @@ database does not change. Read it to know what changes.
   three seconds with 8 AIs and 10,000 calls, a few milliseconds now.
 - **A model whose name you type has its price as soon as it is added**, when its
   service lists one. It had none until its first reply.
+- **A day whose calls had no known price says so under its bar**, in Spending,
+  where it said "$0". A day with both says the amount, and how many calls had no
+  price.
+- **In a line opened in Spending, the number of calls goes to a line of its own**
+  when the amount is long, as on a phone.
 - **To go back to 3.13.0, start it on the same database and reload your pages**:
   it does not read what was learned of the cache, and leaves it there.
 - **For a program that calls the API:** what each AI carries, in `GET
@@ -91,6 +96,8 @@ database does not change. Read it to know what changes.
     `reply_cached` stays `null` at that length.
   - The `context` a reply keeps has `way`, the id of the way it was played
     under.
+  - In `GET /api/spending`, each point of `series` ends with a fourth number: how
+    many of its calls had no price. The first three do not change.
   - No migration, and no new setting.
 
 ## From 3.12.x to 3.13.0
