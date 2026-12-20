@@ -29,6 +29,9 @@ const at = (state: ImportState["state"], more: Partial<ImportState> = {}): Impor
   ({ id: "i1", state, read: 0, total: 100, preview: null, done: null, error: null, ...more });
 const checking = (read = 10) => at("checking", { read });
 const ready = () => at("ready", { read: 100, preview });
+/** The import of the files this page sends, and one of other files. */
+const ours = (state: ImportState["state"] = "checking") => at(state, { total: 8 });
+const theirs = () => at("checking", { total: 7 });
 
 type Answer<T> = T | Error | (() => T | Error | Promise<T>);
 
@@ -180,15 +183,41 @@ describe("the files on their way", () => {
   // What the page is told of their way is late: the server may have them all, and would keep their import
   // for half an hour with nobody to say no to it.
   test("stopped as the last of them arrived, the import they made is given up, and the next files wait for that", async () => {
-    const { page, source, asked, sent } = await sending({ place: [undefined, running(), running("i1"), undefined] });
+    const { page, source, asked, sent, within } = await sending({ place: [undefined, running(), running("i1"), undefined], state: [ours()] });
     sent[0].tell(4, 8);
     page.stopRestore(source);
     page.sendRestore(source, files, {});
     await pass();
     expect(asked).toEqual(["place 8", "send", "place 0"]);
+    expect(within.place, "the next files would wait for an answer that never comes").toBe(10_000);
     expect(page.getRestore()).toMatchObject({ step: "sending" });
     await pass(1000);
-    expect(asked).toEqual(["place 8", "send", "place 0", "place 0", "cancel i1", "place 8", "send"]);
+    expect(asked).toEqual(["place 8", "send", "place 0", "place 0", "state i1", "cancel i1", "place 8", "send"]);
+    expect([within.state, within.cancel]).toEqual([10_000, 10_000]);
+  });
+
+  // It took the place as soon as these left it.
+  test("stopped, they leave alone an import that is not theirs, and the next files meet it as any other", async () => {
+    const { page, source, asked } = await sending({ place: [undefined, running("i2")], state: [theirs()] });
+    page.stopRestore(source);
+    await pass();
+    expect(asked).toEqual(["place 8", "send", "place 0", "state i2"]);
+    page.sendRestore(source, files, {});
+    await pass();
+    expect(page.getRestore()).toMatchObject({ step: "failed", error: { kind: "import_running", id: "i2" } });
+    expect(asked.filter((one) => one.startsWith("cancel"))).toEqual([]);
+  });
+
+  test.each([
+    ["cannot be given up", { state: [ours()], cancel: [unanswered()] }],
+    ["cannot be asked after", { state: [missing()] }],
+  ])("stopped, they hold back the next ones no longer when their import %s", async (_name, answers) => {
+    const { page, source, asked } = await sending({ place: [undefined, running("i1"), undefined], ...answers });
+    page.stopRestore(source);
+    page.sendRestore(source, files, {});
+    await pass();
+    expect(asked.slice(-2)).toEqual(["place 8", "send"]);
+    expect(page.getRestore()).toMatchObject({ step: "sending" });
   });
 
   test("stopped with no more to be heard of them, they are not asked after for ever", async () => {
@@ -285,7 +314,7 @@ describe("a sending that ends with no answer", () => {
 
   test("is looked for where the device keeps nothing too", async () => {
     blockStorage();
-    const { page, sent } = await sending({ place: [undefined, running("i1")] });
+    const { page, sent } = await sending({ place: [undefined, running("i1")], state: [ours()] });
     sent[0].fail(unanswered());
     await pass();
     expect(page.getRestore()).toMatchObject({ step: "checking" });
@@ -306,12 +335,28 @@ describe("a sending that ends with no answer", () => {
   });
 
   test("did when one is, which is followed", async () => {
-    const { page, asked, sent } = await sending({ place: [undefined, running("i1")], state: [checking(30)] });
+    const { page, asked, sent } = await sending({ place: [undefined, running("i1")], state: [{ ...ours(), read: 3 }] });
     sent[0].fail(unanswered());
     await pass();
-    expect(asked).toEqual(["place 8", "send", "place 0", "state i1"]);
-    expect(page.getRestore()).toMatchObject({ step: "checking", at: { done: 30 } });
+    expect(asked).toEqual(["place 8", "send", "place 0", "state i1", "state i1"]);
+    expect(page.getRestore()).toMatchObject({ step: "checking", at: { done: 3 } });
     expect(storage.getItem(KEY)).toBe("i1");
+  });
+
+  test("did not when the one there is of other files", async () => {
+    const { page, asked, sent } = await sending({ place: [undefined, running("i2")], state: [theirs()] });
+    sent[0].fail(unanswered());
+    await pass();
+    expect(asked).toEqual(["place 8", "send", "place 0", "state i2"]);
+    expect(page.getRestore()).toMatchObject({ step: "failed", error: { kind: "import_not_received" } });
+    expect(storage.getItem(KEY)).toBeNull();
+  });
+
+  test("did not when the one there went before it could be asked after", async () => {
+    const { page, sent } = await sending({ place: [undefined, running("i2")], state: [missing()] });
+    sent[0].fail(unanswered());
+    await pass();
+    expect(page.getRestore()).toMatchObject({ step: "failed", error: { kind: "import_not_received" } });
   });
 
   test("is settled once Evermind answers again, and until then the page says that it waits", async () => {
@@ -610,11 +655,26 @@ describe("an import found again", () => {
   });
 
   test("or follows them when they did", async () => {
-    const before = await sending();
-    const { page } = await found({ place: [running("i1")], state: [checking(20)] }, (void before, storage.getItem(KEY)!));
+    await sending();
+    const { page } = await found({ place: [running("i1")], state: [{ ...ours(), read: 2 }] }, storage.getItem(KEY)!);
     await pass();
-    expect(page.getRestore()).toMatchObject({ step: "checking", at: { done: 20 } });
+    expect(page.getRestore()).toMatchObject({ step: "checking", at: { done: 2 } });
     expect(storage.getItem(KEY)).toBe("i1");
+  });
+
+  test("and not those of another device that has taken their place", async () => {
+    await sending();
+    const { page } = await found({ place: [running("i2")], state: [theirs()] }, storage.getItem(KEY)!);
+    await pass();
+    expect(page.getRestore()).toMatchObject({ step: "failed", error: { kind: "import_not_received" }, names: [] });
+    expect(storage.getItem(KEY)).toBeNull();
+  });
+
+  test.each(["sending", "sending:", "sending:many", "sending:8:9", "sending:-8"])("with a size the device did not keep, or that cannot be read (%s), the one there is followed", async (kept) => {
+    const { page, asked } = await found({ place: [running("i2")], state: [theirs()] }, kept);
+    await pass();
+    expect(asked[0]).toBe("place 0");
+    expect(page.getRestore()).toMatchObject({ step: "checking", at: { total: 7 } });
   });
 
   // Those of another tab: this one knows nothing of them, and takes nothing from it.

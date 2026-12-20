@@ -35,7 +35,8 @@ export type Restore =
   | { step: "failed"; error: unknown; names: readonly string[] };
 
 const KEY = "evermind:import";
-/** What is kept in place of its id while its files are on their way. */
+/** What is kept in place of its id while its files are on their way, before how many bytes they are:
+ *  "sending:8123". */
 const SENDING = "sending";
 /** One that waits for an answer changes only when it expires, or from another device. */
 const READY_MS = 10_000;
@@ -47,7 +48,11 @@ const BEHIND_MS = 75_000;
 let current: Restore = { step: "start" };
 let id: string | null = null;
 let names: readonly string[] = [];
-/** The files on their way, until they are there or given up on; `left`, once the first of them may be. */
+/** How many bytes the files are that this page sent, or the one before it on this device: the server says
+ *  as many of an import, and nothing else tells theirs from that of another device. Null when not known. */
+let size: number | null = null;
+/** The sending under way, null once its files are there or it was given up on. `left`: it has got beyond
+ *  asking for a place, and some of them may have arrived. */
 let sending: { abort: AbortController; left: boolean } | null = null;
 /** The giving up of files stopped on their way, which the next ones wait for. */
 let leaving: Promise<void> | null = null;
@@ -111,7 +116,8 @@ async function send(source: RestoreSource, files: readonly File[], labels: Recor
   const still = (at: HowFar | null, behind = false) => {
     if (sending === mine) become({ step: "sending", at, behind });
   };
-  const total = files.reduce((sum, { size }) => sum + size, 0);
+  const total = files.reduce((sum, file) => sum + file.size, 0);
+  size = total;
   still(null);
   try {
     await leaving;
@@ -119,7 +125,7 @@ async function send(source: RestoreSource, files: readonly File[], labels: Recor
     await place(source, total, signal, () => still(null, true));
     if (sending !== mine) return;
     mine.left = true;
-    data.device.set(KEY, SENDING);
+    data.device.set(KEY, `${SENDING}:${total}`);
     still(null);
     const made = await source.send(files, labels, (done, all) => still({ done, total: all }), signal);
     if (sending === mine) follow(made.id, { step: "checking", at: { done: 0, total }, ...QUIET });
@@ -138,10 +144,10 @@ async function send(source: RestoreSource, files: readonly File[], labels: Recor
 
 /** Waits until files of that size would be taken. Files still expected are waited for, as the ones this
  *  very phone was sending when it lost the network may be. */
-async function place(source: RestoreSource, size: number, signal: AbortSignal, behind: () => void): Promise<void> {
+async function place(source: RestoreSource, total: number, signal: AbortSignal, behind: () => void): Promise<void> {
   for (let waited = 0; ; waited += RETRY_MS) {
     try {
-      return await source.place(size, { signal, within: data.patience });
+      return await source.place(total, { signal, within: data.patience });
     } catch (error) {
       if (signal.aborted || !isExpecting(error) || waited >= BEHIND_MS) throw error;
     }
@@ -152,17 +158,21 @@ async function place(source: RestoreSource, size: number, signal: AbortSignal, b
 }
 
 /** Files stopped on their way may all have been there by then, as the page hears late of how far they are.
- *  The import they made would keep the place of the next for half an hour: it is given up too. A server
- *  that still expects them learns in a moment that they stopped. */
-async function giveUp(source: RestoreSource): Promise<void> {
+ *  The import they made would keep the place of the next for half an hour: it is given up too. Another may
+ *  have taken the place they left, and is let be. A server that still expects them learns in a moment that
+ *  they stopped. */
+async function giveUp(source: RestoreSource, total: number): Promise<void> {
+  const asking = { within: data.patience };
   for (let tries = 0; tries < 4; tries++) {
     if (tries) await new Promise((resolve) => setTimeout(resolve, POLL_MS));
     try {
-      return await source.place(0, { within: data.patience });
+      return await source.place(0, asking);
     } catch (error) {
       if (isExpecting(error)) continue;
-      // Left there by an answer that does not come, it ends by itself, or is shown in the way of the next.
-      if (kindOf(error) === "import_running") await source.cancel((error as DataError).id!, { within: data.patience }).catch(() => {});
+      const its = (error as DataError).id;
+      try {
+        if (its && (await source.state(its, asking)).total === total) await source.cancel(its, asking);
+      } catch { /* no answer: it ends by itself, or is shown in the way of the next */ }
       return;
     }
   }
@@ -178,8 +188,11 @@ const isExpecting = (error: unknown) => kindOf(error) === "import_running" && !(
 export function watchRestore(source: RestoreSource): () => void {
   watching = source;
   if (current.step === "start" && data.device.get(KEY)) {
-    const kept = data.device.get(KEY);
-    id = kept === SENDING ? null : kept;
+    const kept = data.device.get(KEY)!;
+    const unnamed = kept.startsWith(SENDING);
+    const bytes = kept.slice(SENDING.length + 1);
+    id = unnamed ? null : kept;
+    size = unnamed && /^\d+$/.test(bytes) ? Number(bytes) : null;
     names = [];
     become({ step: "finding", waiting: false });
   }
@@ -233,7 +246,8 @@ async function askWhatBecame(source: RestoreSource, signal: AbortSignal): Promis
     try {
       await source.place(0, asking);
     } catch (error) {
-      if (kindOf(error) === "import_running") return { id: (error as DataError).id };
+      const its = (error as DataError).id;
+      if (kindOf(error) === "import_running") return !its || await isTheirs(source, its, asking) ? { id: its } : null;
       if (!kindOf(error)?.startsWith("import_")) throw error;
     }
     return null;
@@ -244,6 +258,17 @@ async function askWhatBecame(source: RestoreSource, signal: AbortSignal): Promis
   // nothing has met another's, and says nothing of it.
   else if (found.state && !bySender) become({ step: "start" });
   else notReceived();
+}
+
+/** Whether an import is that of the files this device was sending. */
+async function isTheirs(source: RestoreSource, its: string, asking: Asking): Promise<boolean> {
+  if (size === null) return true;
+  try {
+    return (await source.state(its, asking)).total === size;
+  } catch (error) {
+    if (kindOf(error) === "not_found") return false;
+    throw error;
+  }
 }
 
 /** Where the import is, as long as it changes. One the server does not know was ended by its stop, or
@@ -300,7 +325,7 @@ export async function answerRestore(source: RestoreSource, yes: boolean, { quiet
 export function stopRestore(source: RestoreSource): void {
   if (current.step !== "sending") return void answerRestore(source, false);
   sending?.abort.abort();
-  if (sending?.left) leaving = giveUp(source);
+  if (sending?.left) leaving = giveUp(source, size!);
   sending = null;
   over({ step: "cancelled" });
 }
