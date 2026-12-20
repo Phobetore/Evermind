@@ -111,6 +111,15 @@ async function madeOn(store: FakeStore, key: string, created_at: string): Promis
   await storage.set({ key, value: { ...(store.peek(key) as object), created_at }, metadata: { ...line.metadata, ...(key.startsWith("c/") ? { created_at } : {}) } });
 }
 
+/** A call that ended under one key, its beginning left running under another. */
+async function copied(store: FakeStore, line: Line): Promise<void> {
+  const { storage } = new FakeHost(store);
+  const running: Line = { ...line, outcome: "running", ended_at: null, tokens_out: 0, cost: null, cost_source: "none" };
+  for (const root of [{ day: line.day, w: "end", lines: { [line.id]: line }, taken: [line.id] }, { day: line.day, w: "begin", lines: { [line.id]: running }, taken: [] }]) {
+    await storage.set({ key: `spend/${line.day}/${root.w}`, value: root, metadata: sumsOf(root) });
+  }
+}
+
 let drawn = 0;
 /** A call that ended, as its page wrote it. */
 const call = (day: string, some: Partial<Line> = {}): Line =>
@@ -189,6 +198,15 @@ describe("a period", () => {
     const far = { started_at: "2026-12-04T03:00:00.000+00:00", day: "2026-12-02" };
     await seeded(store, [call("2026-12-02", far), call("2026-12-04")]);
     expect((await settled(a.spending.summary({}))).calls).toBe(2);
+  });
+
+  test("a card whose calls say no kind is a character, as one is that does not say otherwise, and one whose name they lost has none", async () => {
+    const { store, a, card } = await scene();
+    const shown = async () => (await settled(a.spending.summary({}))).cards.map((line) => [...line.slice(0, 3), line.at(-1)]);
+    await seeded(store, [call(TODAY, { card_id: card, card_name: "Ana", card_kind: null })]);
+    expect(await shown()).toEqual([[card, "Ana", "character", false]]);
+    await settled(a.spending.forget("card", card));
+    expect(await shown()).toEqual([[card, "", "character", false]]);
   });
 
   test("a card being deleted is gone already, and so are her conversations", async () => {
@@ -343,6 +361,20 @@ describe("a total", () => {
     expect(under(a, "spend/")).toEqual(["list spend/2026-11-", "list spend/2026-12-"]);
   });
 
+  test("of a conversation lists its months one by one, two years of them at most, and all there is when no day says where they begin", async () => {
+    const { store, a, id } = await scene();
+    await seeded(store, [call("2025-10-01", { conversation_id: id }), call(TODAY)]);
+    const listed = async (made: string) => {
+      await madeOn(store, `c/${id}`, made);
+      a.calls.length = 0;
+      expect(await settled(a.spending.total({ conversation: id, days: "all" }))).toMatchObject({ calls: 1 });
+      return under(a, "spend/");
+    };
+    expect(await listed("2025-10-01T12:00:00+00:00")).toHaveLength(16);
+    expect((await listed("2025-01-15T12:00:00+00:00"))).toHaveLength(24);
+    for (const made of ["2024-12-15T12:00:00+00:00", "some day"]) expect(await listed(made)).toEqual(["list spend/"]);
+  });
+
   test("on the last day of a month counts a call another device made on the first of the next", async () => {
     vi.setSystemTime(Date.UTC(2026, 10, 30, 12));
     const { store, a, id } = await scene();
@@ -456,6 +488,17 @@ describe("what this page has just ended", () => {
     expect((await timed(a.spending.summary({}))).ms).toBeLessThan(SECOND);
   });
 
+  test("is waited for though a claim that failed was on its way with it", async () => {
+    const { store, a, id } = await scene();
+    a.before = (call, key) => {
+      if (call === "list" && key.startsWith("spend/2")) a.host.failNext("list", "invalid_path");
+      return call === "set" && key.startsWith("spend/") ? new Promise((resolve) => setTimeout(resolve, 2 * SECOND)) : undefined;
+    };
+    await reply(store, a, id);
+    await settled(a.data.characters.create({ name: "Mira", description: "", assist_jobs: ["job-1"] } as never));
+    expect((await settled(a.spending.summary({}))).calls).toBe(1);
+  });
+
   test("a storage that fails says so, as anywhere else", async () => {
     const { a } = await scene();
     for (const ask of [() => a.spending.summary({}), () => a.spending.total({ days: "all" }), () => a.spending.exportCsv({}), () => a.spending.clear({ dryRun: true })]) {
@@ -465,7 +508,11 @@ describe("what this page has just ended", () => {
       expect(await refusal(ask())).toMatchObject({ name: "DataError", kind: "network" });
     }
     a.before = () => new Promise(() => {});
-    expect(await refusal(a.spending.summary({}, { within: 3 * SECOND }))).toMatchObject({ kind: "network" });
+    for (const ask of [() => a.spending.summary({}, { within: 3 * SECOND }), () => a.spending.detail({ cut: "use", key: "pen" }, { within: 3 * SECOND })]) {
+      const from = Date.now();
+      expect(await refusal(ask())).toMatchObject({ kind: "network" });
+      expect(Date.now() - from).toBeLessThan(4 * SECOND);
+    }
   });
 });
 
@@ -577,6 +624,29 @@ describe("a clear", () => {
     expect(held).toBe(true);
     expect(await settled(b.spending.summary({}))).toMatchObject({ calls: 0, total: 0 });
     expect(await settled(a.spending.summary({}))).toMatchObject({ calls: 0, total: 0 });
+  });
+});
+
+describe("a clear, and what is beside it", () => {
+  test("counts a call once whose beginning was left running under another key, as it takes it", async () => {
+    const { store, a } = await scene();
+    await copied(store, call("2026-10-01"));
+    expect(await settled(a.spending.clear({ dryRun: true }))).toMatchObject({ calls: 1 });
+    expect(await settled(a.spending.clear({ dryRun: false }))).toMatchObject({ deleted: 1 });
+  });
+
+  test("says what it took though since when calls are counted can no longer be read", async () => {
+    const { store, a } = await scene();
+    await seeded(store, [call("2026-11-01"), call("2026-12-01")]);
+    let taken = false;
+    a.before = (call) => {
+      if (call === "delete") taken = true;
+      else if (taken) a.host.failNext(call, "transport");
+    };
+    const at = instant(Date.now());
+    const done = (await settled(a.spending.clear({ dryRun: false }))) as { deleted: number; since: string };
+    expect(done.deleted).toBe(2);
+    expect(done.since >= at).toBe(true);
   });
 });
 
@@ -846,6 +916,18 @@ describe("what a conversation has cost, at the end of a turn", () => {
     }
   });
 
+  test("a total read again because a call ended meanwhile has that call, though its line is still on its way", async () => {
+    const { store, a, id } = await scene();
+    a.before = (call, key) => (call === "set" && key.startsWith("spend/") ? new Promise((resolve) => setTimeout(resolve, 2 * SECOND)) : undefined);
+    let met = false;
+    a.host.afterCall = async (call, key) => {
+      if (met || call !== "list" || !key.startsWith("spend/2")) return;
+      met = true;
+      await reply(store, a, id);
+    };
+    expect(await ask(a, id)).toMatchObject({ calls: 1 });
+  });
+
   test("and is not said when one ended during each of two readings, which may have counted it or not", async () => {
     const { store, a, id } = await scene();
     a.host.afterCall = async (call, key) => {
@@ -883,6 +965,38 @@ describe("what a conversation has cost, at the end of a turn", () => {
     const spent = await carried(a, id);
     expect(spent).toMatchObject({ calls: 2 });
     expect(await truth(store, id)).toEqual(spent);
+  });
+
+  test("goes once Spending is cleared, though it was read while the calls were being taken", async () => {
+    const { store, a, id } = await scene();
+    await reply(store, a, id);
+    await quiet();
+    let met = false;
+    a.before = async (call, key) => {
+      if (met || call !== "delete" || !key.startsWith("spend/")) return;
+      met = true;
+      expect(await ask(a, id)).toMatchObject({ calls: 1 });
+    };
+    expect(await settled(a.spending.clear({ dryRun: false }))).toMatchObject({ deleted: 1 });
+    expect(met).toBe(true);
+    await reply(store, a, id);
+    expect(await carried(a, id)).toBeNull();
+  });
+
+  test("is never the one of thirty days", async () => {
+    const { store, a, id } = await scene();
+    expect(await settled(a.spending.total({ conversation: id, days: 30 }))).toMatchObject({ calls: 0 });
+    await reply(store, a, id);
+    expect(await carried(a, id)).toBeNull();
+  });
+
+  test("a copy of an ended call left running elsewhere holds nothing back", async () => {
+    const { store, a, id } = await scene();
+    const line = call(TODAY, { conversation_id: id, started_at: instant(Date.now()) });
+    await copied(store, line);
+    expect(await ask(a, id)).toMatchObject({ calls: 1 });
+    await reply(store, a, id);
+    expect(await carried(a, id)).toMatchObject({ calls: 2 });
   });
 
   test("goes when Spending is cleared, and comes back once it is read again", async () => {
@@ -1051,6 +1165,20 @@ describe("what a conversation has cost, at the end of a turn", () => {
     expect(await truth(store, id)).toMatchObject({ calls: 1 });
   });
 
+  test("a turn taken over counts too in a total read once this window leads it", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", words(40));
+    await send(a, id);
+    await until(() => (rootOf(store, id).turn?.partial ?? "").length > 10);
+    a.host.halt();
+    const b = await windowOn(store, { window: a.host.id });
+    expect(await settled(b.data.turns.state(id))).toMatchObject({ running: true });
+    await vi.advanceTimersByTimeAsync(SECOND);
+    expect(await ask(b, id)).toMatchObject({ calls: 0 });
+    await until(ended(store, id));
+    expect(await carried(b, id)).toMatchObject({ calls: 1, total: PAID });
+  });
+
   test("a turn taken over by a window with no list of prices counts at the price its line began with", async () => {
     const { store, a, id } = await scene();
     await reply(store, a, id);
@@ -1085,6 +1213,20 @@ describe("what a conversation has cost, at the end of a turn", () => {
     const spent = await carried(b, id);
     expect(spent).toMatchObject({ calls: 1 });
     expect(await truth(store, id)).toEqual(spent);
+  });
+
+  test("a total let go while the end of a turn waits for what a call cost is not said", async () => {
+    const { id } = await scene();
+    const { callEnds, holding, letGo, spentOn } = await import("./spentHere");
+    const none = { total: 0, currency: "energy", calls: 0, unpriced_calls: 0, free: false };
+    await settled(holding(id, async () => ({ total: none, running: [], left: [] })));
+    const line = call(TODAY, { conversation_id: id });
+    const late = new Promise<{ line: Line; heard: boolean }>((resolve) => setTimeout(() => resolve({ line, heard: true }), SECOND));
+    callEnds({ id: "mine", conversation: id, taken: false }, late, Promise.resolve(line));
+    const saying = spentOn(id);
+    await vi.advanceTimersByTimeAsync(500);
+    letGo(id);
+    expect(await settled(saying)).toBeNull();
   });
 
   test("a call taken over counts as the end that stands, and one that stands nowhere takes the total with it", async () => {
