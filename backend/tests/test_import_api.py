@@ -42,6 +42,7 @@ from .test_import_staging import (
     Disk,
     changed,
     delete_here,
+    do,
     everything,
     here,
     large,
@@ -191,6 +192,12 @@ async def test_importing_again_brings_only_what_changed_and_the_list_has_both(cl
     second = await imported(client, gzip.compress(whole(changed("conversation", title="The storm"))))
     assert second["done"]["counts"]["conversations"] == 1
     assert (await client.get("/api/imports")).json() == [second["done"], first["done"]]
+
+
+async def test_of_two_imports_done_in_one_second_the_last_written_is_told_first(client):
+    for n in range(3):
+        do("INSERT INTO imports VALUES (?, 'e', 's', 'x', '2026-12-20', '{}')", f"i{n}")
+    assert [done["id"] for done in (await client.get("/api/imports")).json()] == ["i2", "i1", "i0"]
 
 
 async def test_the_imports_done_are_known_after_the_server_stopped(make_client):

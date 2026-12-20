@@ -976,6 +976,10 @@ def test_the_preview_says_when_this_storage_was_last_imported():
     brought(changed("persona", name="Irene"))
     assert staged().preview["last_import"] == {
         "exported_at": HEADER["created_at"], "imported_at": "2026-12-19T000001", "counts": {"messages": 1}}
+    # Of two in one second, the one written last.
+    for n in range(2):
+        do("INSERT INTO imports VALUES (?, 'e', ?, 'x', '2026-12-20', ?)", f"i{n}", STORE, f'{{"messages": {n}}}')
+    assert staged().preview["last_import"]["counts"] == {"messages": 1}
 
 
 def test_what_is_incomplete_is_named_for_so_many_and_counted_for_all():
