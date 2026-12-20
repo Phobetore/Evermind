@@ -151,5 +151,6 @@ test("a moment is told by its hour, and with its day when that is not today", ()
   expect(told("fr", new Date(2026, 10, 13, 0, 1))).toBe("12 novembre à 14:05");
   expect(told("de", new Date(2026, 10, 13, 0, 1))).toBe("12. November um 14:05");
   // The same day of another month is another day.
-  expect(told("es", new Date(2026, 11, 12, 14, 5))).toBe("12 de noviembre, 14:05");
+  // Joined one way or the other, by the browser's own tables.
+  expect(told("es", new Date(2026, 11, 12, 14, 5))).toMatch(/^12 de noviembre(,| a las) 14:05$/);
 });
