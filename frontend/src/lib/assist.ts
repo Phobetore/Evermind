@@ -1,10 +1,11 @@
 /** The card assistant's job, as the page follows it: which job it has begun, how to keep asking the
  *  server how it stands, and what its end means for the form. Nothing here touches the page. */
 
-import { data, DataError, type Asking, type AssistField, type AssistState, type CharacterInput } from "@/data";
+import { data, type Asking, type AssistField, type AssistState, type CharacterInput } from "@/data";
 import { fold } from "@/engine";
 import type { Translate } from "@/i18n/I18nProvider";
-import { describeFailure, isUnanswered } from "@/lib/errors";
+import { describeFailure } from "@/lib/errors";
+import { keepAsking, POLL_MS, type Asked, type AskOptions } from "@/lib/keepAsking";
 import { newId } from "@/lib/utils";
 import type { Kind } from "@/types";
 
@@ -127,81 +128,16 @@ export function clientIdFor(
   return lost && lost.brief === brief ? lost.clientId : draw();
 }
 
-export const POLL_MS = 1_000;
-/** After a request that got no answer: this, then twice that, and so on up to the longest wait. */
-export const RETRY_MS = 2_000;
-export const LONGEST_RETRY_MS = 8_000;
+export type Followed = Asked<AssistState>;
 
-/** How the following ended. It never throws: a page that has stopped following (`aborted`) has
- *  nothing to be told. */
-export type Followed =
-  | { kind: "ended"; state: AssistState }
-  /** The server does not know the job (any more). */
-  | { kind: "gone" }
-  | { kind: "failed"; error: unknown }
-  | { kind: "aborted" };
-
-export interface FollowOptions {
-  /** Ends the following: the job goes on, on the server. */
-  signal: AbortSignal;
-  /** Each state the server gave, the last of them the job's end. */
-  onState: (state: AssistState) => void;
-  /** Whether a request to Evermind has failed for want of an answer and is being tried again. */
-  onWaiting: (waiting: boolean) => void;
+export interface FollowOptions extends Omit<AskOptions<AssistState>, "again"> {
   /** How the server is asked; the page's own data source unless a test puts another. */
   state?: (id: string, asking: Asking) => Promise<AssistState>;
 }
 
-/** Asks how the job stands every second while it runs, until it ends. A question that gets no answer
- *  is asked again later each time, and the page coming back to sight, or the network back, asks at
- *  once; any other failure ends the following. */
-export async function follow(id: string, options: FollowOptions): Promise<Followed> {
-  const { signal, onState, onWaiting, state = data.characters.assist.state } = options;
-  let wake: (() => void) | null = null;
-  const pause = (ms: number) =>
-    new Promise<void>((resolve) => {
-      const done = () => {
-        clearTimeout(timer);
-        wake = null;
-        resolve();
-      };
-      const timer = setTimeout(done, ms);
-      wake = done;
-    });
-  const comingBack = () => {
-    if (globalThis.document?.visibilityState !== "hidden") wake?.();
-  };
-  const stop = () => wake?.();
-  globalThis.document?.addEventListener("visibilitychange", comingBack);
-  globalThis.addEventListener?.("online", comingBack);
-  signal.addEventListener("abort", stop);
-  try {
-    let failures = 0;
-    while (!signal.aborted) {
-      try {
-        const now = await state(id, { signal, within: data.patience });
-        if (signal.aborted) break;
-        failures = 0;
-        onWaiting(false);
-        onState(now);
-        if (!now.running) return { kind: "ended", state: now };
-        await pause(POLL_MS);
-      } catch (error) {
-        if (signal.aborted) break;
-        if (error instanceof DataError && error.kind === "not_found") return { kind: "gone" };
-        if (!isUnanswered(error)) return { kind: "failed", error };
-        onWaiting(true);
-        await pause(Math.min(RETRY_MS * 2 ** failures, LONGEST_RETRY_MS));
-        failures += 1;
-      }
-    }
-    return { kind: "aborted" };
-  } finally {
-    globalThis.document?.removeEventListener("visibilitychange", comingBack);
-    globalThis.removeEventListener?.("online", comingBack);
-    signal.removeEventListener("abort", stop);
-  }
-}
+/** Asks how the job stands every second while it runs, until it ends. */
+export const follow = (id: string, { state = data.characters.assist.state, ...options }: FollowOptions): Promise<Followed> =>
+  keepAsking((asking) => state(id, asking), { ...options, again: ({ running }) => (running ? POLL_MS : null) });
 
 /** What the end of a job means for the form. */
 export interface AssistOutcome {

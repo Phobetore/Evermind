@@ -15,12 +15,13 @@ export const onLocked = (handler: () => void) => {
  *  trusted to be there: a proxy in front of the server answers with HTML.
  *  An answer with no sentence in it, and no kind of its own, is an "http_error",
  *  which says nothing but the status. */
-async function raiseFor(resp: Response): Promise<never> {
+export async function raiseFor(resp: Response): Promise<never> {
   let message: string | undefined;
   let kind: string | undefined;
   let resource: string | undefined;
   let params: Record<string, number> | undefined;
   let reason: string | undefined;
+  let id: string | undefined;
   try {
     const body = await resp.json();
     const said = body.error ?? body.detail;
@@ -33,6 +34,8 @@ async function raiseFor(resp: Response): Promise<never> {
       // Only numbers: they go into a sentence, and anything else would show as it was sent.
       const numbers = Object.entries(body.params).filter(([, v]) => typeof v === "number" && Number.isFinite(v));
       if (numbers.length > 0) params = Object.fromEntries(numbers) as Record<string, number>;
+      // Apart from what a sentence is made of: the page asks after it, and shows it nowhere.
+      if (kind === "import_running" && typeof body.params.id === "string") id = body.params.id;
     }
     // A model server's word, shown as it wrote it: a word, not a page of it.
     if (typeof body.reason === "string" && body.reason) reason = body.reason.slice(0, 60);
@@ -45,7 +48,7 @@ async function raiseFor(resp: Response): Promise<never> {
   }
   if (resp.status === 401 && kind === "locked") lockedHandler();
   const retryAfter = Number(resp.headers.get("Retry-After")) || undefined;
-  throw new DataError(message, { kind, resource, status: resp.status, retryAfter, params, reason });
+  throw new DataError(message, { kind, resource, status: resp.status, retryAfter, params, reason, id });
 }
 
 /** What a call that got no answer at all is: the browser's own failure, whose

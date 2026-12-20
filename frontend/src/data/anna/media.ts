@@ -66,14 +66,17 @@ export function fromDataUrl(url: string): { type: string; bytes: Uint8Array } {
       // for an address that is not a data: one, in a way the interface has a sentence for.
       throw new DataError("Not a readable data: address.", { kind: "unsupported_image", status: 400, cause });
     }
-    bytes = Uint8Array.from(text, (c) => c.charCodeAt(0));
+    // One by one: a function called for each character holds the page twenty times as long, and an
+    // export reads every picture there is.
+    bytes = new Uint8Array(text.length);
+    for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
   } else {
     bytes = unescaped(body);
   }
   return { type: type || "text/plain", bytes };
 }
 
-function toBase64(bytes: Uint8Array): string {
+export function toBase64(bytes: Uint8Array): string {
   let text = "";
   for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(text);
@@ -107,7 +110,7 @@ export async function placed(prepared: Prepared, leaf: kv.Leaf): Promise<Stored>
 
 /** The whole image as a data: address, or null when it is not there. `asking` bounds the read as it
  *  bounds the rest of the call that wants the image. */
-export async function whole(media: string, asking?: Asking): Promise<string | null> {
+export async function whole(media: string, asking?: kv.Reading): Promise<string | null> {
   const kept = await kv.read<{ type: string; data: string }>(keys.media(media), asking);
   return kept ? `data:${kept.value.type};base64,${kept.value.data}` : null;
 }

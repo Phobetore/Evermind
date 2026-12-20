@@ -1159,15 +1159,20 @@ describe("facts and summaries, kept", () => {
     expect(c.w.calls.filter((x) => x.key === orphan)).toEqual([]);
   });
 
-  test("a summary row whose text is gone is skipped", async () => {
+  test.each(["gone", "no value"])("a summary row whose text is %s is skipped, and the summary can still be typed over", async (how) => {
     const c = await scene(8);
     for (const position of [2, 4, 8]) await c.pass(position, `To ${position}.`);
     const four = (await c.s.get<Raw>(`f/${ID}`))!.rows.find((r) => r.p === 4)!;
-    await c.s.remove(`fs/${ID}/${pad(4)}-${four.k}`);
+    const key = `fs/${ID}/${pad(4)}-${four.k}`;
+    await (how === "gone" ? c.s.remove(key) : c.s.set(key, "no object"));
+    // A page that has none of them in memory.
+    c.w = await windowOn(c.store);
 
     await c.removeFrom(7);
 
     expect(await c.memory()).toEqual([2, "To 2."]);
+    await c.typed("Mine.");
+    expect(await c.memory()).toEqual([2, "Mine."]);
   });
 
   test("a branch never goes back to a summary typed over later turns", () => {
@@ -1332,6 +1337,23 @@ describe("facts and summaries, kept", () => {
     await bare.w.memories.settle(ID, -1);
     expect(writes(bare.w)).toEqual([]);
     expect(await bare.memory()).toEqual([0, "Kept."]);
+  });
+
+  test("settle asks for none of the slices of a memory that owes its story nothing", async () => {
+    const c = await scene(8);
+    await c.pass(8, "To 8.");
+    await c.w.memories.changeMemory(ID, async (now) => ({
+      memory: { ...now, facts: Array.from({ length: 100 }, () => ({ ...c.w.memories.newFact("f".repeat(300), 2) })) },
+    }));
+    expect((await c.s.keys(`ff/${ID}/`)).length).toBeGreaterThan(0);
+    const w = await windowOn(c.store);
+    const asked = async (story: object) => {
+      w.calls.length = 0;
+      await w.memories.settle(ID, 8, story);
+      return w.calls.filter((call) => call.key.startsWith("ff/")).length;
+    };
+    expect(await asked({ edits: [], edit_n: 0 })).toBe(0);
+    expect(await asked({ edits: [{ n: 1, p: 4 }], edit_n: 1 })).toBeGreaterThan(0);
   });
 
   test("a fact written to a conversation that is gone is refused, and nothing comes back", async () => {
@@ -1712,7 +1734,7 @@ describe("a memory taken back: each rule", () => {
     expect(await c.names()).toEqual(new Set(["Of 8."]));
   });
 
-  test("a branch starts with no pass running, no failure, nothing left, no change read, and without a row whose text is gone", async () => {
+  test.each(["gone", "no value"])("a branch starts with no pass running, no failure, nothing left, no change read, and without a row whose text is %s", async (how) => {
     const c = await scene(8);
     for (const position of [2, 4, 6]) await c.pass(position, `To ${position}.`);
     await c.edit((memory) => {
@@ -1722,7 +1744,9 @@ describe("a memory taken back: each rule", () => {
       memory.edits_seen = 5;
     });
     const two = (await c.s.get<Raw>(`f/${ID}`))!.rows.find((r) => r.p === 2)!;
-    await c.s.remove(`fs/${ID}/${pad(2)}-${two.k}`);
+    const key = `fs/${ID}/${pad(2)}-${two.k}`;
+    await (how === "gone" ? c.s.remove(key) : c.s.set(key, "no object"));
+    c.w = await windowOn(c.store);
 
     const branch = await c.branchAt(6);
 
@@ -1841,5 +1865,57 @@ describe("what a memory owes its story, by what it read", () => {
 
     expect(memoryDue({ edits: [{ n: 1, p: 8 }], edit_n: 1 }, memory)).toEqual({ to: 7, seen: 1 });
     expect(memoryDue({ edits: [{ n: 1, p: 11 }], edit_n: 1 }, memory)).toBeNull();
+  });
+
+  test("a change noted by hand that is none tells nothing, and does not stop the reading", () => {
+    const memory: StoredMemory = { ...empty(), position: 10 };
+    const noted = (...edits: unknown[]) => memoryDue({ edits: edits as { n: number; p: number }[], edit_n: 1 }, memory);
+    expect(noted(null, { n: 1, p: 8 })).toEqual({ to: 7, seen: 1 });
+    // None left that says where: back to the start, as for a list that lost its last.
+    expect(noted(null)).toEqual({ to: -1, seen: 1 });
+  });
+});
+
+describe("a memory read in passing", () => {
+  test("leaves none of its texts and slices in the page, reads those that are there, and is taken back beside its story with nothing written", async () => {
+    const c = await scene(16);
+    await c.pass(8, "To 8.");
+    await c.pass(12, "To 12.");
+    await c.w.memories.changeMemory(ID, async (now) => ({
+      memory: {
+        ...now, facts: Array.from({ length: 100 }, (_, n): StoredFact => ({
+          id: newId(), content: `${n}:`.padEnd(300, "f"), source_position: 2, is_pinned: false, source: "auto", created_at: newDate(),
+          previous_content: null, corrected_at: null,
+        })),
+      },
+    }));
+    const w = await windowOn(c.store);
+    const read = async (asking?: { passing: Map<string, unknown> }) => {
+      const { memory } = (await w.memories.readMemory(ID, asking))!;
+      await w.memories.textsOf(ID, memory.rows, undefined, asking);
+      return memory;
+    };
+    const asked = () => w.calls.splice(0).filter((call) => call.call === "get" && /^f/.test(call.key)).map((call) => call.key.split("/")[0]);
+    for (let again = 0; again < 2; again++) {
+      const asking = { passing: new Map<string, unknown>() };
+      const memory = await read(asking);
+      expect(asked()).toEqual(["f", "ff", "fs", "fs"]);
+      const beside = (changes: object, last: number) => w.memories.settledBeside(ID, memory, changes, last, asking);
+      // Nothing changed, and nothing past the end of the story.
+      expect(await beside({}, 16)).toBeUndefined();
+      expect(await beside({ edits: [{ n: 1, p: 14 }], edit_n: 1 }, 16)).toBeUndefined();
+      // A change at 9, or a story that ends at 11, leaves the line at 8; both, the earlier of the two.
+      expect((await beside({ edits: [{ n: 1, p: 9 }], edit_n: 1 }, 16))!.memory).toMatchObject({ position: 8, summary: "To 8." });
+      expect((await beside({}, 11))!.memory).toMatchObject({ position: 8, summary: "To 8." });
+      expect((await beside({ edits: [{ n: 1, p: 5 }], edit_n: 1 }, 11))!.memory).toMatchObject({ position: 0, summary: "" });
+      expect((await beside({ edits: [{ n: 1, p: 12 }], edit_n: 1 }, 5))!.memory).toMatchObject({ position: 0, summary: "" });
+      expect(asked()).toEqual([]);
+    }
+    expect(writes(w)).toEqual([]);
+    // What the page itself has read is not asked for again, in passing or not.
+    await read();
+    asked();
+    await read({ passing: new Map() });
+    expect(asked()).toEqual(["f"]);
   });
 });

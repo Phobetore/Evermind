@@ -45,6 +45,7 @@ const NEVER: Record<string, RegExp> = {
   // Each failure this edition can name is read from its code below.
   "no model's server that could not be reached, refused a key or a name":
     /^(chat\.modelSilent\.|chat\.unreplied\.hostedHint$|errors\.(noConnection|modelUnreachable|modelAuthRefused|modelNotFound|modelTooLong|keyNeeded|serviceInUse|notFound\.(connection|model))$)/,
+  "nothing to bring in from elsewhere": /^(settings\.import\.(?!title$)|errors\.import\.)/,
   // A reply that only thought carries no ceiling here, and one cut says which room it filled.
   "no ceiling told of a reply": /^chat\.(unreplied\.thought|message\.cutAtCeiling(Unset)?)$/,
 };

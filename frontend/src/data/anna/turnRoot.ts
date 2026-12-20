@@ -345,10 +345,11 @@ export async function became(id: string, runId: string, mine: boolean): Promise<
   return !got ? (mine ? "there" : "gone") : neverIn(got.value).includes(runId) ? "none" : "there";
 }
 
-/** The conversations whose root names a turn under way, by one listing. */
-export async function running(): Promise<Set<string>> {
+/** The conversations whose root names a turn under way, by one listing. `gone`: nobody waits for them
+ *  any longer. */
+export async function running(gone?: () => boolean, during?: kv.Reading["during"]): Promise<Set<string>> {
   const out = new Set<string>();
-  for (const line of await kv.listKeys("t/")) {
+  for (const line of await kv.listKeys("t/", gone, during)) {
     if (/^t\/[^/]+$/.test(line.key) && typeof line.metadata.run === "string") out.add(line.key.slice(2));
   }
   return out;

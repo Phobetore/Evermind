@@ -55,6 +55,7 @@ def convo_to_out(row) -> dict:
     out = dict(row)
     # Frozen at the update, for the release before: a conversation names its AI.
     out.pop("connection_id", None)
+    out.pop("drawn_as", None)  # for the prompts alone: as_drawn
     wallpaper = out.pop("wallpaper_path", None)
     out["wallpaper_url"] = f"api/media/{wallpaper}" if wallpaper else None
     if "play_overrides" in out:
@@ -98,6 +99,14 @@ async def get(db: aiosqlite.Connection, convo_id: str, with_messages: bool = Tru
     if with_messages:
         convo["messages"] = await list_messages(db, convo_id)
     return convo
+
+
+async def as_drawn(db: aiosqlite.Connection, convo: dict) -> dict:
+    """The conversation as a prompt is given it: under the id its card's random choices are drawn by,
+    its own unless it was imported. They are then those its story was told with."""
+    row = await (await db.execute(
+        "SELECT drawn_as FROM conversations WHERE id = ?", (convo["id"],))).fetchone()
+    return {**convo, "id": (row and row["drawn_as"]) or convo["id"]}
 
 
 # A reply written again or carried on is no new message, but the end of its call says when.

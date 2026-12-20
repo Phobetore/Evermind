@@ -1,4 +1,5 @@
 import type { Translate } from "@/i18n/I18nProvider";
+import { isRecord } from "@/engine/llmJson";
 import type { Message, TurnFailure } from "@/types";
 
 /** Whether the version of a reply on screen was cut short: the server says which versions were,
@@ -23,8 +24,7 @@ export function closedWindowSpeaksOf(
  *  anyone: the server marks such a version by its index. */
 export function isCutAtCeiling(message: Pick<Message, "meta" | "active_index">): boolean {
   const marks = message.meta?.ceiling;
-  return Boolean(marks) && typeof marks === "object" && !Array.isArray(marks)
-    && Object.hasOwn(marks as object, String(message.active_index));
+  return isRecord(marks) && Object.hasOwn(marks, String(message.active_index));
 }
 
 /** Whether the version of a reply on screen was stopped because it was repeating itself: the server
@@ -32,8 +32,7 @@ export function isCutAtCeiling(message: Pick<Message, "meta" | "active_index">):
  *  the repeat with its first time. */
 export function isCutForRepeat(message: Pick<Message, "meta" | "active_index">): boolean {
   const marks = message.meta?.repeated;
-  return Boolean(marks) && typeof marks === "object" && !Array.isArray(marks)
-    && Object.hasOwn(marks as object, String(message.active_index));
+  return isRecord(marks) && Object.hasOwn(marks, String(message.active_index)) && isRecord(marks[String(message.active_index)]);
 }
 
 /** Why the version of a reply on screen is cut, when the connection's max tokens cut it rather than
@@ -57,10 +56,8 @@ export function ceilingTokens(message: Pick<Message, "meta" | "active_index">): 
  *  as the server stored it beside the mark; null for a version cut before it stored one. */
 export function cutAiId(message: Pick<Message, "meta" | "active_index">): string | null {
   const causes = message.meta?.cut;
-  if (!causes || typeof causes !== "object" || Array.isArray(causes)) return null;
-  const cause = (causes as Record<string, unknown>)[String(message.active_index)];
-  const id = cause && typeof cause === "object" ? (cause as Record<string, unknown>).model_id : null;
-  return typeof id === "string" ? id : null;
+  const cause = isRecord(causes) ? causes[String(message.active_index)] : null;
+  return isRecord(cause) && typeof cause.model_id === "string" ? cause.model_id : null;
 }
 
 /** Whether the ceiling `ai` keeps is the one that cut the version on screen, and so lifting it would
@@ -87,6 +84,15 @@ export function thoughtUnderCeilingOf(
     && under!.model_id === ai.id && ai.reply_cap.mode === "fixed" && ai.reply_cap.tokens === under!.tokens;
 }
 
+/** Why the person's last message has no reply: the failure it says, `true` when it does not say one, null
+ *  when it waits for none. */
+export function whyUnanswered(last: Pick<Message, "role" | "meta"> | undefined): TurnFailure | true | null {
+  const why = last?.role === "user" ? last.meta?.unanswered : null;
+  if (why === undefined || why === null || why === false) return null;
+  if (!isRecord(why) || typeof why.kind !== "string") return true;
+  return { ...why, kind: why.kind, message: typeof why.message === "string" ? why.message : "" };
+}
+
 /** The person's messages that keep a mark of their own for being left without a reply: one the server
  *  still says is unanswered, followed by another of theirs and by no reply. The last is not one: the
  *  note under the story speaks for it. */
@@ -109,10 +115,9 @@ const LENGTHS = ["short", "medium", "long"];
  *  room from a reply that barely began. */
 function causeOf(message: Pick<Message, "meta" | "active_index">) {
   const causes = message.meta?.cut;
-  if (!causes || typeof causes !== "object" || Array.isArray(causes)) return null;
-  const cause = (causes as Record<string, unknown>)[String(message.active_index)];
-  if (!cause || typeof cause !== "object") return null;
-  const { mode, length, thought } = cause as Record<string, unknown>;
+  const cause = isRecord(causes) ? causes[String(message.active_index)] : null;
+  if (!isRecord(cause)) return null;
+  const { mode, length, thought } = cause;
   if (mode !== "fixed" && mode !== "auto" && mode !== "unsent") return null;
   if (typeof length !== "string" || !LENGTHS.includes(length)) return null;
   return { mode, length, thought: thought === true };

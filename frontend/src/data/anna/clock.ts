@@ -45,9 +45,9 @@ const kindOf = (error: unknown) => (error as { kind?: unknown } | null)?.kind;
 
 /** The latest date of the listing of `meta/`: what the server wrote last there, so never later than
  *  its time now. A sweep that starts from it is late, never early. */
-async function latestOfMeta(): Promise<string> {
+async function latestOfMeta(signal?: AbortSignal): Promise<string> {
   let latest: string | null = null;
-  for (const item of await kv.listKeys("meta/")) {
+  for (const item of await kv.listKeys("meta/", () => signal?.aborted === true)) {
     const time = serverMs(item.updated_at);
     if (time !== null && (latest === null || time > serverMs(latest)!)) latest = item.updated_at;
   }
@@ -60,23 +60,23 @@ async function latestOfMeta(): Promise<string> {
  *  the clock was written but its date could not be read (`unread`). */
 export type Told = "exact" | "full" | "unread";
 
-/** The server's time, and how it was told. */
-export async function told(): Promise<{ at: string; told: Told }> {
+/** The server's time, and how it was told. `signal` stops it: nothing more is asked for. */
+export async function told(signal?: AbortSignal): Promise<{ at: string; told: Told }> {
   try {
-    await kv.update<{ n: string }>(keys.clock, () => ({ n: kv.unique() }), { create: true });
-    const line = await kv.listed(keys.clock);
+    await kv.update<{ n: string }>(keys.clock, () => ({ n: kv.unique() }), { create: true, signal });
+    const line = await kv.listed(keys.clock, { signal });
     if (line && serverMs(line.updated_at) !== null) return { at: line.updated_at!, told: "exact" };
-    return { at: await latestOfMeta(), told: "unread" };
+    return { at: await latestOfMeta(signal), told: "unread" };
   } catch (error) {
     if (kindOf(error) !== "storage_full") throw error;
   }
-  return { at: await latestOfMeta(), told: "full" };
+  return { at: await latestOfMeta(signal), told: "full" };
 }
 
 /** The server's time: `meta/clock` written with a value it never held, and its date read back by a
  *  listing. A full storage refuses the write: the latest date under `meta/` then stands for it. */
-export async function serverNow(): Promise<string> {
-  return (await told()).at;
+export async function serverNow(signal?: AbortSignal): Promise<string> {
+  return (await told(signal)).at;
 }
 
 /** The offset kept: the server's time less the device's, and when it was measured by both of the

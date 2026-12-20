@@ -116,6 +116,22 @@ const KIND_KEYS: Record<string, string> = {
   // and a memory that waits for a part of its story that could not be read.
   window_closed: "errors.windowClosed",
   story_incomplete: "errors.storyIncomplete",
+  // An import of what the browser edition exported. importWords.ts says more of some, by what is known.
+  import_not_evermind: "errors.import.notEvermind",
+  import_newer: "errors.import.newer",
+  import_mixed: "errors.import.mixed",
+  import_parts_missing: "errors.import.partsMissing",
+  import_part_cut: "errors.import.partCut",
+  import_damaged: "errors.import.damaged",
+  import_no_room: "errors.import.noRoom",
+  import_not_received: "errors.import.notReceived",
+  import_running: "errors.import.runningWait",
+  import_moved_on: "errors.import.movedOn",
+  import_expired: "errors.import.expired",
+  import_stale: "errors.import.stale",
+  import_no_memory: "errors.import.noMemory",
+  import_failed: "errors.import.failed",
+  import_unsure: "errors.import.unsure",
 };
 
 /** What a "not_found" did not find. A resource this version has never heard of

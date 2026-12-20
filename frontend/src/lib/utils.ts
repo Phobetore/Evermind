@@ -43,6 +43,12 @@ export function dayMonth(iso: string, locale: string, today: Date = new Date()):
   return made.format(day);
 }
 
+/** A moment as this device's clock tells it, "14:32", with its day when that is not today. */
+export function clockTime(at: Date, locale: string, today: Date = new Date()): string {
+  const day = at.toDateString() === today.toDateString() ? {} : ({ day: "numeric", month: "long" } as const);
+  return new Intl.DateTimeFormat(locale, { ...day, hour: "numeric", minute: "2-digit" }).format(at);
+}
+
 /** No text is made longer than this by the names put in for its markers: a length the page
  *  already draws (a dropped 15 MB JSON brings one), far below the longest string JavaScript holds.
  *  Not a card's longest text: a PNG chunk inflates up to INFLATE_BOUND. */
@@ -127,13 +133,28 @@ export function firstCodePoints(text: string, count: number): string {
   return [...text.slice(0, 2 * count)].slice(0, count).join("");
 }
 
+/** How long the address of a file given to the browser lasts. Safari asks the person before it reads
+ *  the file from there, and finds nothing at an address taken back meanwhile. Not for good, as an
+ *  address keeps its file in memory. */
+const ADDRESS_MS = 60_000;
+
 export function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
   a.download = filename;
   a.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), ADDRESS_MS);
+}
+
+/** A size as a language writes it, "1,2 Mo" in French, in the thousands a phone counts its files in. On
+ *  one line, its unit never alone on the next. */
+export function fileSize(bytes: number, locale: string): string {
+  const thousands = Math.max(1, Math.round(bytes / 1000));
+  // What would be written as a thousand of a unit is told in the next one.
+  const [value, unit] = thousands < 1000 ? [thousands, "kilobyte"]
+    : Math.round(bytes / 100_000) < 10_000 ? [bytes / 1_000_000, "megabyte"] : [bytes / 1_000_000_000, "gigabyte"];
+  return new Intl.NumberFormat(locale, { style: "unit", unit, maximumFractionDigits: 1 }).format(value).replace(" ", "\u00a0");
 }
 
 /** A v4 UUID. Not `crypto.randomUUID`, which a page over plain HTTP, as a phone opens it, lacks. */

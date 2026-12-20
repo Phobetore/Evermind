@@ -364,6 +364,21 @@ describe("following a job", () => {
     expect(job.asked).toEqual([0, 500, 4500]);
   });
 
+  test("the network back asks at once, and not once the page is left", async () => {
+    const browser = new EventTarget();
+    for (const name of ["addEventListener", "removeEventListener"] as const) vi.stubGlobal(name, browser[name].bind(browser));
+    const job = following((call) => (call < 3 ? unanswered() : aState()));
+    await job.pass(500);
+    browser.dispatchEvent(new Event("online"));
+    await job.pass(0);
+    expect(job.asked, "no waiting out the 2 s").toEqual([0, 500]);
+    job.aborter.abort();
+    await job.run;
+    browser.dispatchEvent(new Event("online"));
+    await job.pass(0);
+    expect(job.asked).toHaveLength(2);
+  });
+
   test("a page that goes out of sight is no reason to ask", async () => {
     const page = pageIs("visible");
     const job = following(() => aState());

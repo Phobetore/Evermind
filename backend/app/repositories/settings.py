@@ -1,3 +1,5 @@
+from collections.abc import Iterable
+
 import aiosqlite
 
 from .base import dumps, loads
@@ -16,19 +18,24 @@ DEFAULTS = {
 }
 
 
-async def get_all(db: aiosqlite.Connection) -> dict:
-    rows = await (await db.execute("SELECT key, value FROM settings")).fetchall()
-    stored = {row["key"]: loads(row["value"], None) for row in rows}
+STORED = "SELECT key, value FROM settings"
+STORE = ("INSERT INTO settings (key, value) VALUES (?, ?)"
+         " ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+
+
+def from_rows(rows: Iterable) -> dict:
+    """Every setting, from the rows `STORED` gives."""
+    stored = {key: loads(value, None) for key, value in rows}
     return {**DEFAULTS, **{k: v for k, v in stored.items() if k in DEFAULTS}}
+
+
+async def get_all(db: aiosqlite.Connection) -> dict:
+    return from_rows(await (await db.execute(STORED)).fetchall())
 
 
 async def store(db: aiosqlite.Connection, key: str, value) -> None:
     """One setting written, uncommitted: inside the caller's transaction."""
-    await db.execute(
-        "INSERT INTO settings (key, value) VALUES (?, ?)"
-        " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-        (key, dumps(value)),
-    )
+    await db.execute(STORE, (key, dumps(value)))
 
 
 async def put(db: aiosqlite.Connection, values: dict) -> dict:

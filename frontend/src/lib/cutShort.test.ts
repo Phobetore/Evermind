@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
   ceilingTokens, closedWindowSpeaksOf, closeOpenAction, cutAiId, cutAtCeilingOf, describeCeiling, describeCut, isCutAtCeiling,
-  isCutForRepeat, isCutShort, thoughtUnderCeilingOf, unansweredMarks,
+  isCutForRepeat, isCutShort, thoughtUnderCeilingOf, unansweredMarks, whyUnanswered,
 } from "./cutShort";
 import { translate } from "@/i18n/translate";
 import type { TurnFailure } from "@/types";
@@ -24,6 +24,35 @@ test("what is not a list is no mark", () => {
 
 const t = (key: string, vars?: Record<string, string | number>) =>
   vars ? `${key} ${JSON.stringify(vars)}` : key;
+
+test.each([[true], [-1], ["x"], [[]], [[null]], [{}], [null]])("a mark that is %j says nothing of any version", (held) => {
+  const message = { meta: { interrupted: held, ceiling: held, cut: held, repeated: held }, active_index: 0 };
+  expect([isCutShort(message), isCutAtCeiling(message), isCutForRepeat(message)]).toEqual([false, false, false]);
+  expect([ceilingTokens(message), cutAiId(message), describeCut(message, t)]).toEqual([null, null, null]);
+  // Nor one whose version has it in place of its own mark.
+  const within = { meta: { ceiling: { "0": held }, cut: { "0": held }, repeated: { "0": held } }, active_index: 0 };
+  expect([ceilingTokens(within), cutAiId(within)]).toEqual([null, null]);
+  expect(isCutForRepeat(within)).toBe(held !== null && typeof held === "object" && !Array.isArray(held));
+});
+
+describe("why the last message has no reply", () => {
+  const why = (unanswered: unknown, role: "user" | "assistant" = "user") => whyUnanswered({ role, meta: { unanswered } });
+  test("is the failure it says, when it says one", () => {
+    const failure = { kind: "model_empty", message: "Nothing.", reason: "stop" };
+    expect(why(failure)).toEqual(failure);
+    expect(why({ kind: "branch_end" })).toEqual({ kind: "branch_end", message: "" });
+    // Words that are no text are never drawn.
+    expect(why({ kind: "model_error", message: { a: 1 } })).toEqual({ kind: "model_error", message: "" });
+  });
+  test("is not known, when what it says is no failure", () => {
+    for (const held of [true, -1, "x", [], [null], {}, { kind: 3 }]) expect(why(held), JSON.stringify(held)).toBe(true);
+  });
+  test("is nothing, when it waits for none", () => {
+    for (const held of [undefined, null, false]) expect(why(held)).toBeNull();
+    expect(why(true, "assistant")).toBeNull();
+    expect(whyUnanswered(undefined)).toBeNull();
+  });
+});
 
 test("a version the connection's max tokens cut says so, with the number when it is known", () => {
   expect(describeCeiling({ meta: { ceiling: { "1": 1024 } }, active_index: 1 }, t))

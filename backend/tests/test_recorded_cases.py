@@ -50,6 +50,7 @@ from app.services import (
     chat_service,
     learning,
     llm_json,
+    media,
     memory_service,
     message_search,
     periods,
@@ -229,6 +230,10 @@ def outlook_without_ai(story, conversation, only_current, passages, window):
 
 # What the browser edition checks and sorts itself, with no server to do it: the real models and
 # queries answer here, the page's own code in frontend/src/data/anna/cases.test.ts.
+
+def image_is_of_its_type(bytes, type):
+    return media.matches_type(bytearray.fromhex(bytes), media.ALLOWED_IMAGE_TYPES.get(type, ""))
+
 
 def whole_characters(pieces):
     """What one WholeCharacters lets out of each piece of a model's text, in order, and the half
@@ -687,7 +692,7 @@ FUNCTIONS = {f.__name__: f for f in (
     outlook_without_ai,
     input_refusal, cards_order, conversations_order, conversation_shown_at, facts_order,
     personas_order, library_order, fact_count, story_titles, branch_meta,
-    card_save, whole_characters, unwritten,
+    card_save, whole_characters, unwritten, image_is_of_its_type,
     memory_constants, memory_service.pass_due, memory_service.pass_window,
     memory_service.left_after_reply, memory_service.pass_ceiling, memory_service.second_ask,
     memory_service.unreadable_kind, memory_service.memory_failure,

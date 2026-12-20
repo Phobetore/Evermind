@@ -61,9 +61,10 @@ export function join(slices: Slice[]): Map<string, string> {
   return new Map([...parts].map(([f, list]) => [f, list.join("")]));
 }
 
-/** SHA-256 of the text's UTF-8 bytes, in hexadecimal: a shorter print would, once in a few
+/** SHA-256 of bytes, or of a text's in UTF-8, in hexadecimal: a shorter print would, once in a few
  *  billion, take another card for the same one, and the new one would be lost. */
-export async function hashOf(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+export async function hashOf(what: string | Uint8Array): Promise<string> {
+  const bytes = typeof what === "string" ? new TextEncoder().encode(what) : what;
+  const digest = await crypto.subtle.digest("SHA-256", bytes as BufferSource);
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }

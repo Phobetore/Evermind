@@ -20,7 +20,9 @@ dependencies = [
     "pydantic>=2.10",
     "aiosqlite>=0.20",
     "httpx>=0.28",
-    "python-multipart>=0.0.18",
+    # The first that bounds the headers of a form's field: before it, one without end was
+    # kept whole in memory.
+    "python-multipart>=0.0.27",
     "numpy>=1.26",
     # Python on Windows has no time zone database: without it, the days of Spending around a
     # change of hour would be off by an hour.

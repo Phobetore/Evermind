@@ -398,9 +398,9 @@ async function greetingsPlan(value: Greetings): Promise<{ slices: Slice[]; hash:
 }
 
 /** The greetings a root holds, from its slices when it names them. */
-async function greetingsOf(id: string, root: CardRoot): Promise<{ value: Greetings; complete: boolean }> {
+async function greetingsOf(id: string, root: CardRoot, asking?: kv.Reading): Promise<{ value: Greetings; complete: boolean }> {
   if (!root.greet) return { value: { greeting: textOf(root.greeting), alternate_greetings: strings(root.alternate_greetings) }, complete: true };
-  return readGreetings(id, root.greet);
+  return readGreetings(id, root.greet, asking);
 }
 
 /** The root a write leaves, from `base` (the fresh root with the write's fields in it): the
@@ -570,7 +570,7 @@ export async function shownCard(value: CardRoot, options: { whole: boolean; aski
 /** One entry as the engine is handed it: every key present, never null. What an entry was kept
  *  without takes the server's default, except its order, which is its rank in the lorebook, as the
  *  server's migration gave it. */
-function entryOf(raw: unknown, rank: number): LoreEntry {
+export function entryOf(raw: unknown, rank: number): LoreEntry {
   const e = isObject(raw) ? raw : {};
   const flag = (name: keyof typeof NEW_LORE_ENTRY) =>
     typeof e[name] === "boolean" ? (e[name] as boolean) : (NEW_LORE_ENTRY[name] as boolean);
@@ -599,10 +599,10 @@ function entryOf(raw: unknown, rank: number): LoreEntry {
 
 /** The values of a set of slices, those that are missing as null. A slice the storage refuses to
  *  read as a value of this edition is missing too: the card opens without it, said incomplete, rather than not at all. */
-const readSet = (count: number, name: (n: number) => string) =>
+const readSet = (count: number, name: (n: number) => string, asking?: kv.Reading) =>
   kv.inBatches(range(count).map((n) => async (): Promise<unknown> => {
     try {
-      return (await kv.read<unknown>(name(n)))?.value ?? null;
+      return (await kv.read<unknown>(name(n), asking))?.value ?? null;
     } catch (error) {
       if ((error as { kind?: unknown }).kind === "schema") return null;
       throw error;
@@ -639,18 +639,18 @@ function entriesOf(part: unknown): Record<string, unknown>[] | null {
  *  slice there, the entries must still be the ones the root names: a slice overwritten with other
  *  entries is well formed too, and must not be read into a lorebook that looks whole. Which slice
  *  it was is not known then, so what was read is handed over, and the card says so all the same. */
-async function readLore(id: string, lore: Pointer | null): Promise<{ entries: LoreEntry[]; complete: boolean }> {
+async function readLore(id: string, lore: Pointer | null, asking?: kv.Reading): Promise<{ entries: LoreEntry[]; complete: boolean }> {
   if (!lore) return { entries: [], complete: true };
-  const lists = (await readSet(lore.count, (n) => keys.lore(id, lore.set, n))).map(entriesOf);
+  const lists = (await readSet(lore.count, (n) => keys.lore(id, lore.set, n), asking)).map(entriesOf);
   const entries = lists.flatMap((list) => list ?? []);
   const asGiven = entries.map((entry) => Object.fromEntries(Object.entries(entry).filter(([name]) => name !== "id")));
   const complete = lists.every((list) => list !== null) && (await lorePrint(asGiven)) === lore.hash;
   return { entries: entries.map(entryOf), complete };
 }
 
-async function readNotes(id: string, notes: Pointer | null): Promise<{ value: Record<string, string>; complete: boolean }> {
+async function readNotes(id: string, notes: Pointer | null, asking?: kv.Reading): Promise<{ value: Record<string, string>; complete: boolean }> {
   if (!notes) return { value: {}, complete: true };
-  const slices = await wholeSet(await readSet(notes.count, (n) => keys.notes(id, notes.set, n)), notes.hash);
+  const slices = await wholeSet(await readSet(notes.count, (n) => keys.notes(id, notes.set, n), asking), notes.hash);
   if (!slices || slices.some((slice) => slice.f !== "notes")) return { value: {}, complete: false };
   try {
     return { value: notesOf(JSON.parse(join(slices).get("notes") ?? "")), complete: true };
@@ -660,9 +660,9 @@ async function readNotes(id: string, notes: Pointer | null): Promise<{ value: Re
 }
 
 /** Greetings in slices, put back together; missing or damaged: none, and said so. */
-async function readGreetings(id: string, greet: Pointer): Promise<{ value: Greetings; complete: boolean }> {
+async function readGreetings(id: string, greet: Pointer, asking?: kv.Reading): Promise<{ value: Greetings; complete: boolean }> {
   const none = { value: { greeting: "", alternate_greetings: [] }, complete: false };
-  const slices = await wholeSet(await readSet(greet.count, (n) => keys.greetings(id, greet.set, n)), greet.hash);
+  const slices = await wholeSet(await readSet(greet.count, (n) => keys.greetings(id, greet.set, n), asking), greet.hash);
   if (!slices || slices.some((slice) => slice.f !== "greet")) return none;
   try {
     const value: unknown = JSON.parse(join(slices).get("greet") ?? "");
@@ -772,28 +772,43 @@ async function search(text: string, asking?: Asking): Promise<string[]> {
   })));
 }
 
-/** A slice found missing is looked for once more on a fresh read of the root: another window may
- *  have replaced the set. Missing still, the card opens without it, and says so. */
-async function get(id: string): Promise<CharacterWithLore> {
+/** The card with all it keeps put back together, but its portrait, which `avatar` names. A slice
+ *  found missing is looked for once more on a fresh read of the root: another window may have
+ *  replaced the set. Missing still, the card opens without it, and says so. `withFile`: the file it was
+ *  read from too, by the same root, so that the two are of one moment; a listing says whether it is
+ *  there for whoever does not ask for it. */
+export async function wholeCard(id: string, asking?: kv.Reading, options: { withFile?: boolean } = {}): Promise<{
+  card: CharacterWithLore; avatar: Stored | null; file: StoredCard | null;
+}> {
   if (!isId(id)) throw notFound();
   for (let pass = 1; ; pass++) {
-    const [root, listing] = await Promise.all([kv.read<CardRoot>(keys.character(id)), kv.listKeys(`card/${id}/`)]);
+    const [root, listing] = await Promise.all([
+      kv.read<CardRoot>(keys.character(id), asking), options.withFile ? [] : kv.listKeys(`card/${id}/`),
+    ]);
     if (!root || !alive(root.value)) throw notFound();
     const value = root.value;
-    const [lore, notes, greetings] = await Promise.all([
-      readLore(id, value.lore ?? null), readNotes(id, value.notes ?? null), greetingsOf(id, value),
-    ]);
     const card = value.card ?? null;
-    const cardWhole = !card || listed(id, card, new Set(listing.map((item) => item.key)));
+    const [lore, notes, greetings, file] = await Promise.all([
+      readLore(id, value.lore ?? null, asking), readNotes(id, value.notes ?? null, asking), greetingsOf(id, value, asking),
+      card && options.withFile ? readCard(id, card, asking) : null,
+    ]);
+    const cardWhole = !card || (options.withFile ? file !== null : listed(id, card, new Set(listing.map((item) => item.key))));
     const complete = lore.complete && notes.complete && greetings.complete && cardWhole;
     if (!complete && pass === 1) continue;
-    const shown: CharacterWithLore = { ...(await shownCard(value, { whole: true })), lore_entries: lore.entries };
+    const shown: CharacterWithLore = { ...(await shownCard(value, { whole: false })), lore_entries: lore.entries };
     if (value.notes) shown.creator_notes_multilingual = notes.value;
     if (value.greet) Object.assign(shown, greetings.value);
     if (!cardWhole) shown.has_card = false;
     if (!complete) shown.incomplete = true;
-    return shown;
+    return { card: shown, avatar: value.avatar ?? null, file };
   }
+}
+
+async function get(id: string): Promise<CharacterWithLore> {
+  const { card, avatar } = await wholeCard(id);
+  const url = avatar && (await wholeImage(avatar.media));
+  // Its small copy stands in for a portrait that is not there.
+  return url ? { ...card, avatar_url: url, avatar_thumb_url: url, avatar_backdrop_url: url } : card;
 }
 
 /** The card and its lorebook as a prompt reads them: no portrait. Null when it is gone, or marked
@@ -919,8 +934,8 @@ async function card(id: string): Promise<StoredCard | null> {
 
 /** A card put back together from the slices its pointer names; null when one is missing or damaged,
  *  or when its reading does not parse. */
-async function readCard(id: string, kept: CardPointer): Promise<StoredCard | null> {
-  const slices = await wholeSet(await readSet(kept.count, (n) => keys.card(id, kept.set, n)), kept.hash);
+async function readCard(id: string, kept: CardPointer, asking?: kv.Reading): Promise<StoredCard | null> {
+  const slices = await wholeSet(await readSet(kept.count, (n) => keys.card(id, kept.set, n), asking), kept.hash);
   if (!slices || !inOrder(slices)) return null;
   const fields = join(slices);
   try {

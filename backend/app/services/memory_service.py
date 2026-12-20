@@ -612,13 +612,42 @@ async def _run(db: aiosqlite.Connection, convo_id: str, hold_back: int) -> dict:
     return {"facts_added": added, "facts_corrected": corrected, "summary": summary}
 
 
-# After each vector it stores, the start-up task lets any write waiting on the database go first.
+# After each vector it stores, the task lets any write waiting on the database go first.
 _GIVE_WAY_S = 0.05
+# The task that gives their vectors to what has none, one at a time, as it goes through all of the
+# database; and whether more came since it began.
+_filling: asyncio.Task | None = None
+_fill_again = False
+
+
+def start_filling() -> None:
+    """At the start of the server, and when an import was written. While it runs already, it begins again
+    once it is done."""
+    global _filling, _fill_again
+    if _filling is not None and not _filling.done():
+        _fill_again = True
+    else:
+        _filling = asyncio.create_task(_fill())
+
+
+async def _fill() -> None:
+    global _fill_again
+    _fill_again = True
+    while _fill_again:
+        _fill_again = False
+        await fill_vectors()
+
+
+async def stop_filling() -> None:
+    """At the server's stop."""
+    if _filling is not None:
+        _filling.cancel()
+        await asyncio.wait([_filling])
 
 
 async def fill_vectors() -> None:
-    """Startup task: load the model, the only place a download can happen, then give every
-    fact and message that has no vector its own. Own connection; never raises."""
+    """Load the model, the only place a download can happen, then give every fact and message
+    that has no vector its own. Own connection; never raises."""
     if not await embeddings.warmup():
         return
     db = await _connect()

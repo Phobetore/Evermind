@@ -277,6 +277,23 @@ describe("characters", () => {
     expect(second[0]).not.toBe(first[0]);
   });
 
+  test("a card opened shows its whole portrait at every size, and its small copy where the portrait is missing", async () => {
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    const { id } = await w.data.characters.create(card());
+    const sizes = async () => {
+      const { avatar_url, avatar_thumb_url, avatar_backdrop_url } = await w.data.characters.get(id);
+      return [avatar_url, avatar_thumb_url, avatar_backdrop_url];
+    };
+    expect(await sizes()).toEqual([null, null, null]);
+    await w.data.characters.uploadAvatar(id, PNG());
+    const { avatar } = await server(store).value<{ avatar: { media: string; thumb: string } }>(`char/${id}`);
+    const { type, data } = await server(store).value<{ type: string; data: string }>(`media/${avatar.media}`);
+    expect(await sizes()).toEqual(Array(3).fill(`data:${type};base64,${data}`));
+    await server(store).drop(`media/${avatar.media}`);
+    expect(await sizes()).toEqual(Array(3).fill(avatar.thumb));
+  });
+
   test("a replaced portrait leaves no image behind", async () => {
     const store = new FakeStore();
     const w = await windowOn(store);

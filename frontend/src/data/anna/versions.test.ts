@@ -117,6 +117,47 @@ describe("versions without a limit", () => {
     expect(b.calls.filter((c) => c.key.startsWith("v/"))).toEqual([]);
   });
 
+  test("a story read whole in passing leaves nothing of it in the page, and asks again only for what is missing", async () => {
+    const { store, a, id, reply } = await scene(60_000);
+    for (let n = 1; n <= 6; n++) await regenerate(a, id, reply.id, n, 60_000);
+    // Two messages in a closed page, then the reply and its versions.
+    await a.story.append(id, {
+      id: a.kv.id32(), role: "user", variants: ["p".repeat(120_000)], active_index: 0, meta: {}, created_at: NOW,
+    }, "last");
+    const b = await windowOn(store);
+    const under = async () => [...(await server(store).keys(`m/${id}/`)), ...(await server(store).keys(`v/${id}/`))].map((k) => k.key).sort();
+    const asked = () => b.calls.splice(0).filter((c) => c.call === "get" && /^[cmv]\//.test(c.key)).map((c) => c.key).sort();
+    expect((await under()).map((key) => key[0])).toContain("m");
+    for (let again = 0; again < 2; again++) {
+      expect((await b.story.readWhole(id, { passing: new Map() }))!.messages[2].variants).toHaveLength(7);
+      expect(asked()).toEqual([`c/${id}`, ...(await under())]);
+    }
+    await expect(b.story.locate(reply.id)).rejects.toMatchObject({ kind: "not_found" });
+    const gone = (await server(store).keys(`v/${id}/`))[0].key;
+    const all = await under();
+    await server(store).remove(gone);
+    expect((await b.story.readWhole(id, { passing: new Map() }))!.versionsLost).toBe(true);
+    expect(asked()).toEqual([`c/${id}`, `c/${id}`, ...all, gone].sort());
+    // Read by the interface, it stays.
+    await b.story.readWhole(id);
+    asked();
+    await b.story.readWhole(id, { passing: new Map() });
+    expect(asked()).toEqual([`c/${id}`, `c/${id}`, gone, gone].sort());
+  });
+
+  test("a message written by hand without its list of versions is read with those that are apart", async () => {
+    const { store, a, id, reply } = await scene(60_000);
+    for (let n = 1; n <= 4; n++) await regenerate(a, id, reply.id, n, 60_000);
+    const root = await server(store).value<{ tail: { id: string; variants?: string[]; away?: Record<string, number[]> }[] }>(`c/${id}`);
+    const kept = root.tail.find((m) => m.id === reply.id)!;
+    const [apart] = Object.values(kept.away!)[0];
+    delete kept.variants;
+    const whole = await a.story.versionsOf(id, kept as never);
+    expect(whole.message.variants[apart]).toBe(text(apart, 60_000));
+    delete kept.away;
+    expect(await a.story.versionsOf(id, kept as never)).toEqual({ message: kept, incomplete: false });
+  });
+
   test("a version kept apart takes its marks with it, and brings them back when it is shown", async () => {
     const { store, a, id, reply } = await scene(60_000);
     // Version 1 cut short, then others that send it apart.
