@@ -29,7 +29,7 @@ function drawn(state: Restore, locale: Locale = "en"): string {
 
 /** The words of a piece of the page, its tags and its isolates taken away. */
 const words = (html: string) =>
-  html.replace(/<[^>]*>/g, " ").replace(/[\u2068\u2069]/g, "").replace(/&quot;/g, "\"").replace(/&#x27;/g, "'").replace(/[\s\u00a0\u202f]+/g, " ").trim();
+  html.replace(/<\/?span[^>]*>/g, "").replace(/<[^>]*>/g, " ").replace(/[\u2068\u2069]/g, "").replace(/&quot;/g, "\"").replace(/&#x27;/g, "'").replace(/[\s\u00a0\u202f]+/g, " ").trim();
 /** The name of each button. */
 const buttons = (html: string) => [...html.matchAll(/<button[^>]*>(.*?)<\/button>/gs)].map(([, inside]) => words(inside));
 /** What the region that speaks holds. */
@@ -105,7 +105,7 @@ describe("the import of what the browser edition exported, in Settings", () => {
   test("while its files go, says how far they are in a bar, and to the region that speaks only that they go", () => {
     const html = drawn({ step: "sending", at: { done: 42, total: 120 }, behind: false });
     expect(spoken(html)).toBe("Sending…");
-    expect(words(html)).toContain("Sending… 35%");
+    expect(words(html)).toContain("35%");
     expect(attribute(html, "aria-valuenow")).toBe("35");
     expect(attribute(html, "aria-valuemax")).toBe("100");
     expect(attribute(html, "aria-valuetext")).toBe("35%");
@@ -113,7 +113,7 @@ describe("the import of what the browser edition exported, in Settings", () => {
     expect(html).toMatch(/<span aria-hidden="true"[^>]*>35%<\/span>/);
     expect(words(html)).toContain("Keep Evermind open and the screen on until everything is sent.");
     expect(buttons(html)).toEqual(["Stop"]);
-    expect(words(drawn({ step: "sending", at: { done: 42, total: 120 }, behind: false }, "fr"))).toContain("Envoi… 35 %");
+    expect(words(drawn({ step: "sending", at: { done: 42, total: 120 }, behind: false }, "fr"))).toContain("35 %");
   });
 
   test("gives no figure before it has one, nor once all is gone and only the answer is awaited", () => {
@@ -148,6 +148,8 @@ describe("the import of what the browser edition exported, in Settings", () => {
     const html = drawn({ step: "checking", at: { done: 30, total: 100 }, ...here, waiting: true });
     expect(spoken(html)).toBe("Evermind is not answering. As soon as it does, you will see here where the import is.");
     expect(words(html)).not.toContain("You can keep playing");
+    expect(attribute(html, "aria-valuenow")).toBe("30");
+    expect(words(html), "a figure beside a sentence it is not of").not.toContain("30%");
     expect(html).not.toContain("animate-pulse-soft");
     expect(spoken(drawn({ step: "finding", waiting: true }))).toContain("Evermind is not answering.");
     const writing = drawn({ step: "writing", waiting: true });
@@ -183,7 +185,7 @@ describe("the import of what the browser edition exported, in Settings", () => {
     expect(spoken(html)).toBe("Import done.");
     expect(words(html)).toContain("Added: 1 character, 18 conversations, 1 way to play, 4,210 messages, and 1 picture.");
     expect(html).toMatch(/<a[^>]*href="\/chat"[^>]*>See your conversations<\/a>/);
-    expect(buttons(html)).toEqual(["Import another file"]);
+    expect(buttons(html)).toEqual(["Import more files"]);
   });
 
   test("done with nothing but settings, counts nothing", () => {

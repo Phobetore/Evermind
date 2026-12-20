@@ -58,7 +58,7 @@ export function ExportSection({ backup }: { backup: BackupSource }) {
         <>
           <p>{t("settings.export.what")}</p>
           {state.step === "failed" && (
-            <TransferAlert><p>{describeError(state.error, t, t("settings.export.failed"))}</p></TransferAlert>
+            <TransferAlert className="mt-3"><p>{describeError(state.error, t, t("settings.export.failed"))}</p></TransferAlert>
           )}
           <button ref={next} type="button" className={clsx(BUTTON, "btn-primary mt-4")} onClick={() => prepareBackup(backup)}>
             {t("settings.export.prepare")}

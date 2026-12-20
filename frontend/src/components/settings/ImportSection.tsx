@@ -35,7 +35,8 @@ export function ImportSection({ restore, onDone }: { restore: RestoreSource; onD
   const unheard = "unheard" in state && state.unheard && !waiting;
   const nothing = state.step === "ready" && isNothing(state.preview);
   const at = state.step === "sending" || state.step === "checking" ? state.at : null;
-  const full = at !== null && at.done >= at.total;
+  // All of it gone, or read, with only the end to wait for; and its writing, which tells no figure.
+  const full = at !== null ? at.done >= at.total : state.step === "writing";
 
   const told: Record<Restore["step"], string> = {
     start: "",
@@ -67,7 +68,7 @@ export function ImportSection({ restore, onDone }: { restore: RestoreSource; onD
       title={t("settings.import.title")}
       {...panel}
       told={waiting ? t("settings.import.unanswered") : told[state.step]}
-      bar={["sending", "checking", "writing"].includes(state.step)
+      bar={at || state.step === "sending" || (state.step === "writing" && !waiting)
         ? { figures: at && !full ? percent(at, locale) : null, full, still: waiting } : undefined}
     >
       <input
@@ -122,7 +123,7 @@ export function ImportSection({ restore, onDone }: { restore: RestoreSource; onD
         </>
       ))}
 
-      {unheard && <TransferAlert><p>{t("settings.import.unheard")}</p></TransferAlert>}
+      {unheard && <TransferAlert className="mt-3"><p>{t("settings.import.unheard")}</p></TransferAlert>}
 
       {state.step === "writing" && !waiting && <p className="mt-3">{t("settings.import.slower")}</p>}
 
@@ -194,17 +195,24 @@ const KINDS = ["characters", "personas", "conversations", "ways"] as const;
 const isNothing = (preview: ImportPreview) =>
   KINDS.every((kind) => !preview[kind].new && !preview[kind].copies) && !Object.keys(preview.settings_taken).length;
 
-/** Things in a sentence, "3 personnages, 2 personas et 18 conversations", with "" for none. */
-const list = (things: string[], locale: string) => new Intl.ListFormat(locale, { type: "conjunction" }).format(things);
+/** Things in a sentence: "3 personnages, 2 personas et 18 conversations". */
+const listed = (locale: string) => new Intl.ListFormat(locale, { type: "conjunction" });
 
 /** How many there are of each kind, and nothing of those there are none of. */
-const counted = (counts: Partial<ImportCounts>, t: Translate, locale: string) => list(
-  Object.entries(counts).filter(([, count]) => count > 0).map(([kind, count]) => t(`settings.import.count.${kind}`, { count })), locale);
-
-function Counted({ counts, sentence }: { counts: Partial<ImportCounts>; sentence: string }) {
+function Counted({ counts, sentence, comes = true }: { counts: Partial<ImportCounts>; sentence: string; comes?: boolean }) {
   const { t, locale } = useI18n();
-  const what = counted(counts, t, locale);
-  return what && <p className="mt-2">{t(sentence, { what })}</p>;
+  const what = Object.entries(counts).filter(([, count]) => count > 0).map(([kind, count]) => t(`settings.import.count.${kind}`, { count }));
+  if (!what.length) return null;
+  const [head, tail] = t(sentence, { what: "\n" }).split("\n");
+  return (
+    <p className={clsx("mt-2", comes && "text-parchment-dim")}>
+      {head}
+      {/* A number goes to the next line with what it counts. */}
+      {listed(locale).formatToParts(what).map(({ type, value }, index) =>
+        (type === "element" ? <span key={index} className="inline-block">{value}</span> : value))}
+      {tail}
+    </p>
+  );
 }
 
 /** What comes, what does not, and what the person would not expect. */
@@ -213,8 +221,8 @@ function Preview({ preview }: { preview: ImportPreview }) {
   const of = (fate: "new" | "same" | "copies") => Object.fromEntries(KINDS.map((kind) => [kind, preview[kind][fate]]));
   const { incomplete, played_as, settings_kept, settings_taken, images_missing } = preview;
   // Those a person may be told of, by name: a server newer than this page may name others.
-  const kept = list((["global_instructions", "auto_memory", "default_play_style", "default_persona", "built_in_ways"] as const)
-    .filter((name) => settings_kept[name]).map((name) => t(`settings.import.setting.${name}`, { count: settings_kept[name]! })), locale);
+  const kept = (["global_instructions", "auto_memory", "default_play_style", "default_persona", "built_in_ways"] as const)
+    .filter((name) => settings_kept[name]).map((name) => t(`settings.import.setting.${name}`, { count: settings_kept[name]! }));
   const taken = (["global_instructions", "default_persona"] as const).filter((name) => settings_taken[name]);
 
   const missing: Shortfall[] = [];
@@ -229,15 +237,15 @@ function Preview({ preview }: { preview: ImportPreview }) {
       <Counted counts={of("new")} sentence="settings.import.new" />
       <Counted counts={of("copies")} sentence="settings.import.copies" />
       <Counted counts={{ messages: preview.messages, facts: preview.facts, images: preview.images }} sentence="settings.import.with" />
-      <Counted counts={of("same")} sentence="settings.import.same" />
+      <Counted counts={of("same")} sentence="settings.import.same" comes={false} />
       {missing.length > 0 && <Shortfalls told={missing} />}
       {played_as && (
-        <p className="mt-2">
+        <p className="mt-3">
           {t("settings.import.playedAs", { count: played_as.conversations, persona: isolated(played_as.persona || t("chatList.untitled")) })}
         </p>
       )}
-      {taken.map((name) => <p key={name} className="mt-2">{t(`settings.import.taken.${name}`)}</p>)}
-      {kept && <p className="mt-2">{t("settings.import.kept", { what: kept })}</p>}
+      {taken.map((name) => <p key={name} className="mt-3">{t(`settings.import.taken.${name}`)}</p>)}
+      {kept.length > 0 && <p className="mt-3">{t("settings.import.kept", { what: listed(locale).format(kept) })}</p>}
     </>
   );
 }

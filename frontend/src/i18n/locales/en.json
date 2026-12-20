@@ -228,7 +228,7 @@
       "done": "Import done.",
       "came": "Added: {what}.",
       "see": "See your conversations",
-      "another": "Import another file",
+      "another": "Import more files",
       "cancelled": "Import given up: nothing was added.",
       "gone": "This import did not go through: nothing was added. Choose your file again.",
       "untouched": "Nothing was added.",

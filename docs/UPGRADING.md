@@ -18,8 +18,8 @@ when Evermind starts, and a copy of it is kept first, as
   it as a file, or a few, at the bottom of its Settings, under **Take your
   stories with you**: your characters, your personas, your conversations with
   every version of every message, their memory, your ways to play and the
-  images. This one imports them. You read what a file brings before anything is
-  written.
+  images. This one takes it in the same place, under **Import what you have on
+  Anna**. You read what a file brings before anything is written.
 - **An import only adds.** Nothing you have here is changed or deleted. Your
   settings stay as they are, but for what you have none of: your general
   instructions, and a default persona when you have no persona at all. It is
