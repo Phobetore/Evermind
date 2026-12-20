@@ -64,8 +64,8 @@ type Asked = { by: Writer; at: number; said: "had" | "never had" | "gone" | "ask
 /** How long a page waits for that answer as it ends the line of a turn it took over. */
 const ASKING_MS = 10_000;
 /** The longest a page takes from a call that is over to the writing of its line: the host asked whether it had it, the
- *  price of its model looked up, and time left for the line of another page to land. */
-const ENDING_MS = 2 * ASKING_MS + LANDED_SOON_MS;
+ *  price of its model looked up, its turn let go by its root, and time left for the line of another page to land. */
+const ENDING_MS = 2 * ASKING_MS + 60_000 + LANDED_SOON_MS;
 
 /** A call to a model, as the page that makes it says it. */
 export type Called = {

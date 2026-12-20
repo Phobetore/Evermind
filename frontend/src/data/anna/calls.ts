@@ -54,6 +54,9 @@ export const asCounted = (tokens: number, learned: ModelRow | null): number =>
 /** How long a line waits for what it asks of the host: as its call begins, to be there while it runs; and once
  *  it is over, when nothing else hangs on it. Past it, the line does without. */
 const ASKING_MS = { begins: 2_000, ended: 10_000 };
+/** How long the line of a turn taken over waits for its root to let the turn go, when nothing was heard of its call:
+ *  the end of the turn is written in the story first. */
+const LETTING_GO_MS = 60_000;
 const listed = (model: string, within: number): Promise<Listed | null> => kv.asked(() => priceOf(model), { within }).catch(() => null);
 
 function pricesOf(entry: Listed | null): Pick<Line, "model_name" | "price_in" | "price_out" | "price_source"> {
@@ -163,7 +166,7 @@ function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, tak
         // Nothing was heard of it, and another page took the turn since: it has ended the line, or was told by the
         // host that there is no call to have one.
         const elsewhere = taken !== null && silent && how.ours !== undefined
-          && !(await kv.asked(() => how.ours!, { within: ASKING_MS.ended }).catch(() => true));
+          && !(await kv.asked(() => how.ours!, { within: LETTING_GO_MS }).catch(() => true));
         // Its own page ends a line where it put it down, when that was soon after the call began: another
         // looks for it only after that, be it another tab of the same window, which need not wait for a turn
         // to look dead. One on another device did, whatever their two clocks say. The whole of it each time:

@@ -1153,7 +1153,7 @@ describe("a turn whose window closed", () => {
     expect(await onceEach(store)).toEqual([]);
   });
 
-  test("taken over by a window that falls asleep, then by another, a call that never left its page has no line when the first wakes", async () => {
+  test.each([["at once", 0], ["slowly", 4 * SECOND]])("taken over by a window that falls asleep, then by another, a call that never left its page has no line when the first wakes, its storage answering %s", async (_, ms) => {
     const { store, a, id } = await scene();
     a.before = (call) => {
       if (call === "run") a.host.halt();
@@ -1176,8 +1176,9 @@ describe("a turn whose window closed", () => {
     await quiet();
     expect(await onceEach(store)).toEqual([]);
     b.host.afterCall = null;
+    if (ms) b.before = (call) => (["get", "set", "list"].includes(call) ? new Promise((resolve) => setTimeout(resolve, ms)) : undefined);
     b.host.wake();
-    await vi.advanceTimersByTimeAsync(MINUTE);
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
     expect(await onceEach(store)).toEqual([]);
   });
 
