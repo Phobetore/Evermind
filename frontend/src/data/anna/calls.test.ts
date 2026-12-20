@@ -1046,6 +1046,28 @@ describe("a turn whose window closed", () => {
     expect(await onceEach(store)).toMatchObject([{ outcome: "stopped", conversation_id: id, conversation_title: "Hello.", tokens_out: estimateTokens(partial) }]);
   });
 
+  test("whose conversation is deleted, its turn with it, before anything says that its call left, is stopped all the same: the host had it", async () => {
+    const { store, a, id } = await scene();
+    a.host.afterCall = (call) => {
+      if (call === "run") a.host.halt();
+    };
+    store.model.queue("run", { pieces: words(60), every: 500 });
+    void send(a, id);
+    await until(() => store.model.runs.length === 1);
+    await vi.advanceTimersByTimeAsync(70 * SECOND);
+    const b = await windowOn(store);
+    await b.clock.serverTime();
+    b.before = async (call, key) => {
+      if (call === "list" && key === `f/${id}`) {
+        b.before = null;
+        for (const gone of [`c/${id}`, `t/${id}`]) await new FakeHost(store).storage.delete({ key: gone });
+      }
+    };
+    void b.data.turns.stop(id).catch(() => {});
+    await vi.advanceTimersByTimeAsync(30 * SECOND);
+    expect(await onceEach(store)).toMatchObject([{ outcome: "stopped", conversation_id: id, tokens_source: "estimated" }]);
+  });
+
   test("before anything was sent leaves no line, nor does a call that was lost on its way", async () => {
     for (const at of ["session", "run"] as const) {
       const { store, a, id } = await scene();
@@ -1228,6 +1250,27 @@ describe("a turn whose window closed", () => {
     await vi.advanceTimersByTimeAsync(MINUTE);
     expect(store.model.refused).toHaveLength(1);
     expect((await linesOf(store)).map(({ outcome }) => outcome)).toEqual(["failed"]);
+  });
+
+  test("that slept as it was about to send it, and wakes once another was told that the host never had it, is refused its call, which is for nothing", async () => {
+    const { store, a, id } = await scene();
+    a.host.afterCall = (call, key) => {
+      if (call === "set" && key === `t/${id}` && rootOf(store, id).turn?.asked) a.host.sleep();
+    };
+    void send(a, id);
+    await until(() => rootOf(store, id).turn?.asked !== undefined);
+    await vi.advanceTimersByTimeAsync(70 * SECOND);
+    const b = await windowOn(store);
+    await b.clock.serverTime();
+    await settled(b.data.turns.stop(id));
+    await quiet();
+    expect(await onceEach(store)).toEqual([]);
+    a.host.afterCall = null;
+    a.host.wake();
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    // Nobody reads it any more: it must not be paid for.
+    expect(store.model.runs).toEqual([]);
+    expect((await onceEach(store)).map(({ outcome, cost }) => [outcome, cost])).toEqual(store.model.refused.map(() => ["refused", 0]));
   });
 
   test("a turn stopped from another tab as it begins is one line, though its own page puts it down and ends it later", async () => {

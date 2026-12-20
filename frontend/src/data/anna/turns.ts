@@ -205,7 +205,7 @@ const led = (id: string, rec: TurnRecord, known: Partial<Leading> = {}): Leading
 const leading = new Map<string, Leading>();
 /** Turns whose end is written and whose root still names them: their release, made again until it
  *  lands. Until then, `state` tells their end from here. */
-const ending = new Map<string, { run_id: string; last: TurnRoot["last"]; attempt: Promise<boolean> | null; unhold: () => void }>();
+const ending = new Map<string, { run_id: string; last: TurnRoot["last"]; attempt: Promise<boolean | null> | null; unhold: () => void }>();
 /** Conversations whose turn this page saw end, and what their next turn would read then, worked out
  *  by the first look at how the turn stands after it: carried with that end while the story is the
  *  one it was worked out on, as the server carries it, so that the page asks nothing more for it. */
@@ -391,11 +391,9 @@ function requestStop(T: Leading, keep = wordsOf(T)): void {
   if (T.sent && T.session) void cancelRun(T.session, T.rec.run_id);
 }
 
-/** Ends the session of a turn that is over, once the line of its call lets it. */
+/** Ends the session of a turn that is over, once the line of its call asks the host nothing more. */
 function endSession(session: string | null, call: Recording | null): void {
-  if (!session) return;
-  if (!call) void closeSession(session);
-  else void call.closable().then((may) => (may ? closeSession(session) : undefined));
+  if (session) void (call?.unasked() ?? Promise.resolve()).then(() => closeSession(session));
 }
 
 /** Leaves the turn to whoever now has it: this page writes nothing more of it. */
@@ -445,7 +443,7 @@ async function beating(T: Leading): Promise<void> {
       const session = T.session;
       const orphan = out !== "lost";
       leave(T);
-      if (orphan) T.call?.ended({ stopped: true });
+      if (orphan) T.call?.ended({ stopped: true, ours: Promise.resolve(out === "gone") });
       if (orphan && T.sent && session) await cancelRun(session, T.rec.run_id);
       if (out === "gone") endSession(session, T.call);
       return;
@@ -463,7 +461,7 @@ async function beating(T: Leading): Promise<void> {
 }
 
 /** One release of the root for the end written; the one already on its way is shared. */
-function releaseOnce(id: string): Promise<boolean> {
+function releaseOnce(id: string): Promise<boolean | null> {
   const owed = ending.get(id);
   if (!owed) return Promise.resolve(true);
   if (owed.attempt) return owed.attempt;
@@ -484,23 +482,23 @@ function releaseOnce(id: string): Promise<boolean> {
   return attempt;
 }
 
-/** The root released, made again every END_RETRY_MS while it is refused for a passing reason. */
-async function releaseUntil(id: string, runId: string, last: TurnRoot["last"]): Promise<void> {
+/** The root released, made again every END_RETRY_MS while it is refused for a passing reason. False when it named
+ *  this turn no more: another page took it over, and ended it. */
+async function releaseUntil(id: string, runId: string, last: TurnRoot["last"]): Promise<boolean> {
   const owed = { run_id: runId, last, attempt: null, unhold: root.hold(id, { release: runId }) };
   ending.get(id)?.unhold();
   ending.set(id, owed);
   for (;;) {
-    if (ending.get(id) !== owed) return;
+    if (ending.get(id) !== owed) return true;
     try {
-      await releaseOnce(id);
-      return;
+      return (await releaseOnce(id)) !== false;
     } catch (error) {
       if (!passing(error)) {
         if (ending.get(id) === owed) {
           ending.delete(id);
           owed.unhold();
         }
-        return;
+        return true;
       }
       await pause(END_RETRY_MS);
     }
@@ -525,7 +523,9 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   const said = T.repeat !== null || pyStrip(trimReply(words, T.rec.names.char, T.rec.names.user)) !== "";
   const error = result.kind === "error" ? result.error : null;
   // Its line heard how it failed, but for an error of this page's own as it read the reply.
-  T.call?.ended({ stopped: result.kind === "stopped", wrote: body !== "", cut: T.repeat !== null, error: error ?? undefined });
+  let letGo: (ours: boolean) => void = () => {};
+  const ours = new Promise<boolean>((resolve) => (letGo = resolve));
+  T.call?.ended({ stopped: result.kind === "stopped", wrote: body !== "", cut: T.repeat !== null, error: error ?? undefined, ours });
   const stop = result.kind === "done" ? result.stop : null;
   const continues = T.rec.mode === "continue";
   // Words the host's filter withheld the rest of: kept, cut short, and why told, as a failure in
@@ -682,7 +682,7 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   const last = failure && !gone && answered ? endOf(T.rec, failure, kept) : null;
   await taught;
   // The end is written: the turn leaves the page, and its release takes its place in the same step.
-  const released = releaseUntil(T.id, T.rec.run_id, last);
+  const released = releaseUntil(T.id, T.rec.run_id, last).then(letGo);
   glances.set(T.id, "due");
   T.done = true;
   T.ended.settle();
@@ -905,8 +905,10 @@ function resume(id: string, seen: TurnRecord, updatedAt: string | null, stopped 
 async function takeBack(id: string, seen: TurnRecord, stopped: boolean, began: number | null): Promise<void> {
   const rec = await root.takeOver(id, seen);
   if (!rec) return;
-  const done = (last: TurnRoot["last"] = null, call: Recording | null = null) => {
-    void releaseUntil(id, rec.run_id, last);
+  // `stopped`: its call is ended there and then, whatever came of it.
+  const done = (last: TurnRoot["last"] = null, call: Recording | null = null, stopped = false) => {
+    const ours = releaseUntil(id, rec.run_id, last);
+    if (stopped) call?.ended({ stopped, ours });
     endSession(rec.session, call);
   };
   // Nothing says what the reply is written on until the session is kept: the page went before it
@@ -922,19 +924,13 @@ async function takeBack(id: string, seen: TurnRecord, stopped: boolean, began: n
     // Refused for good, as the end of the turn would be: nothing is added to the reply, and no more
     // is paid for it.
     if (rec.session) void cancelRun(rec.session, rec.run_id);
-    const call = takenOver(forTurn(id, rec, null), rec);
-    call?.ended({ stopped: true });
-    return done(endOf(rec, refusedBy(error), false), call);
+    return done(endOf(rec, refusedBy(error), false), takenOver(forTurn(id, rec, null), rec), true);
   }
   let inputs: Awaited<ReturnType<typeof readInputs>> | null = null;
   try {
     inputs = await readInputs(id);
   } catch (error) {
-    if (kindOf(error) === "not_found") {
-      const call = takenOver(forTurn(id, rec, null), rec);
-      call?.ended({ stopped: true });
-      return done(null, call);
-    }
+    if (kindOf(error) === "not_found") return done(null, takenOver(forTurn(id, rec, null), rec), true);
     // Read back all the same: the end is written once whatever, by its key.
   }
   const call = takenOver(forTurn(id, rec, inputs), rec);

@@ -64,8 +64,9 @@ function pricesOf(entry: Listed | null): Pick<Line, "model_name" | "price_in" | 
 /** How a call ended, for what its reader knows better than its events. `wrote`: whether anything of it is
  *  used, where that takes more than words having come. `cut`: it did not end on its own, being closed where it
  *  was seen to repeat itself. `error`: what was thrown in place of its end. `unheard`: the host was not read to
- *  its end, and what is said here comes from elsewhere. */
-type How = { stopped?: boolean; wrote?: boolean; cut?: boolean; discarded?: boolean; error?: unknown; unheard?: boolean };
+ *  its end, and what is said here comes from elsewhere. `ours`: of a turn taken over, whether its root still named it
+ *  as this page let it go, or went with its conversation. */
+type How = { stopped?: boolean; wrote?: boolean; cut?: boolean; discarded?: boolean; error?: unknown; unheard?: boolean; ours?: Promise<boolean> };
 
 /** The line of one call, as its reader tells it. */
 export type Recording = {
@@ -75,10 +76,9 @@ export type Recording = {
   ended(how?: How): void;
   /** What it gave is thrown away after its end. */
   discarded(): void;
-  /** Whether its session may be closed, once it is over and its line asks the host nothing more: in a session that is
-   *  closed, the host no longer says that it never had a call. Not one it never had, which another page may have taken
-   *  over too, and ask about once its phone wakes. */
-  closable(): Promise<boolean>;
+  /** Settled once it is over and its line asks the host nothing more: in a session that is closed, the host no longer
+   *  says that it never had a call. */
+  unasked(): Promise<void>;
 };
 
 type Ask = { id: string; model: string; tokens_in: number | Promise<number> } & Pick<Asked, "at" | "day" | "attempt">;
@@ -103,8 +103,8 @@ function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, tak
   let thrownAway = false;
   /** Its end, as it was written, once it goes to be. */
   let written: Promise<Line> | null = null;
-  let told: (closable: boolean) => void = () => {};
-  const closable = new Promise<boolean>((resolve) => (told = resolve));
+  let told = () => {};
+  const unasked = new Promise<void>((resolve) => (told = resolve));
 
   /** The line as its call begins, at the price of the model it is asked of, or of the one that served it. */
   const running = async (by: string, within: number): Promise<Line> => ({
@@ -119,13 +119,13 @@ function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, tak
   // is on its way.
   const begun = taken ? null : pause(0).then(() => running(model, ASKING_MS.begins)).then((line) => kv.later(() => begin(line)));
 
-  async function whole(how: How): Promise<{ line: Line; heard: boolean; sent: boolean }> {
+  async function whole(how: How): Promise<{ line: Line; heard: boolean; sent: boolean; silent: boolean }> {
     const ended_at = nowHere().at;
     // Taken over and not read back, as one stopped is, it may never have left the page that is gone.
     const lost = taken !== null && last === null && !named && text === "" && taken.session !== null && await unknownToHost(taken.session, id);
     const said = { text, named, end: lost ? NEVER_HAD : last ?? (how.error === undefined ? null : thrown(asError(how.error))) };
     const figures = figuresOf(said);
-    told(taken === null || figures.sent);
+    told();
     const outcome = how.discarded ? "discarded"
       : outcomeOf(errorOf(said), figures, { stopped: !lost && how.stopped === true, wrote: how.wrote ?? pyStrip(text) !== "" });
     const line = await running(served ?? model, ASKING_MS.ended);
@@ -138,7 +138,7 @@ function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, tak
         cost, cost_source, cut: figures.cut || how.cut === true, usage_raw: last?.usage?.said ?? null,
       },
       heard: !how.unheard && outcome !== "refused" && (tokens.source === "server" || cost_source === "reported"),
-      sent: figures.sent,
+      sent: figures.sent, silent: !named && text === "",
     };
   }
 
@@ -159,7 +159,11 @@ function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, tak
       over = true;
       const ending = whole(how);
       const kept = (async () => {
-        const { line, heard, sent } = await ending;
+        const { line, heard, sent, silent } = await ending;
+        // Nothing was heard of it, and another page took the turn since: it has ended the line, or was told by the
+        // host that there is no call to have one.
+        const elsewhere = taken !== null && silent && how.ours !== undefined
+          && !(await kv.asked(() => how.ours!, { within: ASKING_MS.ended }).catch(() => true));
         // Its own page ends a line where it put it down, when that was soon after the call began: another
         // looks for it only after that, be it another tab of the same window, which need not wait for a turn
         // to look dead. One on another device did, whatever their two clocks say. The whole of it each time:
@@ -170,7 +174,7 @@ function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, tak
         // An estimate never takes the place of an end, which may say what the host did. And a call the host
         // never had, from a page that is gone, has a line only if that page put one down.
         const said = thrownAway ? { ...line, outcome: "discarded" as const } : line;
-        const standing = end(said, { over: taken !== null, first: !heard, begun: taken !== null && !sent });
+        const standing = end(said, { over: taken !== null, first: !heard, begun: taken !== null && (!sent || elsewhere) });
         written = standing.then(() => said);
         return standing;
       })();
@@ -182,7 +186,7 @@ function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, tak
       if (!written) return;
       onItsWay(written.then((line) => end({ ...line, outcome: "discarded" })));
     },
-    closable: () => closable,
+    unasked: () => unasked,
   };
 }
 

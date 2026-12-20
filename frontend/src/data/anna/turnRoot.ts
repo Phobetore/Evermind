@@ -300,18 +300,19 @@ export async function telling(id: string, runId: string, last: TurnRoot["last"])
   return ok;
 }
 
-/** Ends the turn `runId` in the root, with how it ended. False when the root no longer names it. */
-export async function release(id: string, runId: string, last: TurnRoot["last"]): Promise<boolean> {
-  let ok = false;
+/** Ends the turn `runId` in the root, with how it ended. False when the root no longer names it; null when it is
+ *  gone, with its conversation. */
+export async function release(id: string, runId: string, last: TurnRoot["last"]): Promise<boolean | null> {
+  let ok: boolean | null = false;
   try {
     await kv.update<TurnRoot>(keys.turn(id), (now) => {
-      ok = false;
+      ok = now ? false : null;
       if (!now || !now.turn || now.turn.run_id !== runId) return undefined;
       ok = true;
       return { turn: null, last };
     }, { meta });
   } catch (error) {
-    if (kindOf(error) === "not_found") return false;
+    if (kindOf(error) === "not_found") return null;
     throw error;
   }
   return ok;
