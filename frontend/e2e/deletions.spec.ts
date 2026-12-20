@@ -247,6 +247,8 @@ test("a deletion's window goes at the yes, before the server answers, with or wi
   for (const tick of [false, true]) {
     const convo = await makeConversation(request);
     await page.goto("/#/chat");
+    // Already there the second time, it would show the list it had.
+    await page.reload();
     const row = page.locator(`main a[href$="/chat/${convo.id}"]`);
     let answered = () => {};
     const held = new Promise<void>((resolve) => (answered = resolve));
