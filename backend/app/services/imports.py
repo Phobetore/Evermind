@@ -33,7 +33,7 @@ from ..errors import (
 )
 from ..repositories.base import new_id
 from . import memory_service, turns
-from .import_receiving import receive, room_for, to_its_end
+from .import_receiving import not_received, receive, room_for, to_its_end
 from .import_staging import Prepared, clear, prepare, refusals, undo
 from .import_writing import write
 from .importer import ExportReading, Stopped
@@ -124,13 +124,14 @@ async def start(request: Request) -> str:
             paths, labels = await receive(request, job.folder, job.stop)
             job.reading = await to_its_end(job.stop, ExportReading, paths, job.stop)
         if job.stop.is_set():
-            raise asyncio.CancelledError
-    except BaseException as error:
+            raise not_received()
+    except (Exception, asyncio.CancelledError) as error:  # noqa: BLE001
         await to_its_end(job.stop, clear, job.folder)
         del _jobs[job.id]
-        if isinstance(error, asyncio.CancelledError):
-            raise
-        raise _told(error) from None
+        job.finished.set()
+        # Cancelled, it is by the server's stop, which has waited for the rest long enough. Answered, as a
+        # cancellation let out of a request is written in the log for a fault, with all its trace.
+        raise _told(not_received() if isinstance(error, asyncio.CancelledError) else error) from None
     job.state, job.total = CHECKING, job.reading.total
     job.task = asyncio.create_task(_run(job, labels))
     return job.id
@@ -257,9 +258,10 @@ def _give_up(job: Import) -> None:
 
 
 def cancel_all() -> list[asyncio.Task]:
-    """At the server's stop: the import under way is given up, in the middle of its writing too, unless
-    the database is already taking it. Returns its task, for the stop to wait for."""
-    tasks = [job.task for job in _jobs.values() if job.task and not job.task.done()]
+    """At the server's stop: the import under way is given up, as its files still come or in the middle of
+    its writing too, unless the database is already taking it. Returns what the stop has to wait for:
+    that nothing is left of it."""
+    ends = [asyncio.create_task(job.finished.wait()) for job in _jobs.values() if not job.finished.is_set()]
     for job in _jobs.values():
         _give_up(job)
-    return tasks
+    return ends

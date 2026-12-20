@@ -629,6 +629,13 @@ async def test_a_slow_upload_is_taken_and_one_that_goes_silent_is_given_up(clien
     assert resp.status_code == 202, resp.text
 
 
+class Address(tuple):
+    """Where a server of a test answers, what runs it and the thread it runs in."""
+
+    running: uvicorn.Server
+    thread: threading.Thread
+
+
 @pytest.fixture()
 def address(client):
     """The application on a real server of the loopback, whose connections can be cut."""
@@ -638,7 +645,9 @@ def address(client):
     thread.start()
     while not running.started:
         time.sleep(0.01)
-    yield running.servers[0].sockets[0].getsockname()[:2]
+    where = Address(running.servers[0].sockets[0].getsockname()[:2])
+    where.running, where.thread = running, thread
+    yield where
     running.should_exit = True
     thread.join(10)
 
@@ -688,6 +697,25 @@ def test_an_upload_cut_half_way_leaves_nothing_and_the_next_is_taken_at_once(add
     with begin(address, len(whole_one)) as sock:
         sock.sendall(whole_one)
         assert answer(sock)[0] == 202
+
+
+def test_an_upload_ends_as_the_server_begins_to_stop(address, caplog):
+    """The stop waits for the requests under way, five seconds at the most: an upload would take them all."""
+    running, thread = address.running, address.thread
+    with begin(address, 900_000_000) as sock:
+        sock.sendall(a_form(("files", b"x" * 100_000))[:50_000])
+        assert eventually(receiving)
+        running.should_exit = True
+        until = time.monotonic() + 3
+        with contextlib.suppress(OSError):  # it sends on until it is told
+            while time.monotonic() < until:
+                sock.sendall(b"x" * 4096)
+                time.sleep(0.005)
+        assert time.monotonic() < until
+        thread.join(3)
+        assert not thread.is_alive()
+    assert left_by_nothing(set()) and nothing_under_way()
+    assert "import_not_received" in caplog.text and "CancelledError" not in caplog.text
 
 
 def test_a_connection_that_goes_silent_is_answered_and_lets_the_place_go(address, monkeypatch):
@@ -868,8 +896,10 @@ async def test_an_import_cancelled_while_it_waits_for_a_yes_leaves_nothing(clien
     assert left_by_nothing(set())
 
 
-async def test_an_upload_the_server_s_stop_cuts_leaves_nothing(client, monkeypatch):
-    """Cancelled in the middle of a write, or between two of them."""
+@pytest.mark.parametrize("stopping", ["its request is cancelled", "its import is given up", "one, then the other"])
+async def test_an_upload_the_server_s_stop_cuts_leaves_nothing(client, monkeypatch, caplog, stopping):
+    """In the middle of a write, or between two of them. The stop waits until nothing is left of it, and it is
+    answered as one that did not all arrive: let out, a cancellation is written in the log with its trace."""
     body = a_form(("files", SAMPLE[0]))
     for at in ("a write", "a wait"):
         writing_it, go_on, write = threading.Event(), threading.Event(), import_receiving._Form._on_part_data
@@ -880,19 +910,34 @@ async def test_an_upload_the_server_s_stop_cuts_leaves_nothing(client, monkeypat
             if at == "a write":
                 go_on.wait(20)
 
-        async def coming():
+        more = asyncio.Event()
+
+        async def coming(more=more):
             yield body[:len(body) // 2]
-            await asyncio.sleep(20)
+            await more.wait()
+            yield body[len(body) // 2:]
 
         monkeypatch.setattr(import_receiving._Form, "_on_part_data", held)
         task = asyncio.create_task(client.post("/api/imports", content=coming(), headers=FORM))
         await asyncio.to_thread(writing_it.wait, 20)
         await asyncio.sleep(0.05)
-        task.cancel()
+        if stopping != "its import is given up":
+            task.cancel()
+            await asyncio.sleep(0)
+        waited = [] if stopping == "its request is cancelled" else imports.cancel_all()
+        assert len(waited) == (stopping != "its request is cancelled")
+        await asyncio.sleep(0.05)
+        if at == "a write":  # its thread still holds the file open
+            assert not any(one.done() for one in waited) and not left_by_nothing(set())
         go_on.set()
-        with pytest.raises(asyncio.CancelledError):
-            await within(5, task)
+        more.set()
+        if waited:
+            await within(5, asyncio.wait(waited))
+            assert left_by_nothing(set())
+        resp = await within(5, task)
+        assert (resp.status_code, resp.json()["kind"]) == (400, "import_not_received")
         assert left_by_nothing(set()) and nothing_under_way()
+    assert "CancelledError" not in caplog.text and "import_failed" not in caplog.text
 
 
 async def test_a_stop_as_the_database_takes_it_leaves_an_import_done(client, monkeypatch):

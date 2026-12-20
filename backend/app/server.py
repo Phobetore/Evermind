@@ -7,6 +7,9 @@ from uvicorn.protocols.http.h11_impl import H11Protocol
 
 # A browser sends a request's line and headers at once: this leaves room for a poor Wi-Fi.
 WAIT_SECONDS = 20
+# In the scope of a request under way, once the server stops. The stop waits for it a few seconds: what
+# reads a body of any length, and would be given up after all the same, ends there.
+STOPPING = "evermind.stopping"
 
 
 class Protocol(H11Protocol):
@@ -25,6 +28,11 @@ class Protocol(H11Protocol):
             return  # what follows a refused head: h11 would refuse it again, with a traceback
         super().data_received(data)
         self._watch()
+
+    def shutdown(self):
+        if self.scope is not None:
+            self.scope[STOPPING] = True
+        super().shutdown()
 
     def connection_lost(self, exc):
         if self._deadline is not None:

@@ -21,6 +21,7 @@ from starlette.requests import ClientDisconnect, Request
 
 from ..config import data_dir
 from ..errors import IMPORT_NOT_RECEIVED, AppError
+from ..server import STOPPING
 from .disk_room import Room
 from .import_staging import size_of_home
 
@@ -54,29 +55,27 @@ async def receive(request: Request, folder: Path, stop: threading.Event) -> tupl
     await to_its_end(stop, _make_room, folder, int(request.headers.get("content-length") or 0))
     sent_as, options = parse_options_header(request.headers.get("content-type"))
     if sent_as != b"multipart/form-data" or b"boundary" not in options:
-        raise _not_received()
+        raise not_received()
     with contextlib.closing(_Form(folder)) as form:
         try:
             parser = MultipartParser(options[b"boundary"], form.callbacks())
             async with contextlib.aclosing(request.stream()) as chunks:
-                while not stop.is_set():
+                while not (stop.is_set() or request.scope.get(STOPPING)):
                     async with asyncio.timeout(SILENCE_S):
                         chunk = await anext(chunks, None)
                     if chunk is None:
                         break
                     await to_its_end(stop, parser.write, chunk)
         except TimeoutError:
-            raise _not_received(408) from None
+            raise not_received(408) from None
         except (ClientDisconnect, FormParserError):
-            raise _not_received() from None
-        if stop.is_set():
-            raise asyncio.CancelledError
-        if not form.whole or not form.paths:
-            raise _not_received()
+            raise not_received() from None
+        if stop.is_set() or not form.whole or not form.paths:
+            raise not_received()
         return form.paths, form.names()
 
 
-def _not_received(status: int = 400) -> AppError:
+def not_received(status: int = 400) -> AppError:
     return AppError("The files of the export did not all arrive.", status, kind=IMPORT_NOT_RECEIVED)
 
 
@@ -114,7 +113,7 @@ class _Form:
         except (ValueError, RecursionError):
             labels = None
         if not isinstance(labels, dict):
-            raise _not_received()
+            raise not_received()
         return labels
 
     def close(self) -> None:
@@ -140,7 +139,7 @@ class _Form:
         self._disposition = b""
         if self._name == b"files":
             if len(self.paths) == FILES_MAX:
-                raise _not_received()
+                raise not_received()
             self.paths.append(self.folder / f"{len(self.paths) + 1}.part")
             self._file = self.paths[-1].open("wb")
 
@@ -150,7 +149,7 @@ class _Form:
             self._file.write(data[start:end])
         elif self._name == b"labels":
             if len(self._labels) + end - start > LABELS_MAX:
-                raise _not_received()
+                raise not_received()
             self._labels += data[start:end]
 
     def _on_end(self) -> None:
