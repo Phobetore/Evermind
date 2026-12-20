@@ -25,6 +25,8 @@ export type Restore =
   | { step: "sending"; at: HowFar | null; behind: boolean }
   | ({ step: "checking"; at: HowFar } & OnServer)
   | ({ step: "ready"; preview: ImportPreview } & OnServer)
+  /** It brings nothing, and is given up on the server: there is no yes to wait for. */
+  | { step: "nothing"; preview: ImportPreview }
   | { step: "writing"; waiting: boolean }
   | { step: "done"; done: ImportDone }
   /** Given up: nothing was added. */
@@ -54,7 +56,8 @@ let size: number | null = null;
 /** The sending under way, null once its files are there or it was given up on. `left`: it has got beyond
  *  asking for a place, and some of them may have arrived. */
 let sending: { abort: AbortController; left: boolean } | null = null;
-/** The giving up of files stopped on their way, which the next ones wait for. */
+/** The giving up of files stopped on their way, or of an import that brings nothing, which the next files
+ *  wait for. */
 let leaving: Promise<void> | null = null;
 /** A yes or a no got no answer: only where the import is, once asked, says whether it was heard. */
 let lost = false;
@@ -282,26 +285,34 @@ async function askAfter(source: RestoreSource, its: string, signal: AbortSignal)
       if (!done) throw error;
       return { state: "done", done } as ImportState;
     }
-  }), { signal, onWaiting, onState: show, again: ({ state }) => AGAIN[state] ?? null });
+  }), { signal, onWaiting, onState: (state) => show(source, state), again: ({ state }) => (id ? AGAIN[state] : null) ?? null });
   if (end.kind === "gone") over({ step: "gone" });
 }
 
 const AGAIN: Partial<Record<ImportState["state"], number>> = { checking: POLL_MS, writing: POLL_MS, ready: READY_MS };
 
-function show({ state, read, total, preview, done, error }: ImportState): void {
+/** Nothing comes, not even a setting. */
+const bringsNothing = ({ characters, personas, conversations, ways, settings_taken }: ImportPreview) =>
+  [characters, personas, conversations, ways].every((kind) => !kind.new && !kind.copies) && !Object.keys(settings_taken).length;
+
+function show(source: RestoreSource, { id: its, state, read, total, preview, done, error }: ImportState): void {
   const unheard = current.step === state && "unheard" in current && (lost || current.unheard);
   lost = false;
   const here = { ...QUIET, unheard };
   if (state === "checking") become({ step: state, at: { done: read, total }, ...here });
-  else if (state === "ready") become({ step: state, preview: preview!, ...here });
+  else if (state === "ready" && bringsNothing(preview!)) {
+    // With no answer, it ends by itself, or is shown in the way of the next.
+    leaving = source.cancel(its, { within: data.patience }).catch(() => {});
+    over({ step: "nothing", preview: preview! });
+  } else if (state === "ready") become({ step: state, preview: preview!, ...here });
   else if (state === "writing") become({ step: state, waiting: false });
   else if (state === "done") over({ step: state, done: done! });
   else if (state === "cancelled") over({ step: state });
   else fail(new DataError(error!.error, { kind: error!.kind, params: error!.params }));
 }
 
-/** Says yes or no to the import. `quiet`: there was nothing to say yes to, and nothing is said of it. */
-export async function answerRestore(source: RestoreSource, yes: boolean, { quiet = false } = {}): Promise<void> {
+/** Says yes or no to the import. */
+export async function answerRestore(source: RestoreSource, yes: boolean): Promise<void> {
   if (!id || !("answering" in current) || current.answering) return;
   // What was asked before the answer would be told after it.
   asking?.abort();
@@ -311,7 +322,7 @@ export async function answerRestore(source: RestoreSource, yes: boolean, { quiet
     if (yes) await source.confirm(id, given);
     else {
       await source.cancel(id, given);
-      over({ step: quiet ? "start" : "cancelled" });
+      over({ step: "cancelled" });
     }
   } catch (error) {
     // A session that had ended did not let it through either.
@@ -328,6 +339,11 @@ export function stopRestore(source: RestoreSource): void {
   if (sending?.left) leaving = giveUp(source, size!);
   sending = null;
   over({ step: "cancelled" });
+}
+
+/** Back to the start, from an import that brought nothing. */
+export function closeRestore(): void {
+  if (current.step === "nothing") become({ step: "start" });
 }
 
 /** Shows the import that is in the way of the files chosen. */

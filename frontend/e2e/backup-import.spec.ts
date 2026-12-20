@@ -104,13 +104,17 @@ test("both parts of an export are sent, what they bring is read, and a yes adds 
   await expect(panel).toContainText("Tomas holds the cellar key until the bell.");
 });
 
-test("the same export again brings nothing, and one thing changed since comes as a copy", async ({ page }) => {
+test("the same export again brings nothing, and one thing changed since comes as a copy", async ({ page, request }) => {
   const store = stamp();
   await page.goto("/#/settings");
   await choose(page, parts({ store }));
   await press(button(page, "confirm"), () => expect(spoken(page)).toHaveText(t("settings.import.done"), { timeout: 3000 }));
   await choose(page, parts({ store }));
   await expect(spoken(page)).toHaveText(t("settings.import.nothing"));
+  await expect(section(page)).toContainText("Already imported, and unchanged on Anna since: 2 characters, 2 personas, 3 conversations");
+  // Nothing waits for a yes: the place is free for another device, and the page has nothing to find again.
+  await expect.poll(async () => (await request.get(`${API}/api/imports/place?size=1`)).status()).toBe(204);
+  expect(await page.evaluate(() => localStorage.getItem("evermind:import"))).toBeNull();
   // The second press of a double tap is not for the button that takes the place of the first: one that
   // comes as soon as it is there opens no picker.
   let picking = false;

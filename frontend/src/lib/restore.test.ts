@@ -20,7 +20,12 @@ const locked = () => new DataError("Locked.", { kind: "locked", status: 401 });
 /** What a proxy in front of Evermind answers while it is stopped. */
 const proxy = () => new DataError("HTTP 502", { kind: "http_error", status: 502 });
 
-const preview = { messages: 3 } as ImportPreview;
+const fates = { new: 0, same: 2, copies: 0 };
+/** Of an export whose every thing came before, and which has a setting that is not taken. */
+const nothing = {
+  characters: fates, personas: fates, conversations: fates, ways: fates, settings_taken: {}, settings_kept: { auto_memory: 1 },
+} as unknown as ImportPreview;
+const preview: ImportPreview = { ...nothing, conversations: { ...fates, new: 1 } };
 const imported: ImportDone = {
   id: "i1", exported_at: "2026-12-05T21:04:09+00:00", imported_at: "2026-12-19T22:41:07+00:00",
   counts: { characters: 1, personas: 0, conversations: 2, ways: 0, messages: 3, facts: 0, images: 0 },
@@ -457,11 +462,47 @@ describe("an import on the server", () => {
     expect(asked.at(-1)).toBe("cancel i1");
   });
 
-  test("one that brings nothing is closed without a word", async () => {
-    const { page, source } = await under({ state: [ready()] });
-    void page.answerRestore(source, false, { quiet: true });
-    await pass();
+  // With no yes to wait for, it would keep the place of the next until it expired, and be said to have waited.
+  test("one that brings nothing is given up at once, and what it was stays shown until it is closed", async () => {
+    const { page, source, asked, within } = await under({ state: [at("ready", { preview: nothing })] });
+    expect(page.getRestore()).toEqual({ step: "nothing", preview: nothing });
+    expect(asked.at(-1)).toBe("cancel i1");
+    expect(within.cancel).toBe(10_000);
+    expect(storage.getItem(KEY)).toBeNull();
+    const before = asked.length;
+    await pass(60 * 60_000);
+    expect(asked, "nothing is left to ask about").toHaveLength(before);
+    expect(page.getRestore()).toEqual({ step: "nothing", preview: nothing });
+    page.closeRestore();
     expect(page.getRestore()).toEqual({ step: "start" });
+    void source;
+  });
+
+  test.each([
+    ["a copy", { conversations: { ...fates, copies: 1 } }], ["a way to play", { ways: { ...fates, new: 1 } }],
+    ["a setting", { settings_taken: { global_instructions: 1 } }],
+  ] as [string, Partial<ImportPreview>][])("one that brings %s alone waits for a yes", async (_name, brings) => {
+    const { page } = await under({ state: [at("ready", { preview: { ...nothing, ...brings } })] });
+    expect(page.getRestore().step).toBe("ready");
+  });
+
+  test("the next files wait until one that brought nothing is given up, whatever becomes of that", async () => {
+    let free: (error?: Error) => void = () => {};
+    const { page, source, asked } = await under({
+      state: [at("ready", { preview: nothing })], cancel: [() => new Promise<void>((_resolve, reject) => (free = () => reject(unanswered())))],
+    });
+    page.sendRestore(source, files, {});
+    await pass(1000);
+    expect(asked.at(-1)).toBe("cancel i1");
+    free();
+    await pass();
+    expect(asked.slice(-2)).toEqual(["place 8", "send"]);
+  });
+
+  test("only what brings nothing is closed", async () => {
+    const { page } = await under({ state: [ready()] });
+    page.closeRestore();
+    expect(page.getRestore().step).toBe("ready");
   });
 
   /** Every state shown from now on. */

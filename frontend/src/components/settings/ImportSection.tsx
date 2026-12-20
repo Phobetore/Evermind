@@ -3,7 +3,7 @@ import { BUILT_IN } from "@/engine";
 import { useI18n, type Translate } from "@/i18n/I18nProvider";
 import { importFailure } from "@/lib/importWords";
 import {
-  answerRestore, sendRestore, showOther, stopRestore, useRestore, watchRestore, type Restore, type RestoreSource,
+  answerRestore, closeRestore, sendRestore, showOther, stopRestore, useRestore, watchRestore, type Restore, type RestoreSource,
 } from "@/lib/restore";
 import { dayMonth, isolated } from "@/lib/utils";
 import { clsx } from "clsx";
@@ -33,7 +33,6 @@ export function ImportSection({ restore, onDone }: { restore: RestoreSource; onD
 
   const waiting = "waiting" in state && state.waiting;
   const unheard = "unheard" in state && state.unheard && !waiting;
-  const nothing = state.step === "ready" && isNothing(state.preview);
   const at = state.step === "sending" || state.step === "checking" ? state.at : null;
   // All of it gone, or read, with only the end to wait for; and its writing, which tells no figure.
   const full = at !== null ? at.done >= at.total : state.step === "writing";
@@ -44,7 +43,8 @@ export function ImportSection({ restore, onDone }: { restore: RestoreSource; onD
     finding: t("common.loading"),
     sending: t(state.step === "sending" && state.behind ? "settings.import.behind" : "settings.import.sending"),
     checking: t("settings.import.checking"),
-    ready: t(nothing ? "settings.import.nothing" : "settings.import.ready"),
+    ready: t("settings.import.ready"),
+    nothing: t("settings.import.nothing"),
     writing: t("settings.import.writing"),
     done: t("settings.import.done"),
     cancelled: t("settings.import.cancelled"),
@@ -105,11 +105,14 @@ export function ImportSection({ restore, onDone }: { restore: RestoreSource; onD
         </>
       )}
 
-      {state.step === "ready" && (nothing ? (
-        <button ref={next} type="button" {...answerable(state, "btn-primary mt-4")} onClick={() => void answerRestore(restore, false, { quiet: true })}>
-          {t("common.close")}
-        </button>
-      ) : (
+      {state.step === "nothing" && (
+        <>
+          <Preview preview={state.preview} />
+          <button ref={next} type="button" className={clsx(BUTTON, "btn-primary mt-4")} onClick={closeRestore}>{t("common.close")}</button>
+        </>
+      )}
+
+      {state.step === "ready" && (
         <>
           <Preview preview={state.preview} />
           <div className="mt-4 flex flex-wrap gap-2">
@@ -121,7 +124,7 @@ export function ImportSection({ restore, onDone }: { restore: RestoreSource; onD
             </button>
           </div>
         </>
-      ))}
+      )}
 
       {unheard && <TransferAlert className="mt-3"><p>{t("settings.import.unheard")}</p></TransferAlert>}
 
@@ -190,10 +193,6 @@ function Failed({ error, names, choose, next }: {
 }
 
 const KINDS = ["characters", "personas", "conversations", "ways"] as const;
-
-/** Nothing comes, not even a setting. */
-const isNothing = (preview: ImportPreview) =>
-  KINDS.every((kind) => !preview[kind].new && !preview[kind].copies) && !Object.keys(preview.settings_taken).length;
 
 /** Things in a sentence: "3 personnages, 2 personas et 18 conversations". */
 const listed = (locale: string) => new Intl.ListFormat(locale, { type: "conjunction" });

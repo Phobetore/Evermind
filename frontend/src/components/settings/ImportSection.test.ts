@@ -245,7 +245,7 @@ describe("what an import brings, before anything is added", () => {
     expect(html).toContain("New: 1 conversation and 1 way to play."
       + " Changed on Anna since your last import: 1 character and 1 conversation. This is added as a copy, beside what you have here."
       + " With 12 messages and 1 fact in memory."
-      + " Already imported, and unchanged on Anna since: 3 characters, 2 personas, 16 conversations, and 1 way to play. This will not come twice.");
+      + " Already imported, and unchanged on Anna since: 3 characters, 2 personas, 16 conversations, and 1 way to play. None of it is added again, not even what you deleted here.");
   });
 
   test("where nothing comes, says so, and is only to be closed", () => {
@@ -254,11 +254,19 @@ describe("what an import brings, before anything is added", () => {
       characters: same, personas: same, conversations: same, ways: same, messages: 0, facts: 0, images: 0,
       settings_kept: { global_instructions: 1 },
     });
-    const html = drawn(ready(all));
-    expect(spoken(html)).toBe("Everything this export holds was imported before: there is nothing to add.");
+    const html = drawn({ step: "nothing", preview: all });
+    expect(spoken(html)).toBe("There is nothing to add.");
     expect(buttons(html)).toEqual(["Close"]);
-    expect(words(html)).not.toContain("Already imported");
-    expect(words(html)).not.toContain("left out");
+    // Why there is none, and what of it the person might look for.
+    expect(words(html)).toContain("Already imported, and unchanged on Anna since: 3 characters, 3 personas, 3 conversations, and 3 ways to play."
+      + " None of it is added again, not even what you deleted here.");
+    expect(words(html)).toContain("These settings from Anna are left out, as you keep your own: general roleplay instructions.");
+    // An export of a storage that had nothing in it: nothing came before either.
+    const empty = drawn({ step: "nothing", preview: { ...all, characters: nothing, personas: nothing, conversations: nothing, ways: nothing, settings_kept: {} } });
+    expect(words(empty)).toContain("There is nothing to add. Close");
+    // What it lacks is said there too.
+    const lacking = { ...all, incomplete: { characters: { count: 1, named: [{ name: "Ilse" }] }, conversations: { count: 0, named: [] } }, images_missing: 1 };
+    expect(words(drawn({ step: "nothing", preview: lacking }))).toMatch(/1 character could not be read in full:.*Ilse.*1 picture is missing from the export\./);
     // A setting alone is something.
     const setting = drawn(ready({ ...all, settings_taken: { global_instructions: 1 } }));
     expect(buttons(setting)).toEqual(["Import", "Don't import"]);
@@ -320,7 +328,7 @@ describe("what an import brings, before anything is added", () => {
     const all = { new: 2, same: 1, copies: 3 };
     const states: Restore[] = [
       { step: "start" }, { step: "finding", waiting: true }, { step: "sending", at: { done: 1, total: 3 }, behind: false },
-      { step: "checking", at: { done: 1, total: 3 }, ...here, unheard: true }, { step: "writing", waiting: false }, { step: "cancelled" }, { step: "gone" },
+      { step: "checking", at: { done: 1, total: 3 }, ...here, unheard: true }, { step: "writing", waiting: false }, { step: "nothing", preview: brings() }, { step: "cancelled" }, { step: "gone" },
       ready(brings({
         characters: all, personas: all, conversations: all, ways: all, images_missing: 1, played_as: { persona: "Iris", conversations: 3 },
         incomplete: { characters: { count: 30, named: [{ name: "Ilse" }] }, conversations: { count: 2, named: [] } },
