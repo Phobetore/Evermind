@@ -664,6 +664,16 @@ describe("an import on the server", () => {
     expect(page.getRestore().step).toBe("sending");
   });
 
+  test("and other files refused since do not make the device forget it", async () => {
+    const unsure = at("failed", { error: { error: "Unsure.", kind: "import_unsure" } });
+    const { page, source, answers } = await under({ state: [unsure] });
+    answers.place = [unanswered()];
+    page.sendRestore(source, files, {});
+    await pass();
+    expect(page.getRestore()).toMatchObject({ step: "failed", error: { kind: "network" } });
+    expect(storage.getItem(KEY)).toBe("i1");
+  });
+
   test("that gives no answer is asked after again, whatever stands in front of it says, and the page says that it waits", async () => {
     const { page } = await under({ state: [checking(40), unanswered(), proxy(), checking(50)] });
     await pass(1000);
@@ -792,6 +802,24 @@ describe("an import found again", () => {
     await pass(60_000);
     expect(page.getRestore()).toEqual({ step: "done", done: imported });
     expect(asked).toHaveLength(before);
+  });
+
+  // Two tabs of one browser share what it keeps: the other's import would be lost to it, loaded again.
+  test("that another tab follows is still remembered when the files of this one are refused", async () => {
+    const page = await load();
+    const { source } = server({ place: [running("i2")] });
+    opened(page, source);
+    storage.setItem(KEY, "i2");
+    page.sendRestore(source, files, {});
+    await pass();
+    expect(page.getRestore()).toMatchObject({ step: "failed", error: { kind: "import_running" } });
+    expect(storage.getItem(KEY)).toBe("i2");
+  });
+
+  test.each(["sending", "sending:8", "sending:many"])("files that did not arrive are no longer remembered (%s)", async (kept) => {
+    await found({}, kept);
+    await pass();
+    expect(storage.getItem(KEY)).toBeNull();
   });
 
   test("with nothing remembered, nothing is asked", async () => {

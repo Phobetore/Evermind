@@ -52,6 +52,8 @@ const BEHIND_MS = 75_000;
 // Replaced, never changed in place: React compares it by identity.
 let current: Restore = { step: "start" };
 let id: string | null = null;
+/** What this page has the device keep. Another tab may write its own over it, and this one leaves that be. */
+let kept: string | null = null;
 let sent: readonly SentFile[] = [];
 /** How many bytes the files are that this page sent, or the one before it on this device: the server says
  *  as many of an import, and nothing else tells theirs from that of another device. Null when not known. */
@@ -76,11 +78,17 @@ function become(next: Restore): void {
 
 export const getRestore = (): Restore => current;
 
+function remember(what: string): void {
+  kept = what;
+  data.device.set(KEY, what);
+}
+
 /** Its end, which nothing is left to ask about. `settled` false: a page loaded again still may. */
 function over(end: Restore, settled = true): void {
   id = null;
   lost = false;
-  if (settled) data.device.remove(KEY);
+  if (settled && kept && data.device.get(KEY) === kept) data.device.remove(KEY);
+  kept = null;
   become(end);
 }
 
@@ -101,7 +109,7 @@ const QUIET: OnServer = { waiting: false, answering: false, unheard: false };
 /** Shows the import of that id from now on, as it is known until the server says more. */
 function follow(its: string, known: Restore = { step: "finding", waiting: false }): void {
   id = its;
-  data.device.set(KEY, its);
+  remember(its);
   become(known);
   look();
 }
@@ -133,7 +141,7 @@ async function send(source: RestoreSource, files: readonly File[], labels: Recor
     await place(source, total, signal, () => still(null, true));
     if (sending !== mine) return;
     mine.left = true;
-    data.device.set(KEY, `${SENDING}:${total}`);
+    remember(`${SENDING}:${total}`);
     still(null);
     const made = await source.send(files, labels, (done, all) => still({ done, total: all }), signal);
     if (sending === mine) follow(made.id, { step: "checking", at: { done: 0, total }, ...QUIET });
@@ -195,8 +203,9 @@ const isExpecting = (error: unknown) => kindOf(error) === "import_running" && !(
  *  the way to stop. */
 export function watchRestore(source: RestoreSource): () => void {
   watching = source;
-  if (current.step === "start" && data.device.get(KEY)) {
-    const kept = data.device.get(KEY)!;
+  const found = data.device.get(KEY);
+  if (current.step === "start" && found) {
+    kept = found;
     const unnamed = kept.startsWith(SENDING);
     const bytes = kept.slice(SENDING.length + 1);
     id = unnamed ? null : kept;
