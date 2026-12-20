@@ -196,26 +196,30 @@ for (const locale of [...LOCALES, "es"] as const) {
   });
 }
 
-/** Where each word of the start page's title may be cut: between its syllables. A word not here is
- *  never cut. */
-const TITLE_CUTS: Record<string, number[]> = { Geschichte: [2, 7], Choisissez: [4, 7], histoire: [3] };
+/** The start page's title: none of its words is cut, and nothing of it runs past its column. */
+async function titleWhole(page: Page, locale: string, at: string) {
+  await page.goto("/#/");
+  const title = page.locator("main h1");
+  await expect(title).toBeVisible();
+  await settled(page);
+  for (const word of t("home.hero.title", undefined, locale).split(" ")) {
+    const drawn = await wordPieces(page, title, word);
+    expect.soft(drawn, `"${word}" drawn as ${drawn.join(" / ")} ${at}`).toEqual([word]);
+  }
+  expect.soft(await misfits(page, "main header", { words: true, syllables: true }), at).toEqual([]);
+}
 
 for (const locale of [...LOCALES, "es"] as const) {
-  test(`the start page's title cuts a word only between its syllables, with its hyphen, in ${locale}`, async ({ context }) => {
-    await onEachPhone(context, locale, async (page, at) => {
-      await page.goto("/#/");
-      // Hyphenation reads the page's language.
-      await expect(page.locator("html")).toHaveAttribute("lang", locale);
-      const title = page.locator("main h1");
-      await expect(title).toBeVisible();
-      await settled(page);
-      for (const word of t("home.hero.title", undefined, locale).split(" ")) {
-        const drawn = await wordPieces(page, title, word);
-        const cuts = drawn.slice(0, -1).map((_, i) => drawn.slice(0, i + 1).join("").length);
-        for (const cut of cuts) expect.soft(TITLE_CUTS[word] ?? [], `"${word}" drawn as ${drawn.join(" / ")} ${at}`).toContain(cut);
-      }
-      expect.soft(await misfits(page, "main header", { words: true, syllables: true }), at).toEqual([]);
-    });
+  test(`the start page's title never cuts a word, on a small phone at either text size and on usual phones, in ${locale}`, async ({ context }) => {
+    await onEachPhone(context, locale, (page, at) => titleWhole(page, locale, at));
+    // The widths of common phones, at the usual size.
+    for (const width of [360, 375, 412]) {
+      const page = await context.newPage();
+      await inLocale(page, locale);
+      await page.setViewportSize({ width, height: 800 });
+      await titleWhole(page, locale, `at ${width}px, root 16px`);
+      await page.close();
+    }
   });
 }
 
