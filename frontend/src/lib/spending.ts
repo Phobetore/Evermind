@@ -77,6 +77,7 @@ export interface Money { cost: number; unpriced: number; currency: string }
 
 /** The unit of the browser edition's amounts, which is no currency. */
 const ENERGY = "energy";
+export const inEnergy = (currency: string): boolean => currency === ENERGY;
 
 const formats = new Map<string, Intl.NumberFormat>();
 

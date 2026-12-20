@@ -1,6 +1,7 @@
 import { Bars } from "@/components/spending/Bars";
 import { ClearSheet } from "@/components/spending/ClearSheet";
 import { CutList, type Opened } from "@/components/spending/CutList";
+import { LargeAmount } from "@/components/spending/LargeAmount";
 import { LineDetail, Sources } from "@/components/spending/LineDetail";
 import { choiceClass, Periods } from "@/components/spending/Periods";
 import { LoadFailure } from "@/components/ui/LoadFailure";
@@ -326,8 +327,8 @@ function SpendingView() {
       <Held waiting={periodWaits} room={room.all} failure={said} onRetry={retry} className="flex flex-col gap-6">
         <div ref={allBox} className="flex flex-col gap-6">
           <section className="flex flex-col gap-1.5">
-            <p data-total className="font-display text-4xl font-semibold text-parchment [overflow-wrap:anywhere]">
-              {money(shown.total, shown.unpriced.calls)}
+            <p data-total className="@container font-display text-4xl font-semibold text-parchment [overflow-wrap:anywhere]">
+              <LargeAmount said={money(shown.total, shown.unpriced.calls)} currency={shown.currency} />
             </p>
             {/* Not drawn when every call outside replies went to a free AI: it would only say nothing. */}
             {!empty && shown.outside_replies.free_calls < shown.outside_replies.calls && (
@@ -442,8 +443,10 @@ function SpendingView() {
           <ChevronRight className="h-4 w-4 shrink-0 transition-transform group-open:rotate-90" aria-hidden="true" />
           {t("spending.how.title")}
         </summary>
-        <div className="flex flex-col gap-4 border-t border-ink-700 px-4 py-4 text-sm leading-relaxed text-parchment-dim">
-          <p>{t("spending.how.text")}</p>
+        <div className="@container flex flex-col gap-4 border-t border-ink-700 px-4 py-4 text-sm leading-relaxed text-parchment-dim">
+          {/* A word the language file marks with a soft hyphen is cut there only under the largest text,
+              where no line holds it whole. */}
+          <p className="hyphens-none @max-[10rem]:hyphens-manual">{t("spending.how.text")}</p>
           {current && current.calls > 0 && <Sources sources={current.sources} money={(cost) => line(cost, 0)} />}
         </div>
       </details>

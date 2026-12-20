@@ -13,6 +13,7 @@ import type {
 import { Loader2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cardName, conversationName, type Opened } from "./CutList";
+import { LargeAmount } from "./LargeAmount";
 
 /** How long "Saved." stays under the price saved, as on an AI's page. */
 const SAVED_MS = 2000;
@@ -108,9 +109,9 @@ export function LineDetail({ line, range, per, since, currency, beside, reread, 
     const named = "title" in detail ? detail.title !== null : "kind" in detail && detail.name !== null;
     body = (
       <div className="flex flex-col gap-4 text-sm text-parchment-dim">
-        <p>
+        <p className="@container">
           <span className="font-display text-2xl font-semibold text-parchment">
-            {moneyText({ cost, unpriced: detail.unpriced_calls, currency }, "total", locale, t)}
+            <LargeAmount said={moneyText({ cost, unpriced: detail.unpriced_calls, currency }, "total", locale, t)} currency={currency} />
           </span>
           <span className="ml-2 text-mist">{t("spending.calls", { count: detail.calls })}</span>
         </p>
