@@ -177,10 +177,9 @@ export function SettingsPage() {
         </section>
       )}
 
-      {/* The way to Spending where there are no AIs to say it of. Its heading waits for its line, which
-          comes once the amount is known. */}
+      {/* The way to Spending where there are no AIs to say it of. */}
       {data.spending && !data.connections && (
-        <section className="mb-10 hidden has-[[data-spent-line]]:block" aria-labelledby={spendingTitle}>
+        <section className="mb-10" aria-labelledby={spendingTitle}>
           <h2 id={spendingTitle} className="ui-label mb-1">{t("spending.title")}</h2>
           <SpentLine query={{ days: 30 }} sentence="titled" to="#/spending?per=30" reread={reloads} hideWhenNothing={false} />
         </section>

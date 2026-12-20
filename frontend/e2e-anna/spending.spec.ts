@@ -310,19 +310,49 @@ test("the name a deleted conversation left shows that it goes, and says what kee
   await expect(page.locator("[data-cut-list]")).not.toContainText("Long gone");
 });
 
-test("settings lead to Spending, and find it again after a storage that did not answer", async ({ page }) => {
+test("settings lead to Spending from the first, its amount in the place kept for it", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
   await conversationSpent(page, 2);
-  await open(page, "/settings");
+  await open(page, "/chat");
   const line = page.locator("[data-spent-line]");
-  const heading = page.getByRole("heading", { name: "Spending" });
+  const heading = page.getByRole("heading", { name: "Spending", exact: true });
+  const settings = page.locator("nav a[href$='/settings']:visible").first();
+  /** Where the line is, how high, and where what comes after it begins. */
+  const places = async () => {
+    const [box, next] = await Promise.all([line.boundingBox(), page.getByRole("heading", { name: "Ways to play" }).boundingBox()]);
+    return [box!.y, box!.height, next!.y];
+  };
+  await storage(page, "waits");
+  await settings.click();
   await expect(heading).toBeVisible();
+  await expect(line).toHaveText("Loading…");
+  await expect(line).toHaveAttribute("href", /#\/spending\?per=30$/);
+  await expect(page.getByRole("heading", { name: "Ways to play" })).toBeVisible();
+  // Their entrance over.
+  await page.waitForTimeout(700);
+  const waiting = await places();
+  await released(page);
   // Two replies and two drafts, 83.35 Energy; and two calls at a price nobody knows.
   await expect(line).toHaveText(/^83\.35\sEnergy \+ 2 calls at an unknown price in the last 30 days$/);
+  expect(await places()).toEqual(waiting);
   await line.click();
   await expect(page).toHaveURL(/#\/spending\?per=30$/);
   await expect(page.locator("[data-total]")).toContainText(/83\.35\sEnergy/);
 
-  // Nothing known yet: no heading over nothing.
+  // Refused, it still leads there, and says that its amount could not be read.
+  await storage(page, "isGone");
+  await settings.click();
+  await expect(line).toHaveText("The amount could not be read.");
+  await expect(heading).toBeVisible();
+  expect(await places()).toEqual(waiting);
+  await storage(page, "answers");
+  await line.click();
+  await expect(page.locator("[data-total]")).toContainText(/83\.35\sEnergy/);
+});
+
+test("what could not be read in settings is asked again with the rest of them", async ({ page }) => {
+  await conversationSpent(page, 2);
+  await open(page, "/chat");
   await page.evaluate(() => {
     const { host } = window.evermindFake!;
     host.beforeCall = (call) => {
@@ -330,12 +360,12 @@ test("settings lead to Spending, and find it again after a storage that did not 
     };
   });
   await page.locator("nav a[href$='/settings']:visible").first().click();
+  const line = page.locator("[data-spent-line]");
   const refused = page.getByRole("alert").filter({ hasText: "Anna's storage is not answering." });
   await expect(refused).toBeVisible();
-  await expect(heading).toHaveCount(0);
+  await expect(line).toHaveText("The amount could not be read.");
   await storage(page, "answers");
   await refused.getByRole("button", { name: "Reload" }).click();
-  await expect(heading).toBeVisible();
   await expect(line).toContainText("Energy");
 });
 

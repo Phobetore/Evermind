@@ -1330,7 +1330,8 @@
       "settings": "{money} in the last 30 days",
       "ai": "Spent with it: {money} in the last 30 days",
       "conversation": "This conversation: {money} since the start",
-      "card": "Spent with {name} since the start: {money}"
+      "card": "Spent with {name} since the start: {money}",
+      "unread": "The amount could not be read."
     },
     "kept": "Its spending stays in Spending, under its name.",
     "forgetTick": "Do not keep its name there"

@@ -1330,7 +1330,8 @@
       "settings": "{money} in den letzten 30 Tagen",
       "ai": "Mit dieser KI ausgegeben: {money} in den letzten 30 Tagen",
       "conversation": "Diese Unterhaltung: {money} seit Beginn",
-      "card": "Mit {name} seit Beginn ausgegeben: {money}"
+      "card": "Mit {name} seit Beginn ausgegeben: {money}",
+      "unread": "Der Betrag konnte nicht gelesen werden."
     },
     "kept": "Was dafür ausgegeben wurde, bleibt unter Ausgaben, unter dem bisherigen Namen.",
     "forgetTick": "Den Namen dort nicht behalten"

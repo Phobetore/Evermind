@@ -1330,7 +1330,8 @@
       "settings": "{money} en los últimos 30 días",
       "ai": "Gastado con ella: {money} en los últimos 30 días",
       "conversation": "Esta conversación: {money} desde el inicio",
-      "card": "Gastado con {name} desde el inicio: {money}"
+      "card": "Gastado con {name} desde el inicio: {money}",
+      "unread": "No se ha podido leer el importe."
     },
     "kept": "Sus gastos se quedan en Gastos, con su nombre.",
     "forgetTick": "No conservar su nombre allí"
