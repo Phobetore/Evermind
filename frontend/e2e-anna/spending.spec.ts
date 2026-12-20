@@ -30,9 +30,9 @@ const asked = (page: Page) => page.evaluate(() => (window as unknown as { asked:
 /** A press where the element is, whether or not it hears one. */
 const press = (button: Locator) => button.click({ force: true });
 
-async function conversationSpent(page: Page, days: number) {
+async function conversationSpent(page: Page, days: number, costs: number[] = []) {
   const convo = await makeConversation(page);
-  await spent(page, { id: convo.id, title: convo.title ?? "", character: { id: convo.character_id, name: "Vane" } }, days);
+  await spent(page, { id: convo.id, title: convo.title ?? "", character: { id: convo.character_id, name: "Vane" } }, days, costs);
   return convo;
 }
 
@@ -337,4 +337,16 @@ test("settings lead to Spending, and find it again after a storage that did not 
   await refused.getByRole("button", { name: "Reload" }).click();
   await expect(heading).toBeVisible();
   await expect(line).toContainText("Energy");
+});
+
+test("a conversation whose messages take less than they did says so, and gives no reason for them to take more", async ({ page }) => {
+  const convo = await conversationSpent(page, 20, [0.64, 0.64]);
+  const detail = page.locator("[data-line-detail]");
+  await open(page, `/spending?cut=conversation&key=${convo.id}`);
+  await expect(detail).toContainText(/A message took 41\.\d\d\sEnergy at the start; it takes 0\.64\sEnergy now\./);
+  await expect(detail).not.toContainText("the longer it grows");
+  const other = await conversationSpent(page, 20);
+  await open(page, `/spending?cut=conversation&key=${other.id}`);
+  await page.reload();
+  await expect(detail).toContainText("Each message sends the reread story again: the longer it grows, the more Energy a message takes.");
 });

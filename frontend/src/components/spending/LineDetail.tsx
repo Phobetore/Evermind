@@ -3,7 +3,7 @@ import { Sheet, SheetWait } from "@/components/ui/Sheet";
 import { data, DataError, type AiSaved, type Cut, type ModelUpdate, type SpendingQuery } from "@/data";
 import { useI18n } from "@/i18n/I18nProvider";
 import { describeError } from "@/lib/errors";
-import { amountText, duringText, keptByThePage, measuredText, moneyText, type Period } from "@/lib/spending";
+import { amountText, duringText, inEnergy, keptByThePage, measuredText, moneyText, type Period } from "@/lib/spending";
 import { isolated } from "@/lib/utils";
 import { PriceFields } from "@/components/ai/PriceFields";
 import type {
@@ -14,6 +14,7 @@ import { Loader2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cardName, conversationName, type Opened } from "./CutList";
 import { LargeAmount } from "./LargeAmount";
+import { Said } from "./Said";
 
 /** How long "Saved." stays under the price saved, as on an AI's page. */
 const SAVED_MS = 2000;
@@ -71,7 +72,7 @@ export function LineDetail({ line, range, per, since, currency, beside, reread, 
   const money = (cost: number, unpriced = 0) => moneyText({ cost, unpriced, currency }, "line", locale, t);
   // A name someone typed is isolated in its sentence; the name of a use or a source is the page's.
   const share = (label: string, said: string, key: string, typed = true) => (
-    <li key={key} className="[overflow-wrap:anywhere]">{t("spending.detail.share", { name: typed ? isolated(label) : label, money: said })}</li>
+    <li key={key} className="[overflow-wrap:anywhere]"><Said>{t("spending.detail.share", { name: typed ? isolated(label) : label, money: said })}</Said></li>
   );
   const models = (lines: SpendingModelLine[]) => (
     <Part title={t("spending.detail.models")}>
@@ -151,11 +152,13 @@ export function LineDetail({ line, range, per, since, currency, beside, reread, 
               {uses(convo.uses)}
               {convo.growth && (
                 <div className="flex flex-col gap-1">
-                  <p>{t("spending.detail.growth", {
+                  <p><Said>{t("spending.detail.growth", {
                     first: amountText(convo.growth.first, currency, locale, t),
                     last: amountText(convo.growth.last, currency, locale, t),
-                  })}</p>
-                  <p className="text-xs text-mist">{t("spending.detail.growthWhy")}</p>
+                  })}</Said></p>
+                  {/* Why a message takes more: no reason where one takes less, its model changed since. The
+                      sentence of money speaks of what it weighs, which only grows. */}
+                  {(!inEnergy(currency) || convo.growth.last > convo.growth.first) && <p className="text-xs text-mist">{t("spending.detail.growthWhy")}</p>}
                 </div>
               )}
             </>
@@ -243,7 +246,7 @@ export function Sources({ sources, money, atMost = false, children }: {
           const most = atMost && (source === "computed_read" || source === "computed_typed");
           return (
             <li key={source} className="[overflow-wrap:anywhere]">
-              {t("spending.detail.share", { name: t(`spending.source.${source}`), money: most ? t("spending.money.atMost", { money: said }) : said })}
+              <Said>{t("spending.detail.share", { name: t(`spending.source.${source}`), money: most ? t("spending.money.atMost", { money: said }) : said })}</Said>
             </li>
           );
         })}
@@ -270,7 +273,7 @@ function OfModel({ detail, money, share, uses, pricing, onPrice, modelId, curren
   const { tokens, sources } = detail;
   return (
     <>
-      {detail.per100 && <p>{measuredText(detail.per100, currency, locale, t)}</p>}
+      {detail.per100 && <p><Said>{measuredText(detail.per100, currency, locale, t)}</Said></p>}
       <section className="flex flex-col gap-1">
         <h3 className="ui-label">{t("spending.detail.read")}</h3>
         <p>{t("spending.detail.in", { count: tokens.in })}</p>

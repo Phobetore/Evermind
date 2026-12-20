@@ -125,7 +125,9 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
     const title = "An evening at the lighthouse, the night the lamp went out";
     const convo = await conversationWith(page, ["Is there bread?", "There is."], { name: "Wilhelmina von Hohenstein" });
     await seed(page, ({ data }, { id, title }) => data.conversations.update(id, { title }), { id: convo.id, title });
-    await spent(page, { id: convo.id, title, character: { id: convo.character_id, name: "Wilhelmina von Hohenstein" } });
+    await spent(page, { id: convo.id, title, character: { id: convo.character_id, name: "Wilhelmina von Hohenstein" } }, 30,
+      // Amounts of every width: of two figures most days, of 132.67 in all today, and of 130,000 the day before.
+      [132.36, 129_999.69]);
 
     /** The screen as it stands: at each width, then with a root of 32px, as the largest text of a phone
      *  sets it. `holding`: what it must say, its words as this edition has them. */
@@ -138,7 +140,7 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
         const where = `${screen}, at ${width}px, a root of ${root}`;
         // Of Spending every word is looked at, its amounts above all: longer than one of money, and said large.
         const spending = page.url().includes("/spending");
-        const found = await misfits(page, spending && within === "body" ? "main" : within, { words: spending });
+        const found = await misfits(page, spending && within === "body" ? "main" : within, { words: spending || within.includes("data-spent-line") });
         expect.soft(found.filter((one) => !FINGER.test(one)), where).toEqual([]);
         const said = await words(page);
         for (const one of holding) expect.soft(said.toLowerCase(), where).toContain(one.toLowerCase());
@@ -161,6 +163,8 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
     await open(page, "/spending?per=30");
     await expect(page.locator("[data-total]")).toContainText("Energy");
     await holds("a month by model", [own("ai.priceNone"), own("spending.cut.model"), own("spending.free.title"), own("spending.free.service"), own("spending.outside").split("{money}")[1]]);
+    await page.getByRole("button", { name: say("spending.bars.before") }).click();
+    await holds("the bar of the day before", ["130"]);
     await page.getByText(say("spending.how.title")).click();
     await holds("how it is counted", [own("spending.how.text"), own("spending.source.reported"), own("spending.source.computed_read")]);
     for (const per of ["7", "month", "last", "all"]) {
@@ -178,7 +182,7 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
       ["model", "unlisted-model", [own("ai.priceNone")]],
       ["card", convo.character_id, [own("spending.detail.models"), own("ai.priceNone")]],
       ["conversation", convo.id, [own("spending.detail.models"), own("spending.detail.growthWhy"), ...own("spending.detail.growth").split(/\{\w+\}/)]],
-      ["conversation", "0".repeat(32), [say("spending.forget"), own("ai.free")]],
+      ["conversation", "0".repeat(32), [say("spending.forget"), own("ai.free").replace("\u00a0", " ")]],
       ["use", "reply", [own("spending.detail.models")]],
     ] as const) {
       await anew(`/spending?per=30&cut=${cut}&key=${key}`);
@@ -200,10 +204,12 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
     await open(page, `/characters/${convo.character_id}`);
     await expect(page.locator("[data-spent-line]")).toContainText("Energy");
     await holds("a card's page");
+    await holds("its line of Spending", [], "[data-spent-line]");
     await open(page, `/chat/${convo.id}`);
     await page.getByRole("button", { name: say("chat.header.memorySettingsAriaLabel") }).click();
     await expect(page.locator("[data-spent-line]")).toContainText("Energy");
     await holds("the panel", [], "aside:has(textarea)");
+    await holds("its line of Spending", [], "[data-spent-line]");
     await open(page, "/chat");
     await page.getByRole("button", { name: say("common.delete") }).click();
     await expect(page.getByRole("alertdialog")).toContainText(say("spending.kept"));

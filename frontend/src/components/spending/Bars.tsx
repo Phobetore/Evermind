@@ -5,6 +5,7 @@ import type { Spending } from "@/types";
 import { clsx } from "clsx";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useRef, useState } from "react";
+import { Said } from "./Said";
 
 /** How far a press may stray and still be a tap, in pixels. */
 const SLOP = 10;
@@ -90,7 +91,7 @@ export function Bars({ series, currency }: { series: Spending["series"]; currenc
           <ChevronLeft className="h-5 w-5" aria-hidden />
         </button>
         <p data-bars-legend aria-live="polite" className="min-w-0 flex-1 text-center text-sm text-parchment-dim break-words">
-          {legend}
+          {legend && <Said>{legend}</Said>}
         </p>
         <button type="button" className={step} aria-label={t("spending.bars.after")} disabled={at >= points.length - 1} onClick={() => setAt(at + 1)}>
           <ChevronRight className="h-5 w-5" aria-hidden />

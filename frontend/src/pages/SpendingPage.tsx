@@ -4,6 +4,7 @@ import { CutList, type Opened } from "@/components/spending/CutList";
 import { LargeAmount } from "@/components/spending/LargeAmount";
 import { LineDetail, Sources } from "@/components/spending/LineDetail";
 import { choiceClass, Periods } from "@/components/spending/Periods";
+import { Said } from "@/components/spending/Said";
 import { LoadFailure } from "@/components/ui/LoadFailure";
 import { data, type Cut, type SpendingQuery } from "@/data";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -338,12 +339,12 @@ function SpendingView() {
                 className="inline-flex min-h-11 items-center self-start text-left text-sm text-mist underline-offset-2 hover:text-parchment hover:underline"
                 onClick={() => setCut("use")}
               >
-                {t("spending.outside", { money: line(shown.outside_replies.cost, shown.outside_replies.unpriced_calls) })}
+                <Said>{t("spending.outside", { money: line(shown.outside_replies.cost, shown.outside_replies.unpriced_calls) })}</Said>
               </button>
             )}
             {!empty && shown.previous !== null && from !== undefined && (
               <p className="text-sm text-mist">
-                {t("spending.previous", { count: daysOf({ from, to }), money: line(shown.previous.cost, shown.previous.unpriced_calls) })}
+                <Said>{t("spending.previous", { count: daysOf({ from, to }), money: line(shown.previous.cost, shown.previous.unpriced_calls) })}</Said>
               </p>
             )}
             {(from === undefined || from < since) && (
@@ -378,7 +379,7 @@ function SpendingView() {
                     </select>
                     {model && !listWaits && shown.model_total !== null && (
                       <p className="text-sm text-parchment-dim [overflow-wrap:anywhere]">
-                        {t("spending.filter.with", {
+                        <Said>{t("spending.filter.with", {
                           name: isolated(model.name),
                           // A free AI never has an amount, not even nothing.
                           money: free
@@ -388,7 +389,7 @@ function SpendingView() {
                               unpriced: shown.models.find(([id]) => id === model.id)?.[10] ?? 0,
                               currency: shown.currency,
                             }, "line", locale, t),
-                        })}
+                        })}</Said>
                       </p>
                     )}
                   </div>

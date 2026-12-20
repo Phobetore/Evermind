@@ -5,6 +5,7 @@ import { moneyText, pagesOf, servicesOf } from "@/lib/spending";
 import { isolated } from "@/lib/utils";
 import { Fragment, type ReactNode } from "react";
 import type { Kind, Spending, SpendingRest } from "@/types";
+import { Said } from "./Said";
 
 /** What the list hands up when a line is opened: its cut, its key ("" for the drafts of cards not
  *  saved yet), the name it shows, and whether the price of an AI is to be typed at once. */
@@ -53,7 +54,7 @@ export function CutList({ summary, cut, onOpen }: { summary: Spending; cut: Cut;
           <section key={group.name ?? ""} data-service className="flex flex-col gap-1">
             <h3 className="flex flex-wrap items-baseline justify-between gap-x-3 px-3 text-sm">
               <bdi className="ui-label min-w-0 [overflow-wrap:anywhere]">{group.name}</bdi>
-              <span className="text-parchment-dim">{money(group.cost, group.unpriced)}</span>
+              <span className="text-parchment-dim"><Said>{money(group.cost, group.unpriced)}</Said></span>
             </h3>
             {group.upstream.map((by) => (
               <p key={by.name ?? ""} className="px-3 text-xs text-mist">
@@ -173,7 +174,7 @@ export function CutList({ summary, cut, onOpen }: { summary: Spending; cut: Cut;
       {rest && (
         <li className="flex flex-wrap items-baseline justify-between gap-x-3 px-3 py-2 text-sm text-mist">
           <span>{t("spending.rest", { count: rest[0] })}</span>
-          <span>{money(rest[1], rest[3])}</span>
+          <span><Said>{money(rest[1], rest[3])}</Said></span>
         </li>
       )}
     </ul>
@@ -203,7 +204,7 @@ function Line({ lineKey, name, tags = [], amount, share, small, onOpen, after }:
           <bdi>{name}</bdi>
           {tags.map((tag) => <span key={tag} className="ml-2 text-xs text-mist">{tag}</span>)}
         </span>
-        <span className="text-sm text-parchment-dim">{amount}</span>
+        <span className="text-sm text-parchment-dim"><Said>{amount}</Said></span>
       </span>
       <span aria-hidden className="block h-1 w-full rounded-full bg-ink-800">
         <span className="block h-1 rounded-full bg-ember-600" style={{ width: `${Math.round(share * 100)}%` }} />

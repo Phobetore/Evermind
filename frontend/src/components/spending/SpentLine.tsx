@@ -6,6 +6,7 @@ import type { SpentTotal } from "@/types";
 import { ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
+import { Said } from "./Said";
 
 type Query = { model?: string; card?: string; conversation?: string; days: 30 | "all" };
 
@@ -71,7 +72,7 @@ export function SpentLine({ query, sentence, name, to, known, reread = 0, hideWh
       className="flex min-h-11 max-w-full items-center gap-1.5 text-sm text-mist hover:text-parchment"
     >
       {/* Goes to the next line, never cut: the amount is what the line is for. */}
-      <span className="min-w-0 [overflow-wrap:anywhere]">{said}</span>
+      <span className="min-w-0 [overflow-wrap:anywhere]"><Said>{said}</Said></span>
       <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
     </Link>
   );

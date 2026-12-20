@@ -152,7 +152,9 @@ describe("what was spent, in Energy", () => {
     free: [["brise", "Brise", "service", 3, 2_000, "Anna"]],
     cards: [], cards_rest: null, conversations: [], conversations_rest: null, unpriced: { calls: 3, tokens_in: 900, tokens_out: 60 },
   } as Spending;
-  const list = (cut: "model" | "use") => drawn(createElement(CutList, { summary, cut, onOpen: () => {} }));
+  // Each amount is a box of its own within its sentence, which is read whole.
+  const list = (cut: "model" | "use") => drawn(createElement(CutList, { summary, cut, onOpen: () => {} }))
+    .replace(/<span class="inline-block[^>]*>(.*?)<\/span>/g, "$1");
 
   test("a model with no price has none to type, where the self-hosted edition offers to", () => {
     const html = list("model");
@@ -169,7 +171,7 @@ describe("what was spent, in Energy", () => {
       expect(said.filter((line) => /(?<!\p{L})AIs?(?!\p{L})/u.test(line))).toEqual([]);
       expect(said.filter((line) => NOT_HERE.en.test(besides(line, OF_ENERGY.map((key) => t(key)))))).toEqual([]);
     }
-    expect(list("model")).toContain("4.50\u00a0Energy + 1 call at an unknown price");
+    expect(list("model")).toContain("4.50 Energy + 1 call at an unknown price");
     expect(list("model")).toContain("free on Anna · 3 replies · ≈ 4 pages read");
     expect(list("use")).toContain("and 2 calls to free models");
   });
