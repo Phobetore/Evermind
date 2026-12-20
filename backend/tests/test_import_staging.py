@@ -15,8 +15,10 @@ import re
 import shutil
 import sqlite3
 import threading
+import time
 import uuid
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -1099,8 +1101,13 @@ def disk(monkeypatch):
 
 def large(mib: int) -> list[dict]:
     """An export that holds some megabytes of one conversation."""
-    message = {**of_kind("message")[1], "conversation": "id-29", "variants": ["The road is under water. " * 4000]}
-    return [*LINES, *({**message, "id": f"m-{n}", "position": n + 1} for n in range(mib * 10))]
+    return more_of_a_story(mib * 10, "The road is under water. " * 4000)
+
+
+def more_of_a_story(messages: int, text: str = "The road is under water.") -> list[dict]:
+    """The sample, one conversation of which goes on."""
+    message = {**of_kind("message")[1], "conversation": "id-29", "variants": [text]}
+    return [*LINES, *({**message, "id": f"m-{n}", "position": n + 1} for n in range(messages))]
 
 
 def test_an_import_the_disk_has_no_room_for_stops_while_there_is_some(disk, monkeypatch):
@@ -1631,24 +1638,46 @@ def test_a_person_writes_even_while_their_database_is_read(monkeypatch):
     assert written_then == [1] and here("SELECT value FROM settings WHERE key = 'meanwhile'")
 
 
+class Meanwhile:
+    """What is written beside something that takes long. How much of it there is says how fast the computer
+    is; that none waits for half of the whole says that nobody is held off."""
+
+    def __init__(self) -> None:
+        self.waits, self._began = [], time.perf_counter()
+        # The last connection to leave the database writes its journal into it, and waits for the disk: this
+        # one stays, so that what a write waits for is the database.
+        self._stays = sqlite3.connect(db_path())
+        self._stays.execute("SELECT * FROM settings").fetchall()
+
+    async def write(self, writing) -> Any:
+        began = time.perf_counter()
+        written = await writing
+        self.waits.append(time.perf_counter() - began)
+        return written
+
+    def none_was_held_off(self, at_least: int) -> None:
+        self._stays.close()
+        took = time.perf_counter() - self._began
+        assert len(self.waits) >= at_least and max(self.waits) < took / 2, (took, self.waits)
+
+
 async def test_the_server_answers_and_writes_while_a_long_export_is_made_ready():
-    lines = large(30)
+    # Of many lines: of a few long ones, most of the wait would be for the disk, which others keep busy.
+    lines = more_of_a_story(15_000)
     reading, folder = received(gzip.compress(whole(lines), 1))
-    task = asyncio.create_task(asyncio.to_thread(staging.prepare, reading, folder))
-    written_meanwhile = 0
+    task, meanwhile = asyncio.create_task(asyncio.to_thread(staging.prepare, reading, folder)), Meanwhile()
 
     def play() -> None:
         with contextlib.closing(sqlite3.connect(db_path(), timeout=5)) as db:
-            db.execute("INSERT INTO settings (key, value) VALUES (?, '1')", (f"k{written_meanwhile}",))
+            db.execute("INSERT INTO settings (key, value) VALUES (?, '1')", (f"k{len(meanwhile.waits)}",))
             db.commit()
 
     while not task.done():
-        await asyncio.to_thread(play)
-        written_meanwhile += 1
+        await meanwhile.write(asyncio.to_thread(play))
         await asyncio.sleep(0.005)
     prepared = await task
-    assert written_meanwhile > 10
-    assert len(here("SELECT key FROM settings WHERE key LIKE 'k%'")) == written_meanwhile
+    meanwhile.none_was_held_off(at_least=4)
+    assert len(here("SELECT key FROM settings WHERE key LIKE 'k%'")) == len(meanwhile.waits)
     assert prepared.preview["messages"] == len(of_kind("message", lines))
 
 

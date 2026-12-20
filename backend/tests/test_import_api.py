@@ -40,6 +40,7 @@ from .test_cached_story import cached_by_length, replying, usage_of
 from .test_import_reading import HEADER, LINES, SAMPLE, newer, part, whole
 from .test_import_staging import (
     Disk,
+    Meanwhile,
     changed,
     delete_here,
     do,
@@ -48,6 +49,7 @@ from .test_import_staging import (
     large,
     left_by_nothing,
     local_ids,
+    more_of_a_story,
     of_kind,
     pictures_here,
     playing,
@@ -766,18 +768,17 @@ async def test_every_route_is_behind_the_password_and_refuses_another_origin(mak
 
 
 async def test_a_person_writes_while_an_import_is_checked_and_waits(client):
-    import_id = await sent(client, gzip.compress(whole(large(20)), 1))
-    written = 0
+    import_id, meanwhile = await sent(client, gzip.compress(whole(more_of_a_story(15_000)), 1)), Meanwhile()
     while (await state_of(client, import_id))["state"] == "checking":
-        resp = await within(5, client.post("/api/personas", json={"name": f"Alex {written}"}))
+        resp = await meanwhile.write(client.post("/api/personas", json={"name": f"Alex {len(meanwhile.waits)}"}))
         assert resp.status_code == 201
-        written += 1
-    assert written > 3 and (await state_of(client, import_id))["state"] == "ready"
+    meanwhile.none_was_held_off(at_least=2)
+    assert (await state_of(client, import_id))["state"] == "ready"
     assert (await client.post("/api/personas", json={"name": "Irene"})).status_code == 201
     await client.post(f"/api/imports/{import_id}/confirm")
     await until(client, import_id, "done")
     personas = (await client.get("/api/personas")).json()
-    assert len(personas) == written + 3 and sum(p["is_default"] for p in personas) == 1
+    assert len(personas) == len(meanwhile.waits) + 3 and sum(p["is_default"] for p in personas) == 1
 
 
 async def test_the_server_answers_while_an_import_is_written(client, monkeypatch):
