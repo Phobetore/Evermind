@@ -2614,6 +2614,12 @@ describe("the cache, and lists", () => {
     expect(await a.kv.firstUnder("docs/b")).toMatchObject({ key: "docs/b", metadata: {} });
     expect(await a.kv.firstUnder("nothing/")).toBeNull();
     expect(list.mock.calls.map(([asked]) => asked.limit)).toEqual([1, 1, 1]);
+    // One its caller does not take is passed over, by ever longer pages.
+    for (let n = 0; n < 30; n++) await storage.set({ key: `docs/!${String(n).padStart(2, "0")}`, value: { v: 1 } });
+    list.mockClear();
+    expect(await a.kv.firstUnder("docs/", ({ key }) => !key.includes("!"))).toMatchObject({ key: "docs/a" });
+    expect(list.mock.calls.map(([asked]) => asked.limit)).toEqual([1, 10, 100]);
+    expect(await a.kv.firstUnder("docs/", () => false)).toBeNull();
   });
 
   test("listKeys asks for pages of 500", async () => {

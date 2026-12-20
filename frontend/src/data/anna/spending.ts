@@ -12,7 +12,7 @@ import { lengthWithin } from "./input";
 import * as kv from "./kv";
 import { cardsThere, detailFromMeta, goingFromMeta, growthFromMeta, linesIn, repliesIn, sinceFromMeta, summaryFromMeta, totalFromMeta, underWay } from "./metaRules";
 import { keys } from "./schema";
-import { csvOf, dayOf, daysAfter, daysBefore, isMeasured, MEASURED_OVER, periodOf, type Things } from "./spendingRules";
+import { csvOf, dayOf, daysAfter, daysBefore, isDay, isMeasured, MEASURED_OVER, periodOf, type Things } from "./spendingRules";
 import type { Line } from "./spendLines";
 import * as store from "./spendStore";
 import { holding, letGo, written } from "./spentHere";
@@ -27,9 +27,7 @@ const [FIRST_DAY, LAST_DAY] = ["2000-01-01", "2100-12-31"];
 
 function dayAsked(day: string | undefined): string | null {
   if (day === undefined) return null;
-  const at = /^\d{4}-\d\d-\d\d$/.test(day) ? Date.parse(`${day}T00:00:00Z`) : NaN;
-  // Some browsers read the 30th of February as a day of March.
-  if (Number.isNaN(at) || new Date(at).toISOString().slice(0, 10) !== day) throw refused("That day cannot be read.");
+  if (!isDay(day)) throw refused("That day cannot be read.");
   if (day < FIRST_DAY || day > LAST_DAY) throw refused("That day is out of bounds.");
   return day;
 }

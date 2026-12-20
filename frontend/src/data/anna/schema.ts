@@ -63,7 +63,7 @@ const isList = (value: unknown) => Array.isArray(value);
 
 /** The least each root must hold to be read at all, by its key. Nothing more is checked here: what
  *  a reader needs beyond it, it checks itself. */
-const ROOTS: [match: (key: string) => boolean, shape: (value: Record<string, unknown>) => boolean][] = [
+const ROOTS: [match: (key: string) => boolean, shape: (value: Record<string, unknown>, key: string) => boolean][] = [
   [(key) => key === keys.schema, (v) => typeof v.version === "number"],
   [(key) => key === keys.clock, (v) => isString(v.n)],
   [(key) => key === keys.swept, (v) => (v.last === undefined || isString(v.last)) && (v.started === undefined || isString(v.started))],
@@ -84,7 +84,13 @@ const ROOTS: [match: (key: string) => boolean, shape: (value: Record<string, unk
     typeof v.done === "boolean"],
   [(key) => /^v\/[^/]+\/[^/]+$/.test(key), (v) => isString(v.m) && isObject(v.v) &&
     Object.values(v.v).every((kept) => isObject(kept) && isString(kept.t))],
-  [(key) => /^spend\/[^/]+\/[^/]+$/.test(key), (v) => isString(v.day) && isString(v.w) && isObject(v.lines) && isList(v.taken)],
+  // Each of its lines too: they are added up together, and one that is none would spoil the sums of all.
+  [
+    (key) => /^spend\/[^/]+\/[^/]+$/.test(key),
+    (v, key) => v.day === key.split("/")[1] && isString(v.w) && isList(v.taken) && isObject(v.lines) && Object.values(v.lines).every((line) =>
+      isObject(line) && [line.id, line.started_at, line.day, line.purpose, line.outcome, line.model_id].every(isString) &&
+      [line.tokens_in, line.tokens_out].every((count) => typeof count === "number")),
+  ],
   [(key) => key.startsWith("hm/"), (v) => v.token_ratio === undefined || v.token_ratio === null || typeof v.token_ratio === "number"],
 ];
 
@@ -93,7 +99,7 @@ const ROOTS: [match: (key: string) => boolean, shape: (value: Record<string, unk
 export function wellFormed(key: string, value: unknown): boolean {
   if (!isObject(value)) return false;
   const root = ROOTS.find(([match]) => match(key));
-  return root ? root[1](value) : true;
+  return root ? root[1](value, key) : true;
 }
 
 let opening: Promise<Device> | null = null;

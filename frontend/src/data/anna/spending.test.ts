@@ -7,7 +7,7 @@ import { FakeHost, FakeStore, type Call } from "./fake/store";
 import { openWindow } from "./fake/window";
 import { linesIn, modelsServed } from "./metaRules";
 import { csvOf, detailOf, periodOf, summaryOf, totalOf, type Things } from "./spendingRules";
-import type { DayRoot, Line } from "./spendLines";
+import { IN_GROUP, type DayRoot, type Line } from "./spendLines";
 import { sumsOf } from "./spendStore";
 
 // What the interface is told of Spending: the sums of the lines this edition keeps, read with as little as
@@ -466,6 +466,68 @@ describe("what this page has just ended", () => {
     }
     a.before = () => new Promise(() => {});
     expect(await refusal(a.spending.summary({}, { within: 3 * SECOND }))).toMatchObject({ kind: "network" });
+  });
+});
+
+describe("a key that is none of this edition's days", () => {
+  const FOREIGN = ["spend/readme", "spend/2026-13-45/x", "spend/0", "spend/!note", "spend/2026-12-04/x/y", "spend/2026-02-30/x"];
+  async function among(write: (storage: FakeHost["storage"], store: FakeStore) => Promise<unknown>) {
+    const { store, a, id, card } = await scene();
+    await madeOn(store, `c/${id}`, "2026-11-01T12:00:00+00:00");
+    await seeded(store, [call("2026-11-03", { conversation_id: id, card_id: card, card_name: "Ana" }), call("2026-12-01"), call("2026-12-04", { conversation_id: id, card_id: card, card_name: "Ana" })]);
+    await write(new FakeHost(store).storage, store);
+    return { store, a, id, card };
+  }
+  const foreign = (storage: FakeHost["storage"]) => Promise.all(FOREIGN.map((key) => storage.set({ key, value: { text: "Not one of them.", lines: {}, day: "2026-12-04" } })));
+
+  test("is left out of whatever is read, and does not hide the first day kept", async () => {
+    const { a, id } = await among(foreign);
+    expect(await settled(a.spending.summary({}))).toMatchObject({ calls: 3, total: 0.75, since: "2026-11-03T12:00:00.000+00:00" });
+    expect(await settled(a.spending.summary({ from: "2026-12-04", to: TODAY }))).toMatchObject({ calls: 1, since: "2026-11-03T12:00:00.000+00:00" });
+    for (const [cut, key] of [["conversation", id], ["card", "card-1"], ["use", "reply"], ["model", "model-1"]] as const) {
+      expect(await settled(a.spending.detail({ cut, key })), cut).toMatchObject({ calls: { conversation: 2, card: 1, use: 3, model: 3 }[cut] });
+    }
+    for (const q of [{ days: 30 }, { days: "all" }, { conversation: id, days: "all" }] as const) expect((await settled(a.spending.total(q))).calls).toBe("conversation" in q ? 2 : 3 - (q.days === 30 ? 1 : 0));
+    expect((await (await settled(a.spending.exportCsv({}))).blob.text()).split("\r\n")).toHaveLength(5);
+    expect(await settled(a.spending.clear({ dryRun: true }))).toMatchObject({ calls: 3 });
+  });
+
+  test("is left where it is by a clear, and by a name taken away", async () => {
+    const { store, a, id, card } = await among(foreign);
+    expect(await settled(a.spending.forget("card", "card-1"))).toEqual({ forgotten: 1 });
+    await settled(a.data.conversations.remove(id, { forgetName: true }));
+    await settled(a.data.characters.remove(card, { forgetName: true }));
+    await quiet();
+    expect((await linesOf(store)).map(({ conversation_title, card_name }) => [conversation_title, card_name])).toEqual([[null, null], [null, null], [null, null]]);
+    expect(await settled(a.spending.clear({ dryRun: false }))).toMatchObject({ deleted: 3 });
+    expect((await kept(store)).map(({ key }) => key)).toEqual([...FOREIGN].sort());
+  });
+
+  test("one of a day that nobody can read, or whose sums or lines are broken, counts for what can be read of it", async () => {
+    const day = "2026-12-04";
+    const line = call(day, { cost: 4 });
+    const root: DayRoot = { day, w: "x", lines: { [line.id]: line }, taken: [] };
+    const sums = sumsOf(root);
+    for (const [name, value, metadata, calls] of [
+      ["no day at all", { hello: 1 }, undefined, 3],
+      ["sums that say no more than their version", root, { v: 1 }, 4],
+      ["sums of another day", root, { ...sums, day: "2026-12-05" }, 4],
+      ["sums written another way", root, { ...sums, g: sums.g.map((group) => group.filter((_, i) => i !== IN_GROUP.measured)) }, 4],
+      ["sums with no word of what is under way", root, { ...sums, running: null }, 4],
+      ["a line that is none", { ...root, lines: { ...root.lines, x: 3 } }, undefined, 3],
+      ["a line that does not say when it began", { ...root, lines: { ...root.lines, x: { ...line, id: "x", started_at: 7 } } }, undefined, 3],
+      ["a line whose counts are none", { ...root, lines: { ...root.lines, x: { ...line, id: "x", tokens_in: "many" } } }, undefined, 3],
+      ["lines of another day", { ...root, day: "2026-12-05" }, undefined, 3],
+    ] as [string, object, object | undefined, number][]) {
+      const { store, a } = await among((storage) => storage.set({ key: `spend/${day}/x`, value, metadata: metadata as never }));
+      expect((await settled(a.spending.summary({}))).calls, name).toBe(calls);
+      expect((await settled(a.spending.summary({ from: day, to: day }))).calls, name).toBe(calls - 2);
+      expect((await settled(a.spending.total({ days: 30 }))).calls, name).toBe(calls - 1);
+      expect((await (await settled(a.spending.exportCsv({}))).blob.text()).split("\r\n"), name).toHaveLength(calls + 2);
+      expect(await settled(a.spending.forget("conversation", "convo-1")), name).toEqual({ forgotten: calls - 2 });
+      expect(await settled(a.spending.clear({ dryRun: false })), name).toMatchObject({ deleted: calls });
+      expect(await kept(store), name).toEqual([]);
+    }
   });
 });
 

@@ -466,11 +466,16 @@ export async function readAt<T>(
   return got ? { value: strip(got.value) as T, etag: got.etag } : null;
 }
 
-/** The line of the first key under the prefix, in the order of the keys; null when there is none. */
-export async function firstUnder(prefix: string): Promise<Listed | null> {
+/** The line of the first key under the prefix its caller takes, in the order of the keys; null when there is
+ *  none. The first of all most often is, and is listed alone. */
+export async function firstUnder(prefix: string, takes: (item: { key: string }) => boolean = () => true): Promise<Listed | null> {
   await opened();
-  const { items: [item] } = await replayed((s) => s.list({ prefix, limit: 1 }));
-  return item ? { ...item, metadata: item.metadata ?? {} } : null;
+  for (let [cursor, limit] = [undefined as string | undefined, 1]; ; limit = Math.min(limit * 10, 500)) {
+    const page = await replayed((s) => s.list({ prefix, cursor, limit }));
+    const item = page.items.find(takes);
+    if (item || !page.next_cursor) return item ? { ...item, metadata: item.metadata ?? {} } : null;
+    cursor = page.next_cursor;
+  }
 }
 
 /** Every value under the prefix: only those whose etag changed since this page last saw them are

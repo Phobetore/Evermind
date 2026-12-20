@@ -12,7 +12,7 @@ import { mono, now } from "./host";
 import * as kv from "./kv";
 import { endedOf, type Clocks } from "./metaRules";
 import { keys } from "./schema";
-import { claimOf, clearOf, dayOf, daysAfter, forgetOf, isLeft, staleOf, tallyOf, type Things } from "./spendingRules";
+import { claimOf, clearOf, dayOf, daysAfter, forgetOf, isDay, isLeft, staleOf, tallyOf, type Things } from "./spendingRules";
 import {
   DAY_MOST, DRAFTS, fitted, IN_GROUP, LINE_MAX, STATES, USES, type DayMeta, type DayRoot, type GroupOfCalls, type Line, type RunningCall,
 } from "./spendLines";
@@ -112,12 +112,25 @@ const orNone = <T, N>(work: Promise<T>, none: N): Promise<T | N> => work.catch((
   throw error;
 });
 
+/** Whether a key is one a page keeps its calls of a day under. Whatever else is found beside them was written by
+ *  another hand: it counts nowhere, and is left where it is. */
+function isOfADay({ key }: { key: string }): boolean {
+  const [, day, w, ...more] = key.split("/");
+  return Boolean(w) && more.length === 0 && isDay(day);
+}
+
+/** Whether these are the sums of a key, as this version writes them. */
+function isItsSums(metadata: kv.Listed["metadata"], key: string): boolean {
+  const { v, day, ids, names, g, running, taken, jobs } = metadata as Partial<DayMeta>;
+  return v === 1 && day === key.split("/")[1] && [ids, names, running, taken, jobs].every(Array.isArray)
+    && Array.isArray(g) && g.every((group) => Array.isArray(group) && typeof group[IN_GROUP.last] === "string");
+}
+
 async function foundUnder(prefix: string): Promise<Found[]> {
-  const items = await kv.listKeys(prefix);
+  const items = (await kv.listKeys(prefix)).filter(isOfADay);
   const days = await kv.inBatches(items.map((item) => async () => {
     const { key, etag } = item;
-    const meta = item.metadata as DayMeta;
-    if (meta.v === 1) return { key, etag, meta };
+    if (isItsSums(item.metadata, key)) return { key, etag, meta: item.metadata as DayMeta };
     // Listed without its sums, or with some this version does not read: they are made again from its lines.
     const read = await orNone(kv.readAt<DayRoot>(item, { passing: true }), "unreadable" as const);
     if (read === "unreadable") return { key, etag, meta: null };
@@ -331,7 +344,7 @@ const readNoted = async (): Promise<Partial<Noted>> => (await orNone(kv.read<Not
 /** Since when calls are counted: as it was noted, or since the oldest of those kept, of which the first key
  *  of all tells when and on which day. A clear of the days before one leaves calls older than its note. */
 export async function countedFrom(): Promise<{ at: string | null; day: string | null }> {
-  const [{ since }, first] = await Promise.all([readNoted(), kv.firstUnder("spend/")]);
+  const [{ since }, first] = await Promise.all([readNoted(), kv.firstUnder("spend/", isOfADay)]);
   const { oldest } = (first?.metadata ?? {}) as Partial<DayMeta>;
   return { at: [since, oldest].filter((at) => typeof at === "string").sort()[0] ?? null, day: first?.key.split("/")[1] ?? null };
 }

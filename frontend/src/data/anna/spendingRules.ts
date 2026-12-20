@@ -27,6 +27,12 @@ const SERVICE = "Anna";
 const DAY_MS = 86_400_000;
 // Days are counted on UTC's calendar, which has no day of 23 or 25 hours.
 const utc = (day: string) => Date.parse(`${day}T00:00:00Z`);
+/** Whether this is a day of the calendar, written YYYY-MM-DD. Some engines read the 30th of February as a day
+ *  of March. */
+export function isDay(text: string): boolean {
+  const at = /^\d{4}-\d\d-\d\d$/.test(text) ? utc(text) : NaN;
+  return !Number.isNaN(at) && new Date(at).toISOString().slice(0, 10) === text;
+}
 export const daysAfter = (day: string, days: number) => new Date(utc(day) + days * DAY_MS).toISOString().slice(0, 10);
 const daysBetween = (from: string, to: string) => (utc(to) - utc(from)) / DAY_MS;
 
