@@ -147,8 +147,10 @@ async function send(source: RestoreSource, files: readonly File[], labels: Recor
     if (sending === mine) follow(made.id, { step: "checking", at: { done: 0, total }, ...QUIET });
   } catch (error) {
     if (sending !== mine) return;
-    // With no answer, they may be there all the same.
-    if (mine.left && isUnanswered(error)) {
+    // With no answer, they may be there all the same: a proxy in front of Evermind may give one of its own,
+    // and one that will not let them through says so by a status below 500.
+    const unanswered = isUnanswered(error) || (kindOf(error) === "http_error" && (error as DataError).status! >= 500);
+    if (mine.left && unanswered) {
       become({ step: "finding", waiting: false });
       look();
     } else if (kindOf(error) === "locked") notReceived();

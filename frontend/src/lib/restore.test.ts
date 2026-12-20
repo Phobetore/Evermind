@@ -364,13 +364,21 @@ describe("a sending that ends with no answer", () => {
     expect(page.getRestore()).toMatchObject({ step: "failed", error: { kind: "import_not_received" } });
   });
 
-  test("did when one is, which is followed", async () => {
+  test.each([["no answer", unanswered], ["a proxy's answer", proxy]])("did when one is, which is followed: %s", async (_name, lost) => {
     const { page, asked, sent } = await sending({ place: [undefined, running("i1")], state: [{ ...ours(), read: 3 }] });
-    sent[0].fail(unanswered());
+    sent[0].fail(lost());
     await pass();
     expect(asked).toEqual(["place 8", "send", "place 0", "state i1", "state i1"]);
     expect(page.getRestore()).toMatchObject({ step: "checking", at: { done: 3 } });
     expect(storage.getItem(KEY)).toBe("i1");
+  });
+
+  test("is told as it is when a proxy would not let the files through", async () => {
+    const { page, asked, sent } = await sending();
+    sent[0].fail(new DataError("HTTP 413", { kind: "http_error", status: 413 }));
+    await pass();
+    expect(asked).toEqual(["place 8", "send"]);
+    expect(page.getRestore()).toMatchObject({ step: "failed", error: { status: 413 } });
   });
 
   test("did not when the one there is of other files", async () => {
