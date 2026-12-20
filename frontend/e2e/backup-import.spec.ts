@@ -233,6 +233,31 @@ test("the files go on their way with Settings left, and stop when they are told 
   await expect(spoken(page)).toHaveText(t("settings.import.ready"));
 });
 
+test("Stop is one button from the sending to the checking: pressed as one becomes the other, it is heard", async ({ page }) => {
+  await page.goto("/#/settings");
+  const held: Route[] = [];
+  await page.route(/\/api\/imports$/, (route) => (route.request().method() === "POST" ? void held.push(route) : route.continue()));
+  await says(page, { state: "checking" });
+  await choose(page, parts());
+  await expect.poll(() => held.length).toBe(1);
+  const stop = (await button(page, "stop").elementHandle())!;
+  await stop.focus();
+  const pressed = page.evaluate(([stop, checking]) => new Promise<boolean>((done) => {
+    const look = () => {
+      if (document.querySelector("[data-import] [role=status]")!.textContent !== checking) return void requestAnimationFrame(look);
+      const kept = document.activeElement === stop;
+      (stop as HTMLElement).click();
+      done(kept);
+    };
+    look();
+  }), [stop, t("settings.import.checking")] as const);
+  // Past the first moments of the sending, when the second tap of the choice would stop it.
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 600)));
+  await held[0].fulfill({ status: 202, json: { id: "i1" } });
+  expect(await pressed, "the same button, with its focus").toBe(true);
+  await expect(spoken(page)).toHaveText(t("settings.import.cancelled"));
+});
+
 test("a yes that does not arrive is asked for again, and an Evermind that does not answer is waited for", async ({ page }) => {
   await page.goto("/#/settings");
   await instructionsBox(page).fill("Half a thought");

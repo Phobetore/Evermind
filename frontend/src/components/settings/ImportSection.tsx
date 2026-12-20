@@ -21,7 +21,9 @@ export const waysFromAnna = (t: Translate): Record<string, string> =>
 export function ImportSection({ restore, onDone }: { restore: RestoreSource; onDone: () => void }) {
   const { t, locale } = useI18n();
   const state = useRestore();
-  const { next, panel } = useTransfer(state.step);
+  // Its files on their way, then checked: one button stops either, and goes on being heard.
+  const going = state.step === "sending" || state.step === "checking";
+  const { next, panel } = useTransfer(going ? "going" : state.step);
   const files = useRef<HTMLInputElement>(null);
   const last = useLastImport(restore, state.step === "start");
 
@@ -33,7 +35,7 @@ export function ImportSection({ restore, onDone }: { restore: RestoreSource; onD
 
   const waiting = "waiting" in state && state.waiting;
   const unheard = "unheard" in state && state.unheard && !waiting;
-  const at = state.step === "sending" || state.step === "checking" ? state.at : null;
+  const at = going ? state.at : null;
   // All of it gone, or read, with only the end to wait for; and its writing, which tells no figure.
   const full = at !== null ? at.done >= at.total : state.step === "writing";
 
@@ -54,11 +56,6 @@ export function ImportSection({ restore, onDone }: { restore: RestoreSource; onD
   const choose = (
     <button ref={done ? undefined : next} type="button" className={clsx(BUTTON, done ? "btn-ghost" : "btn-primary mt-4")} onClick={() => files.current?.click()}>
       {t(done ? "settings.import.another" : "settings.import.choose")}
-    </button>
-  );
-  const stop = (
-    <button ref={next} type="button" {...answerable(state, "btn-ghost mt-4")} onClick={() => stopRestore(restore)}>
-      {t("settings.import.stop")}
     </button>
   );
 
@@ -91,17 +88,12 @@ export function ImportSection({ restore, onDone }: { restore: RestoreSource; onD
         </>
       )}
 
-      {state.step === "sending" && (
+      {going && (
         <>
-          <p className="mt-3">{t("settings.import.keepOpen")}</p>
-          {stop}
-        </>
-      )}
-
-      {state.step === "checking" && (
-        <>
-          {!waiting && <p className="mt-3">{t("settings.import.meanwhile")}</p>}
-          {stop}
+          {!waiting && <p className="mt-3">{t(state.step === "sending" ? "settings.import.keepOpen" : "settings.import.meanwhile")}</p>}
+          <button ref={next} type="button" {...answerable(state, "btn-ghost mt-4")} onClick={() => stopRestore(restore)}>
+            {t("settings.import.stop")}
+          </button>
         </>
       )}
 
