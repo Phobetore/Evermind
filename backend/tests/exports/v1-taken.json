@@ -1,0 +1,19 @@
+[
+  {"of": "conversation", "with": {"play_overrides": {"history_limit": null}}, "taken": true},
+  {"of": "conversation", "with": {"play_overrides": {"reply_length": null}}, "taken": true},
+  {"of": "conversation", "with": {"play_overrides": {"reminders": null}}, "taken": true},
+  {"of": "conversation", "with": {"play_overrides": {}}, "taken": true},
+  {"of": "conversation", "with": {"play_overrides": {"history_limit": -1}}, "taken": false},
+  {"of": "conversation", "with": {"play_overrides": {"reply_length": ""}}, "taken": false},
+  {"of": "conversation", "with": {"play_overrides": {"reply_room": null}}, "taken": false},
+  {"of": "settings", "way": {"name": " x"}, "taken": true},
+  {"of": "settings", "way": {"name": "\u00a0\u0085x\u2028\t"}, "taken": true},
+  {"of": "settings", "way": {"name": "123456789 123456789 123456789 123456789 123456789 1234567890 "}, "taken": true},
+  {"of": "settings", "way": {"name": "123456789 123456789 123456789 123456789 123456789 12345678901"}, "taken": false},
+  {"of": "settings", "way": {"name": "\u00a0 \u0085"}, "taken": false},
+  {"of": "settings", "way": {"name": ""}, "taken": false},
+  {"of": "settings", "way": {"history_limit": null}, "taken": false},
+  {"of": "settings", "way": {"reply_length": null}, "taken": false},
+  {"of": "settings", "way": {"reply_room": null}, "taken": true},
+  {"of": "settings", "way": {"max_facts": 0}, "taken": false}
+]

@@ -11,6 +11,7 @@ import { startSweep } from "./sweep";
 import { device } from "./device";
 import { turns } from "./turns";
 import { ways } from "./ways";
+import { backup } from "./exportFile";
 
 // Meant to ship: the page says which edition it is, so that a style or a test can tell. A unit
 // test's window has no page.
@@ -36,6 +37,7 @@ export const data: DataSource = {
   device,
   turns,
   ways,
+  backup,
 };
 
 startSweep();

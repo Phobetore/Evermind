@@ -25,10 +25,11 @@ _AI = AliasChoices("model_id", "connection_id")
 
 
 def _texts(value) -> list[str]:
-    """The texts in a value, at any depth of lists and JSON objects, their keys included."""
+    """The texts in a value, at any depth of lists and JSON objects, their keys included. A pair of
+    a list is a tuple by the time it is looked at."""
     if isinstance(value, dict):
         value = [*value, *value.values()]
-    if isinstance(value, list):
+    if isinstance(value, list | tuple):
         return [text for item in value for text in _texts(item)]
     return [value] if isinstance(value, str) else []
 

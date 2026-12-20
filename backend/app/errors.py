@@ -63,6 +63,35 @@ MODEL_TOO_LONG = "model_too_long"
 # What Spending was asked for and the page could not have sent: a day, a zone or an offset
 # unread, a start after its end, or a total of no single AI, character or conversation.
 BAD_PERIOD = "bad_period"
+# The files of an export that an import refuses (services/importer.py says what `params` holds).
+# A file that is no export, one of a later version, parts of two exports, and not all those of one.
+IMPORT_NOT_EVERMIND = "import_not_evermind"
+IMPORT_NEWER = "import_newer"
+IMPORT_MIXED = "import_mixed"
+IMPORT_PARTS_MISSING = "import_parts_missing"
+# A part that stops before its end, as a download cut short does.
+IMPORT_PART_CUT = "import_part_cut"
+# A part that holds what no exporter writes.
+IMPORT_DAMAGED = "import_damaged"
+# An export the disk has no room for (services/disk_room.py). `to_free`: how many bytes are lacking,
+# when that is known.
+IMPORT_NO_ROOM = "import_no_room"
+# The files did not all arrive: they stopped coming, or were not sent as a form holds them.
+IMPORT_NOT_RECEIVED = "import_not_received"
+# An import was asked for while another is not finished. `id`: that one's, once its files are here.
+IMPORT_RUNNING = "import_running"
+# A yes, or a no, to an import that waits for neither: it is still read, is being written, or ended.
+IMPORT_MOVED_ON = "import_moved_on"
+# An import that waited for a yes longer than one is kept.
+IMPORT_EXPIRED = "import_expired"
+# What the import was made ready from has gone or changed here before the yes.
+IMPORT_STALE = "import_stale"
+# The memory of this computer is not enough for the files, or for a line of them.
+IMPORT_NO_MEMORY = "import_no_memory"
+# Any other end, nothing being written: the disk or the database refused, or a fault of Evermind's.
+IMPORT_FAILED = "import_failed"
+# An import that ended while it was written, and nothing can say whether it was: the next start tells.
+IMPORT_UNSURE = "import_unsure"
 RELOAD = "Evermind has been updated: reload this page."
 
 _LENGTH_BOUNDS = {"string_too_long": (TEXT_TOO_LONG, "max_length"),

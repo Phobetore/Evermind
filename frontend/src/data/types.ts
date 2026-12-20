@@ -1,6 +1,7 @@
 import type {
   Ai, Backdrop, Character, Family, Kind, LoreEntry, Memory, PlayOverrides, ProbeModel, ProviderType,
 } from "@/types";
+import type { ExportRecord } from "./exportFormat";
 
 /** Given up on with `signal`, or as unanswered when no answer has begun within `within` ms. */
 export interface Asking {
@@ -235,6 +236,113 @@ export interface SheetForm { decimal: "point" | "comma" }
 
 /** What a line of Spending is a line of. */
 export type Cut = "model" | "card" | "conversation" | "use";
+
+/** How far an export is: how many personas, cards and conversations are read, of how many. `waiting`:
+ *  the storage gives no answer for now, and the reading goes on by itself once it does. */
+export interface ExportProgress {
+  done: number;
+  total: number;
+  /** "listing": nothing is counted yet. */
+  stage: "listing" | "personas" | "characters" | "conversations";
+  waiting?: boolean;
+}
+
+/** A conversation an export has something to say of, by what its line of the list shows: its title,
+ *  and the name of its character. "" for what it does not have, or that cannot be read. */
+export interface ExportedConversation { id: string; title: string; character: string }
+
+/** What an export says of itself once everything is read. */
+export interface ExportReport {
+  /** The lines of its files, by kind. */
+  counts: Record<ExportRecord["kind"], number>;
+  /** In the files with what could be read of them. */
+  incomplete: { characters: { id: string; name: string }[]; conversations: ExportedConversation[] };
+  /** Not in the files: what keeps them cannot be read, or what keeps their card. A persona and a card
+   *  are told by their ids alone, as their names are part of what cannot be read. */
+  unread: { personas: string[]; characters: string[]; conversations: ExportedConversation[] };
+  /** Not in the files either, nothing of them: a line of theirs would be longer than any reader takes.
+   *  `with_character`: the conversations of those characters. */
+  too_large: { characters: { id: string; name: string }[]; conversations: ExportedConversation[]; with_character: ExportedConversation[] };
+  /** Portraits and backdrops that were not in the storage: what had one has none in the files. */
+  images_missing: number;
+  /** In the files, but for the reply that was being written as the reading began. */
+  writing: ExportedConversation[];
+}
+
+/** An export ready to be downloaded. It is whole with every one of its `parts`, and with no fewer;
+ *  `bytes` is the size of each as it is downloaded. */
+export interface PreparedExport extends ExportReport {
+  parts: { blob: Blob; filename: string; bytes: number }[];
+}
+
+/** How many of each kind an import brings, or brought. */
+export interface ImportCounts {
+  characters: number;
+  personas: number;
+  conversations: number;
+  ways: number;
+  messages: number;
+  facts: number;
+  images: number;
+}
+
+/** An import that was written. */
+export interface ImportDone {
+  id: string;
+  exported_at: string;
+  imported_at: string;
+  counts: ImportCounts;
+}
+
+/** Of one kind: what comes for the first time, what came before and has not changed, which does not
+ *  come, and what has changed, which comes as copies. */
+export interface ImportFates { new: number; same: number; copies: number }
+
+/** What has pieces missing: how many, and the first of them by their names. */
+export interface ImportIncomplete<Named> { count: number; named: Named[] }
+
+/** What an import brings, read before a person says yes. A name is on one line and has 80 characters
+ *  at the most. */
+export interface ImportPreview {
+  exported_at: string;
+  /** The last import done from the same storage. */
+  last_import: Omit<ImportDone, "id"> | null;
+  characters: ImportFates;
+  personas: ImportFates;
+  conversations: ImportFates;
+  ways: ImportFates;
+  messages: number;
+  facts: number;
+  images: number;
+  images_missing: number;
+  incomplete: {
+    characters: ImportIncomplete<{ name: string }>;
+    /** `name`: its title, "" without one. */
+    conversations: ImportIncomplete<{ name: string; character: string; versions_lost: boolean }>;
+  };
+  /** How many conversations that come have no persona, and are played here as the one marked here. */
+  played_as: { persona: string; conversations: number } | null;
+  /** The settings of the files that are not taken, and those that are, as there was none here: by
+   *  name, and only those there are. */
+  settings_kept: Partial<Record<
+    "global_instructions" | "auto_memory" | "default_play_style" | "default_persona" | "built_in_ways", number
+  >>;
+  settings_taken: Partial<Record<"global_instructions" | "default_persona", number>>;
+  bytes: number;
+}
+
+/** Where an import is. The last three states are ends. */
+export interface ImportState {
+  id: string;
+  state: "checking" | "ready" | "writing" | "done" | "failed" | "cancelled";
+  /** In bytes of the files. */
+  read: number;
+  total: number;
+  preview: ImportPreview | null;
+  done: ImportDone | null;
+  /** Why it was not written. Its `params` may hold names. */
+  error: { error: string; kind: string; params?: Record<string, number | string> } | null;
+}
 
 export interface BenchmarkResult {
   ok: boolean;

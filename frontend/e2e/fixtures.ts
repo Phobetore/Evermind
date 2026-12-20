@@ -314,6 +314,58 @@ export function rootAt(size: string) {
   else document.addEventListener("DOMContentLoaded", set);
 }
 
+/** What is wrong with the names of a list under `within`, each beside its character after a point, as a person
+ *  reads them: the bullet beside another line than the first, a line that begins with the point although
+ *  the word before it would hold there, a title that holds on one line with its point cut all the same. */
+export function namesHold(page: Page, within: string): Promise<string[]> {
+  return page.locator(`${within} li`).evaluateAll((items) => items.flatMap((item) => {
+    if (!item.textContent!.includes("·")) return [];
+    const style = getComputedStyle(item);
+    const wide = (text: string) => {
+      const probe = document.createElement("span");
+      probe.textContent = text;
+      Object.assign(probe.style, { font: style.font, position: "absolute", visibility: "hidden", whiteSpace: "pre" });
+      document.body.append(probe);
+      const { width } = probe.getBoundingClientRect();
+      probe.remove();
+      return width;
+    };
+    const letters: { letter: string; line: number }[] = [];
+    const texts = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+      for (let at = 0; at < node.textContent!.length; at++) {
+        const one = document.createRange();
+        one.setStart(node, at);
+        one.setEnd(node, at + 1);
+        const box = [...one.getClientRects()].find(({ width }) => width > 0);
+        if (box) letters.push({ letter: node.textContent![at], line: Math.round(box.bottom) });
+      }
+    }
+    const said = item.textContent!.replace(/\s+/g, " ");
+    const out: string[] = [];
+    // The bullet is drawn on the line of what is first in the item, whatever box that is in.
+    const mark = document.createElement("span");
+    mark.textContent = "\u200b";
+    item.prepend(mark);
+    const marked = Math.round(mark.getBoundingClientRect().bottom);
+    mark.remove();
+    if (Math.abs(marked - letters[0].line) > 2) out.push(`the bullet is not beside the first line of "${said}"`);
+    const dot = letters.findIndex(({ letter }) => letter === "·");
+    const same = (a: number, b: number) => Math.abs(letters[a].line - letters[b].line) <= 2;
+    const room = item.clientWidth;
+    let first = dot - 1;
+    while (first > 0 && !letters[first].letter.trim()) first--;
+    while (first > 0 && letters[first - 1].letter.trim()) first--;
+    const before = letters.slice(first, dot).map(({ letter }) => letter).join("").trim();
+    if (!letters.slice(0, dot).some((_, n) => same(n, dot) && letters[n].letter.trim()) && wide(`${before} ·`) < room) {
+      out.push(`"${said}" has a line that begins with its point`);
+    }
+    const title = letters.slice(0, dot).map(({ letter }) => letter).join("").trim();
+    if (wide(`${title} ·`) < room && !letters.slice(0, dot + 1).every((_, n) => same(n, 0))) out.push(`"${said}" is cut, though it holds on one line`);
+    return out;
+  }));
+}
+
 /** The language of every page the tab opens from the next one: given before the first `goto`. */
 export async function inLocale(page: Page, locale: string): Promise<void> {
   await page.addInitScript((chosen) => localStorage.setItem("evermind:locale", chosen), locale);

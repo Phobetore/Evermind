@@ -63,9 +63,10 @@ function ConfirmBox({ question, action, danger, details, cancel: no, settle }: A
   // When the box was first drawn, on the clock of an event's own timeStamp; never, until it is.
   const drawn = useRef(Infinity);
   // After the layout effect of Modal, which opens the box and would otherwise take the focus
-  // for the first thing in it: Enter on opening must never be a yes.
+  // for the first thing in it: Enter on opening must never be a yes. Without scrolling to it: a box
+  // taller than the screen, under very large text, opens on what it asks.
   useLayoutEffect(() => {
-    cancel.current?.focus();
+    cancel.current?.focus({ preventScroll: true });
     // Counted from the frame that draws the box, not from its mount: a page busy as the box comes
     // up draws it late, and a press made before anyone could see it must not be a yes.
     const frame = requestAnimationFrame(() => {

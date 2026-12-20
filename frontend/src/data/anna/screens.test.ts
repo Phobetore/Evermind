@@ -10,6 +10,7 @@ import { NoAiWarning, StartChatModal } from "@/components/cards/StartChatModal";
 import { WhatTheModelReads } from "@/components/cards/WhatTheModelReads";
 import { AssistProgress } from "@/components/editor/AssistProgress";
 import { AccessProvider } from "@/components/layout/Access";
+import { ConfirmProvider } from "@/components/ui/Confirm";
 import { ReadingCard } from "@/components/ways/ReadingCard";
 import { WayChoices } from "@/components/ways/WayChoices";
 import { WaysList } from "@/components/ways/WaysList";
@@ -89,7 +90,7 @@ describe("nothing of my ais where the host provides the model", () => {
 
   test("settings have no my ais, and no way to add one", () => {
     // No password in this edition: the gate is open, as the page has it.
-    const settings = () => drawn(createElement(AccessProvider, null, createElement(SettingsPage)));
+    const settings = () => drawn(createElement(AccessProvider, null, createElement(ConfirmProvider, null, createElement(SettingsPage))));
     const html = settings();
     expect(html).toContain(t("display.settingsTitle"));
     expect(html).not.toContain(t("ai.mine"));

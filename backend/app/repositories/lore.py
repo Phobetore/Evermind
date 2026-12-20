@@ -58,19 +58,23 @@ def clean(entries: list[dict]) -> list[dict]:
     return kept
 
 
-async def replace(db: aiosqlite.Connection, char_id: str, entries: list[dict]) -> None:
-    """The whole lorebook, in order, less the entries `storable` refuses. Does not commit."""
+# What a row of a lorebook is written with, by `rows_of`.
+COLUMNS = ("id", "character_id", "keys", "content", "enabled", *_SETTINGS, "created_at", "updated_at")
+
+
+def rows_of(char_id: str, entries: list[dict]) -> list[dict]:
+    """The rows of a whole lorebook, in order, less the entries `storable` refuses."""
     now = now_iso()
-    rows = [
-        (new_id(), char_id, dumps(e["keys"]), e["content"], int(e["enabled"]), e["origin"],
-         e["comment"], int(e["constant"]), int(e["selective"]), dumps(e["secondary_keys"]),
-         e["selective_logic"], e["insertion_order"], e["position"], e["depth"], e["role"],
-         int(e["whole_words"]), int(e["exclude_recursion"]), int(e["prevent_recursion"]), now, now)
-        for e in clean(entries)
-    ]
+    return [{**entry, **{name: int(entry[name]) for name in _SWITCHES},
+             "keys": dumps(entry["keys"]), "secondary_keys": dumps(entry["secondary_keys"]),
+             "id": new_id(), "character_id": char_id, "created_at": now, "updated_at": now}
+            for entry in clean(entries)]
+
+
+async def replace(db: aiosqlite.Connection, char_id: str, entries: list[dict]) -> None:
+    """The whole lorebook in place of the one there was. Does not commit."""
+    rows = rows_of(char_id, entries)
     await db.execute("DELETE FROM lore_entries WHERE character_id = ?", (char_id,))
     await db.executemany(
-        "INSERT INTO lore_entries (id, character_id, keys, content, enabled, origin, comment,"
-        " constant, selective, secondary_keys, selective_logic, insertion_order, position, depth,"
-        " role, whole_words, exclude_recursion, prevent_recursion, created_at, updated_at)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
+        f"INSERT INTO lore_entries ({', '.join(COLUMNS)})"
+        f" VALUES ({', '.join(f':{name}' for name in COLUMNS)})", rows)

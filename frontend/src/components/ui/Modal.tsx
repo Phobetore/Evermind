@@ -60,8 +60,9 @@ export function Modal({
         {/* The title has all the room the close button leaves, whose sides, gap and cross are in px. */}
         <div className="mb-4 flex items-center justify-between gap-[16px]">
           {/* A title can be a name, whatever its owner typed: a handle is one long word. A long word
-              is cut as its language cuts it (the page's lang), and anywhere only past that. */}
-          <h2 className="min-w-0 flex-1 break-words hyphens-auto text-xl font-semibold">{title}</h2>
+              is cut as its language cuts it (the page's lang), and anywhere only past that. A short one
+              is never cut: the largest text stops growing where a small phone's line holds it no more. */}
+          <h2 className="syllables min-w-0 flex-1 text-[length:min(1.25rem,10vw)] leading-[1.4] font-semibold">{title}</h2>
           <button
             onClick={onClose}
             className="-mr-[4px] shrink-0 rounded-lg p-[12px] text-mist transition-colors hover:bg-ink-700 hover:text-parchment sm:mr-0 sm:p-[6px] sm:pointer-coarse:p-[12px]"

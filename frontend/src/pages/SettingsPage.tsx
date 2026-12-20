@@ -8,6 +8,8 @@ import { useAccess } from "@/components/layout/Access";
 import { WaysList } from "@/components/ways/WaysList";
 import { LanguageSelect } from "@/components/layout/LanguageSelect";
 import { DisplayControls } from "@/components/display/DisplayControls";
+import { ExportSection } from "@/components/settings/ExportSection";
+import { ImportSection } from "@/components/settings/ImportSection";
 import { useConfirm } from "@/components/ui/Confirm";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { LoadFailure } from "@/components/ui/LoadFailure";
@@ -224,6 +226,8 @@ export function SettingsPage() {
         />
       )}
 
+      {data.backup && <ExportSection backup={data.backup} />}
+      {data.restore && <ImportSection restore={data.restore} onDone={load} />}
     </div>
   );
 }
@@ -237,6 +241,12 @@ function GlobalInstructions({
 }) {
   const t = useT();
   const [value, setValue] = useState(initial);
+  // An import may bring some where there were none: shown, unless something was typed meanwhile.
+  const [stored, setStored] = useState(initial);
+  if (stored !== initial) {
+    setStored(initial);
+    if (value === stored) setValue(initial);
+  }
   const room = usePlaceholderRoom(t("settings.globalInstructionsPlaceholder"));
   return (
     <div>

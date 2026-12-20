@@ -89,9 +89,9 @@ describe("a sentence reads right where it is shown", () => {
 });
 
 describe("who a sentence speaks to", () => {
-  // Evermind speaks to the person as "Sie" in German and "usted" in Spanish, as it says "vous" in
-  // French. What is given as an example of words for the AI, or as a line of sample dialogue, is
-  // not said to the person: those keys are named, and no other sentence may hold a familiar word.
+  // Evermind speaks to the person as "vous" in French, "Sie" in German and "usted" in Spanish. What is
+  // given as an example of words for the AI, or as a line of sample dialogue, is not said to the person:
+  // those keys are named, and no other sentence may hold a familiar word.
   const notToThePerson = [
     "chat.input.modes.ooc.placeholder", "chat.panel.directive.description", "chat.panel.directive.placeholder",
     "settings.globalInstructionsPlaceholder", "characters.form.exampleDialoguesPlaceholder",
@@ -99,6 +99,10 @@ describe("who a sentence speaks to", () => {
   // A word, and an order that opens a sentence. The orders are the ones these files once gave: in
   // Spanish only those that cannot be read as "it does", which a hint may well open on.
   const familiar = {
+    fr: [
+      /(?<!\p{L})((tu|te|toi|ton|ta|tes)(?!\p{L})|t['’](?=\p{L}))/iu,
+      /(?:^|[.:!?…] )(Réessaie|Essaie|Recommence|Supprime|Retire|Efface|Raccourcis|Choisis|Vérifie|Patiente|Attends|Poursuis|Garde|Ouvre)(?!\p{L})/u,
+    ],
     de: [
       /(?<!\p{L})(du|dich|dir|dein|deine|deinen|deinem|deiner|deines|euch|euer|eure|kannst|möchtest|hast|bist|willst|musst)(?!\p{L})/iu,
       /(?:^|[.:!?…] )(Beschreibe|Denke|Drücke|Erhöhe|Erlaube|Erstelle|Füge|Gib|Halte|Hol|Installiere|Kürze|Lade|Melde|Nimm|Prüfe|Richte|Schreib|Sende|Setze|Sieh|Speichere|Trenne|Verbinde|Versuch|Versuche|Verwalte|Verwende|Warte|Wähle|Zeig|Ändere|Öffne)(?!\p{L})/u,
@@ -109,11 +113,14 @@ describe("who a sentence speaks to", () => {
     ],
   };
 
-  it.each([["de", de], ["es", es]] as const)("is the formal address in %s", (name, locale) => {
-    const said = flatten(locale).filter(
-      ([k, v]) => typeof v === "string" && !notToThePerson.includes(k) && familiar[name].some((word) => word.test(v)),
-    );
-    expect(said.map(([k]) => k)).toEqual([]);
+  /** Words that are another: the tone of a card, in its "Ton & thèmes". */
+  const alike = { fr: ["characters.form.toneLabel"], de: [], es: [] as string[] };
+
+  it.each([["fr", fr], ["de", de], ["es", es]] as const)("is the formal address in %s", (name, locale) => {
+    const familiarly = flatten(locale).filter(([, v]) => familiar[name].some((word) => word.test(String(v)))).map(([k]) => k);
+    expect(familiarly.filter((k) => !notToThePerson.includes(k) && !(alike[name] as string[]).includes(k))).toEqual([]);
+    // Each of these is there for what it says still.
+    expect(alike[name].filter((k) => !familiarly.includes(k))).toEqual([]);
   });
 });
 
@@ -179,14 +186,5 @@ describe("an edition's own wording", () => {
     expect(said.length).toBeGreaterThan(0);
     const pattern = elsewhere[name as keyof typeof elsewhere];
     expect(said.filter(([, v]) => pattern.test(String(v))).map(([k]) => k)).toEqual([]);
-  });
-
-  it("says vous in French", () => {
-    const familiar = [
-      /(?<!\p{L})((tu|te|toi|ton|ta|tes)(?!\p{L})|t['’](?=\p{L}))/iu,
-      /(?:^|[.:!?…] )(Réessaie|Essaie|Recommence|Supprime|Retire|Efface|Raccourcis|Choisis|Vérifie|Patiente|Attends|Poursuis|Garde|Ouvre)(?!\p{L})/u,
-    ];
-    const said = own(fr).filter(([, v]) => familiar.some((word) => word.test(String(v))));
-    expect(said.map(([k]) => k)).toEqual([]);
   });
 });

@@ -35,6 +35,7 @@ def register_routers(app: FastAPI) -> None:
         connections,
         conversations,
         gate,
+        imports,
         library,
         media,
         memories,
@@ -58,4 +59,5 @@ def register_routers(app: FastAPI) -> None:
     app.include_router(settings_router.router)
     app.include_router(ways.router)
     app.include_router(spending.router)
+    app.include_router(imports.router)
     app.include_router(media.router)

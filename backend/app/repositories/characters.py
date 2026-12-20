@@ -65,29 +65,44 @@ def _reading(read: dict) -> dict:
     return stored
 
 
+# What a card says, and the file it was read from, as `card_row` and `file_row` write them.
+COLUMNS = (*_TEXT_FIELDS, *_INT_FIELDS, *_JSON_FIELDS, "creator_notes_multilingual")
+FILE_COLUMNS = ("character_id", "text", "format", "read", "other_text", "read_at")
+
+
+def card_row(fields: dict) -> dict:
+    """What a new character says, by its columns."""
+    return {name: dumps(value) if isinstance(value, list | dict) else value
+            for name, value in _stored(fields).items()}
+
+
+def file_row(char_id: str, card: dict, read_at: str) -> dict:
+    """The file a character was read from, by its columns."""
+    return {"character_id": char_id, "text": card["text"], "format": card["format"],
+            "read": dumps(_reading(card["read"])), "other_text": card.get("other_text"),
+            "read_at": read_at}
+
+
 async def _keep_card(db: aiosqlite.Connection, char_id: str, card: dict) -> None:
     """Writes the card file beside the character, in place of any it had. Does not commit."""
     await db.execute(
-        "INSERT INTO character_cards (character_id, text, format, read, other_text, read_at)"
-        " VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(character_id) DO UPDATE SET text = excluded.text,"
+        f"INSERT INTO character_cards ({', '.join(FILE_COLUMNS)})"
+        f" VALUES ({', '.join(f':{name}' for name in FILE_COLUMNS)})"
+        " ON CONFLICT(character_id) DO UPDATE SET text = excluded.text,"
         " format = excluded.format, read = excluded.read, other_text = excluded.other_text,"
         " read_at = excluded.read_at",
-        (char_id, card["text"], card["format"], dumps(_reading(card["read"])),
-         card.get("other_text"), now_iso()),
+        file_row(char_id, card, now_iso()),
     )
 
 
 async def create(db: aiosqlite.Connection, fields: dict) -> dict:
     char_id = new_id()
     now = now_iso()
-    values = _stored(fields)
-    columns = (*_TEXT_FIELDS, *_INT_FIELDS, *_JSON_FIELDS, "creator_notes_multilingual")
+    row = card_row(fields)
     await db.execute(
-        f"""INSERT INTO characters (id, {", ".join(columns)}, avatar_path, created_at, updated_at)
-            VALUES (?, {", ".join("?" for _ in columns)}, ?, ?, ?)""",
-        (char_id, *[values[f] for f in (*_TEXT_FIELDS, *_INT_FIELDS)],
-         *[dumps(values[f]) for f in (*_JSON_FIELDS, "creator_notes_multilingual")],
-         fields.get("avatar_path"), now, now),
+        f"""INSERT INTO characters (id, {", ".join(COLUMNS)}, avatar_path, created_at, updated_at)
+            VALUES (?, {", ".join("?" for _ in COLUMNS)}, ?, ?, ?)""",
+        (char_id, *[row[name] for name in COLUMNS], fields.get("avatar_path"), now, now),
     )
     await lore_repo.replace(db, char_id, fields.get("lore_entries") or [])
     if fields.get("card"):

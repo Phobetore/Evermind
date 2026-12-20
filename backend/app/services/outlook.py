@@ -104,5 +104,5 @@ async def outlook(db: aiosqlite.Connection, convo_id: str, *, only_current: bool
     story = await chat_service.prepare(db, convo)
     ai = await models_repo.resolve(db, convo.get("model_id"))
     every_ai = await models_repo.every_row(db) if ai is not None and not only_current else []
-    return reading(story, convo, ai, every_ai, only_current=only_current,
+    return reading(story, story["conversation"], ai, every_ai, only_current=only_current,
                    passages=embeddings.installed())

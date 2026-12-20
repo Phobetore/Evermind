@@ -15,6 +15,7 @@ import type { ModelRow } from "./learning";
 import { factsOf, memoryDue, readMemory, settleOwed, type StoredMemory } from "./memories";
 import { besidePrompt, DEFAULT_MODEL, HOST_WINDOW, hostReply } from "./model";
 import { keys } from "./schema";
+import type { App } from "./settings";
 import * as story from "./story";
 import { PASSAGES_AVAILABLE } from "./ways";
 
@@ -22,9 +23,6 @@ const notFound = () =>
   new DataError("Conversation not found.", { kind: "not_found", resource: "conversation", status: 404 });
 
 const textOf = (value: unknown) => (typeof value === "string" ? value : "");
-
-/** The settings root (settings.ts, ways.ts). */
-type App = { values: Record<string, unknown>; default_persona: string | null };
 
 /** What a turn reads of a conversation, as the server's `prepare` gives it, and what it reads it on. */
 export type TurnInputs = Omit<OutlookStory, "messages"> & {
@@ -88,7 +86,7 @@ async function cardOf(id: string, asking?: Asking): Promise<CharacterWithLore | 
  *  card with its lorebook and its persona, or the default one. Each root costs a listing when this
  *  page holds it as it is. A card gone, or marked for deletion, is a conversation not there. A
  *  memory that owes the story read something settles it first: no prompt carries the memory of a
- *  story that is no longer there. */
+ *  story that is no longer there. One read newer than the story took its changes with it, and owes none. */
 export async function readInputs(id: string, asking?: Asking): Promise<TurnInputs> {
   if (!isId(id)) throw notFound();
   const [got, read, app] = await Promise.all([

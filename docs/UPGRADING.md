@@ -8,6 +8,72 @@ program, and your data lives somewhere of its own (the `data` folder, or the
 If you are installing for the first time, you want [INSTALL.md](../INSTALL.md)
 instead. Coming from further back, read every section from your version up.
 
+## From 3.13.x to 3.14.0
+
+This update asks for a restart and a reload of your pages. The database changes
+when Evermind starts, and a copy of it is kept first, as
+`evermind.before-3.14.0.db` in the data folder. Read this to know what changes.
+
+- **What you have in the browser edition can come home.** That edition prepares
+  it as a file, or a few, at the bottom of its Settings, under **Take your
+  stories with you**: your characters, your personas, your conversations with
+  every version of every message, their memory, your ways to play and the
+  images. This one takes it in the same place, under **Import what you have on
+  Anna**. You read what a file brings before anything is written. A character too
+  large for a file, as one with more than some 26,000 lorebook entries can be, stays
+  behind with its conversations: that edition names it, and says what to do.
+- **An import only adds.** Nothing you have here is changed or deleted. Your
+  settings stay as they are, but for what you have none of: your general
+  instructions, and a default persona when you have no persona at all. It is
+  written whole or not at all, so one that fails, or that you give up, leaves
+  everything as it was.
+- **An imported conversation is answered by your default AI**, and plays the way
+  it did there. A way you had changed there comes as one of your own. If you use
+  semantic memory, the vectors of what came are worked out afterwards, beside
+  what you do, which can take a while for a long story.
+- **Import again whenever you like**: only what is new in the browser edition, or
+  has changed there, comes. What has changed comes as a copy, beside the one you
+  have. What you deleted here does not come back, unless it has changed there, or
+  a conversation that comes is with that character, that persona or that way.
+- **While an import is written, a message you send waits for it**, a few seconds
+  for tens of thousands of messages. While it is checked, nothing waits.
+- **Evermind keeps your database as it was when you confirmed your last
+  import**, as `evermind.before-import.db` in the data folder. Only an import
+  that was written, and that changed something, replaces that copy: one that
+  fails, or that you give up, leaves you the one you had. It takes as much room
+  as the whole database, and holds your stories and your API keys, but no
+  images. Delete it whenever you like: nothing needs it.
+- **To undo your last import**, stop Evermind. In the data folder, see first
+  that `evermind.before-import.db` is there: without it there is nothing to go
+  back to. Then delete `evermind.db`, and `evermind.db-wal` and
+  `evermind.db-shm` if there are any, rename `evermind.before-import.db` to
+  `evermind.db`, and start Evermind again.
+  With Docker, run this instead, from the folder that holds your
+  `docker-compose.yml`:
+
+  ```bash
+  docker compose down
+  docker compose run --rm --no-deps --entrypoint sh evermind -c 'cd /data && mv evermind.before-import.db evermind.db && rm -f evermind.db-wal evermind.db-shm'
+  docker compose up -d
+  ```
+
+  What you did since you confirmed that import is lost. The images it brought
+  stay in the `media` folder, where nothing shows them any more. Imported again,
+  the file brings everything anew.
+- **To go back to 3.13.x, start it on the same database and reload your pages.**
+  What you imported stays, and plays there; only a card that draws lots, with
+  `{{random}}`, `{{pick}}` or `{{roll}}`, may draw others in a conversation that
+  came. When you come back to 3.14.0, it still knows what came: what has not
+  changed does not come twice.
+- **No request sent to an AI changes.**
+- **For a program that calls the API:** `POST /api/imports` takes the files and
+  answers the id of their import, `GET /api/imports/{id}` says where it is and
+  what it brings, `POST /api/imports/{id}/confirm` writes it, `DELETE
+  /api/imports/{id}` gives it up, `GET /api/imports` lists those that were done,
+  and `GET /api/imports/place?size=…` says whether one would be taken now.
+  [EXPORT-FORMAT.md](EXPORT-FORMAT.md#importing-over-the-api) describes them,
+  with every way an import can end, and the file itself.
+
 ## From 3.13.0 to 3.13.1
 
 This update asks for a restart and a reload of your pages, nothing more: the

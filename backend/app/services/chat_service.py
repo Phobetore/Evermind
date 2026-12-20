@@ -191,7 +191,7 @@ def rewritten_meta(meta: dict | None, index: int) -> dict:
     it names. Cut short by a stop or a failure, it stays so: the rewrite may only have put a typo
     right."""
     meta = meta or {}
-    marks = {key: dict(meta.get(key) or {}) for key in ("ceiling", "cut", "repeated")}
+    marks = {key: dict(_mark(meta, key)) for key in ("ceiling", "cut", "repeated")}
     if any(str(index) in mark for mark in marks.values()):
         meta = {k: v for k, v in meta.items() if k not in marks}
         for key, mark in marks.items():
@@ -456,10 +456,12 @@ async def _resolve(db: aiosqlite.Connection, convo_id: str):
 
 async def prepare(db: aiosqlite.Connection, convo: dict) -> dict:
     """What a turn reads of a conversation to build its prompt, and what an outlook reads to
-    build the same one ahead of it: the character, the persona, the messages, the facts, the
-    lorebook and the settings. No AI: an outlook counts one that has none."""
+    build the same one ahead of it: the conversation as its card's choices are drawn, the character,
+    the persona, the messages, the facts, the lorebook and the settings. No AI: an outlook counts
+    one that has none."""
     character = await _character(db, convo)
     return {
+        "conversation": await convo_repo.as_drawn(db, convo),
         "character": character,
         "persona": await personas_repo.for_conversation(db, convo),
         "settings": await settings_repo.get_all(db),
@@ -524,16 +526,24 @@ def _goes_on(messages: list[dict], call: dict, way: dict) -> bool:
     return False
 
 
+def _mark(meta: dict | None, name: str) -> dict:
+    """What a reply's meta says of some of its versions, by their index as a string. Anything but an
+    object says nothing of any: a file that was imported may hold it."""
+    mark = (meta or {}).get(name)
+    return mark if isinstance(mark, dict) else {}
+
+
 def _cut_short(message: dict) -> list[int]:
     """Which versions of a reply were cut short, by their index."""
-    return (message.get("meta") or {}).get("interrupted") or []
+    marks = (message.get("meta") or {}).get("interrupted")
+    return [index for index in marks if type(index) is int] if isinstance(marks, list) else []
 
 
 def _cut_at_ceiling(message: dict) -> dict[str, int | None]:
     """Which versions of a reply the connection's max tokens cut, by their index as a string, each
     with the max tokens it was written under, or None when none was sent and the server's own
     limit applied."""
-    return (message.get("meta") or {}).get("ceiling") or {}
+    return _mark(message.get("meta"), "ceiling")
 
 
 # Under this many characters written, a cut reply that thought first was cut by its thinking.
@@ -543,8 +553,8 @@ _THOUGHT_TOOK_THE_ROOM = 200
 def _stopped_for_repeating(message: dict) -> dict[str, dict]:
     """Which versions of a reply were stopped for repeating themselves, by their index as a string,
     each with the AI that wrote it and what a model is sent of it."""
-    repeated = (message.get("meta") or {}).get("repeated")
-    return repeated if isinstance(repeated, dict) else {}
+    return {index: mark for index, mark in _mark(message.get("meta"), "repeated").items()
+            if isinstance(mark, dict)}
 
 
 def _repeats(message: dict) -> bool:
@@ -557,7 +567,7 @@ def _repeats(message: dict) -> bool:
 def _cut_why(message: dict) -> dict[str, dict]:
     """Why each version ``meta.ceiling`` marks was cut, by the same index: ``mode``, the AI's
     ceiling then, ``length``, the way's, and ``thought``, whether its thinking took the room."""
-    return (message.get("meta") or {}).get("cut") or {}
+    return _mark(message.get("meta"), "cut")
 
 
 def _scene(messages: list[dict]) -> tuple[str, str]:
@@ -664,7 +674,7 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
 
     def _build(passages=None, fold_leading_assistant=False):
         return build_chat_payload(
-            character=character, persona=persona, conversation=convo,
+            character=character, persona=persona, conversation=story["conversation"],
             messages=history, connection=for_engine(call),
             global_instructions=settings.get("global_instructions") or "",
             memories=memories, lore_entries=lore_entries,
@@ -1091,7 +1101,7 @@ async def impersonate(db: aiosqlite.Connection, convo_id: str, draft: str = "") 
         raise AppError("Nothing to write: the conversation is empty.", kind="conversation_empty")
 
     payload = build_impersonate_payload(
-        character, persona, convo, messages, for_engine(call),
+        character, persona, await convo_repo.as_drawn(db, convo), messages, for_engine(call),
         history_limit=ways.way_for(convo, settings)["history_limit"], draft=draft)
     # The budget and the story are those of a reply; what the pen may write is its own room.
     room = pen_ceiling(call)

@@ -11,7 +11,7 @@ import { pyStrip } from "@/engine/text";
 import type { Memory } from "@/types";
 import type { DataSource } from "../contract";
 import { DataError } from "../errors";
-import type { Asking, ConversationPatch } from "../types";
+import type { ConversationPatch } from "../types";
 import { flagField, textField } from "./characters";
 import type { Meta } from "./host";
 import { atMost, checkWritable, refused } from "./input";
@@ -205,6 +205,8 @@ function normalized(raw: StoredMemory): StoredMemory {
  *  position, the newest change there, in the order of `n`; `edit_n` counts every change;
  *  `edits_floor`, the newest `n` that left the list. A root from before has none of them. */
 export type Edits = { edits?: { n: number; p: number }[]; edit_n?: number; edits_floor?: number };
+/** What of a story's root tells where its memory goes back to: the changes, and the last message. */
+type Told = Edits & { last_position: number };
 
 /** What the memory owes the changes of its story it has not taken into account: null, nothing;
  *  `{ to, seen }`, take it back to `to` (nothing when null) and note `edits_seen = seen`. It is
@@ -214,7 +216,7 @@ export function memoryDue(story: Edits, memory: StoredMemory): { to: number | nu
   const seen = memory.edits_seen || 0;
   const n = story.edit_n || 0;
   if (n <= seen) return null;
-  const edits = Array.isArray(story.edits) ? story.edits : [];
+  const edits = (Array.isArray(story.edits) ? story.edits : []).filter(isObject) as NonNullable<Edits["edits"]>;
   const unseen = edits.filter((e) => e.n > seen);
   // An unread change that left the list, or a list that does not end on the last change (a root
   // damaged): where it was is not known, and the memory goes back to the start.
@@ -361,24 +363,36 @@ const textCache = new Map<string, Leaf>();
  *  a line that is theirs, as the server's update to 3.10 found it. */
 const lineFrom = (leaf: Leaf, row: Row): Line => ({ text: leaf.text, own: leaf.own ?? (row.t !== 0 ? leaf.text : "") });
 
-async function textAt(id: string, row: Row): Promise<Line | undefined> {
+/** The text of one line, or undefined when its leaf is gone. One that cannot be read as a value of this
+ *  edition, or that has a name no key can have, is gone too, as a version of a message is: the rest of the
+ *  memory is there. */
+async function textAt(id: string, row: Row, asking?: kv.Reading): Promise<Line | undefined> {
   const key = keys.summary(id, row.p, row.k);
   const known = textCache.get(key);
   if (known !== undefined) return lineFrom(known, row);
-  const got = await kv.read<{ text?: unknown; own?: unknown }>(key);
+  let got: { value: { text?: unknown; own?: unknown } } | null;
+  try {
+    got = await kv.read(key, asking);
+  } catch (error) {
+    const { kind, code } = error as { kind?: unknown; code?: unknown };
+    if (kind === "schema" || code === "invalid_path") return undefined;
+    throw error;
+  }
   if (!got || typeof got.value.text !== "string") return undefined;
   const leaf: Leaf = { text: got.value.text, ...(typeof got.value.own === "string" ? { own: got.value.own } : {}) };
-  textCache.set(key, leaf);
+  if (!asking?.passing) textCache.set(key, leaf);
   return lineFrom(leaf, row);
 }
 
 /** The texts of `rows`, by batches at the measured rate, until a batch holds one that `stop`
  *  accepts (all of them without `stop`). A line whose leaf is gone has no text. */
-async function textsOf(id: string, rows: Row[], stop?: (text: string) => boolean): Promise<Map<Row, Line>> {
+export async function textsOf(
+  id: string, rows: Row[], stop?: (text: string) => boolean, asking?: kv.Reading,
+): Promise<Map<Row, Line>> {
   const out = new Map<Row, Line>();
   for (let i = 0; i < rows.length; i += 40) {
     const batch = rows.slice(i, i + 40);
-    const got = await kv.inBatches(batch.map((row) => () => textAt(id, row)));
+    const got = await kv.inBatches(batch.map((row) => () => textAt(id, row, asking)));
     batch.forEach((row, j) => {
       if (got[j] !== undefined) out.set(row, got[j]);
     });
@@ -387,11 +401,12 @@ async function textsOf(id: string, rows: Row[], stop?: (text: string) => boolean
   return out;
 }
 
-/** The texts of `rows`, read one after the other until one is there: what `needed` asks for. */
-async function firstTexts(id: string, rows: Row[]): Promise<Map<Row, Line>> {
+/** The texts of `rows`, read one after the other until one is there: what `needed` asks for. A line not
+ *  written yet has no leaf to ask for: the memory was just taken back to it, and has its text. */
+async function firstTexts(id: string, rows: Row[], asking?: kv.Reading): Promise<Map<Row, Line>> {
   const out = new Map<Row, Line>();
-  for (const row of rows) {
-    const text = await textAt(id, row);
+  for (const row of rows.filter((r) => r.k)) {
+    const text = await textAt(id, row, asking);
     if (text === undefined) continue;
     out.set(row, text);
     break;
@@ -413,14 +428,14 @@ async function leaves(writes: (() => Promise<void>)[]): Promise<void> {
 const sliceCache = new Map<string, Slice>();
 
 /** What each set of slices holds, in order, or null when one of their slices is not there. */
-async function slicedOf(id: string, sets: Sliced[], asking?: Asking): Promise<Chunk[] | null> {
+async function slicedOf(id: string, sets: Sliced[], asking?: kv.Reading): Promise<Chunk[] | null> {
   const names = sets.flatMap((s) => Array.from({ length: s.count }, (_, n) => keys.memorySlice(id, s.set, n)));
   const got = await kv.inBatches(names.map((key) => async () => {
     const known = sliceCache.get(key);
     if (known) return known;
     const read = await kv.read<Slice>(key, asking);
     if (!read || typeof read.value.s !== "string" || typeof read.value.f !== "string") return null;
-    sliceCache.set(key, read.value);
+    if (!asking?.passing) sliceCache.set(key, read.value);
     return read.value;
   }));
   if (got.some((slice) => slice === null)) return null;
@@ -442,7 +457,7 @@ async function slicedOf(id: string, sets: Sliced[], asking?: Asking): Promise<Ch
 
 /** The whole memory a root names: its sets first, the oldest first, then what the root holds.
  *  `bases`: what each set holds; `lost`: a slice is not there, and only the root is given. */
-async function wholeOf(id: string, root: StoredMemory, asking?: Asking): Promise<{
+async function wholeOf(id: string, root: StoredMemory, asking?: kv.Reading): Promise<{
   memory: StoredMemory; bases: Chunk[]; lost: boolean;
 }> {
   if (!root.sliced.length) return { memory: root, bases: [], lost: false };
@@ -459,7 +474,7 @@ async function wholeOf(id: string, root: StoredMemory, asking?: Asking): Promise
 
 /** The whole memory of a conversation, its slices read, or null when it has none. `listed`: the
  *  root by a listing when it has not changed. A slice gone leaves only what the root holds (`lost`). */
-export async function readMemory(id: string, asking?: Asking, options: { listed?: boolean } = {}): Promise<{
+export async function readMemory(id: string, asking?: kv.Reading, options: { listed?: boolean } = {}): Promise<{
   memory: StoredMemory; root: StoredMemory; lost: boolean;
 } | null> {
   const got = options.listed ? await kv.readListed<StoredMemory>(keys.memory(id), asking) : await kv.read<StoredMemory>(keys.memory(id), asking);
@@ -596,19 +611,38 @@ export async function seed(conversationId: string, memory: StoredMemory, texts: 
   }, { create: true, meta: () => lineFor(memory) });
 }
 
+/** A memory taken back, and the texts of the lines that gives it anew. */
+type Back = { memory: StoredMemory; texts: Texts };
+
 /** The memory taken back to `to` by the rules of `rewound`, the texts of the lines it needs read. */
-async function takenBack(id: string, now: StoredMemory, to: number): Promise<{ memory: StoredMemory; texts: Texts }> {
-  const read = await firstTexts(id, needed(now, to, false));
+async function takenBack(id: string, now: StoredMemory, to: number, asking?: kv.Reading): Promise<Back> {
+  const read = await firstTexts(id, needed(now, to, false), asking);
   return rewound(now, to, { branch: false, textOf: (row) => read.get(row) });
 }
 
 /** What the memory owes the story `root`, done on `now`: nothing, or the memory taken back and
  *  the changes noted as taken into account. */
-export async function owed(id: string, now: StoredMemory, root: Edits): Promise<{ memory: StoredMemory; texts: Texts } | undefined> {
+async function owed(id: string, now: StoredMemory, root: Edits, asking?: kv.Reading): Promise<Back | undefined> {
   const due = memoryDue(root, now);
   if (!due) return undefined;
-  const back = due.to === null ? { memory: now, texts: new Map() } : await takenBack(id, now, due.to);
+  const back = due.to === null ? { memory: now, texts: new Map() } : await takenBack(id, now, due.to, asking);
   return { memory: { ...back.memory, edits_seen: Math.max(now.edits_seen, due.seen) }, texts: back.texts };
+}
+
+/** Where a memory that has read past the last message of its story goes back to; null for another. */
+const endFor = (memory: StoredMemory, lastPosition: number) => (memory.position > Math.max(lastPosition, 0) ? lastPosition : null);
+
+/** The memory `now` once it owes nothing to the story `story`: taken back to the end of it (`end`),
+ *  then to before what changed of it. One after the other, and never at once to the earlier of the two:
+ *  a summary the person typed, under one a pass wrote past the end, is the summary again once that one
+ *  is gone, and what they typed is then kept however far back the memory goes. */
+async function settled(
+  id: string, now: StoredMemory, story: Edits | undefined, end: number | null, asking?: kv.Reading,
+): Promise<Back | undefined> {
+  const back = end === null ? undefined : await takenBack(id, now, end, asking);
+  const then = story && (await owed(id, back?.memory ?? now, story, asking));
+  // A line the first gives anew, and the second leaves where it is, has its text in the first alone.
+  return then && back ? { memory: then.memory, texts: new Map([...back.texts, ...then.texts]) } : then ?? back;
 }
 
 /** Takes the memory back to a story that now ends at `to`, before the story is cut. `ifRead`: only
@@ -623,23 +657,28 @@ export async function rewind(conversationId: string, to: number, options: { ifRe
 }
 
 /** The memory of a branch made at `to`, from the source's memory read before its story (`source`)
- *  and that story's root (`story`): what the source still owes its story taken first, then the
- *  memory taken back as a branch is, with the text of every line it keeps, read in the source,
- *  for `seed` to write under the branch's own names. A line whose text is gone is left out. Each
- *  fact the branch keeps, those set aside too, is a copy under an id of its own: `copies`, the
- *  source's id to the copy's, for the replies of the branch to name the facts they were sent with. */
+ *  and that story's root (`story`): taken back to the end of that story when it had read past it, then
+ *  to the message as a branch is, then to before what changed of the story since it read it, with the
+ *  text of every line it keeps, read in the source, for `seed` to write under the branch's own names.
+ *  The message before the changes: a branch takes no summary the person may have typed of turns past its
+ *  line, and theirs, taken back first, would be one, though every turn it tells is in the branch. A line
+ *  whose text is gone is left out. Each fact the branch keeps, those set aside too, is a copy under an
+ *  id of its own: `copies`, the source's id to the copy's, for the replies of the branch to name the
+ *  facts they were sent with. */
 export async function branched(
-  sourceId: string, to: number, source: StoredMemory | null, story: Edits,
+  sourceId: string, to: number, source: StoredMemory | null, story: Told,
 ): Promise<{ memory: StoredMemory; texts: Texts; copies: Map<string, string> }> {
   const read0 = source ?? empty();
-  const settled = (await owed(sourceId, read0, story))?.memory ?? read0;
-  const read = await firstTexts(sourceId, needed(settled, to, true));
-  const { memory } = rewound(settled, to, { branch: true, textOf: (row) => read.get(row) });
-  const all = await textsOf(sourceId, memory.rows.filter((row) => !read.has(row)));
+  const end = endFor(read0, story.last_position);
+  const whole = end === null ? read0 : (await takenBack(sourceId, read0, end)).memory;
+  const read = await firstTexts(sourceId, needed(whole, to, true));
+  const { memory: cut } = rewound(whole, to, { branch: true, textOf: (row) => read.get(row) });
+  const { memory, texts: made } = (await owed(sourceId, cut, story)) ?? { memory: cut, texts: new Map() as Texts };
+  const all = await textsOf(sourceId, memory.rows.filter((row) => row.k && !read.has(row)));
   const texts: Texts = new Map();
   const rows: Row[] = [];
   for (const row of memory.rows) {
-    const line = read.get(row) ?? all.get(row);
+    const line = read.get(row) ?? all.get(row) ?? made.get(row.p);
     if (line === undefined) continue;
     texts.set(row.p, line);
     rows.push({ ...row, k: "" });
@@ -676,14 +715,25 @@ export async function settle(
     if (!got) return;
   }
   const root = normalized(got.value);
-  if (root.position > Math.max(lastPosition, 0)) await rewind(conversationId, lastPosition);
-  // Most openings owe nothing: the count alone says so, with no slice read.
-  if (story && (story.edit_n || 0) > root.edits_seen) await settleOwed(conversationId, story);
+  const end = endFor(root, lastPosition);
+  // Most openings owe nothing: the root alone says so, with no slice read.
+  if (end === null && (story?.edit_n || 0) <= root.edits_seen) return;
+  await changeMemory(conversationId, (now) => settled(conversationId, now, story, end), { absent: "leave" });
 }
 
-/** What the memory owes the story `story`, settled on its fresh value. Gives the whole memory. */
-export async function settleOwed(conversationId: string, story: Edits): Promise<StoredMemory | null> {
-  return (await changeMemory(conversationId, (now) => owed(conversationId, now, story), { absent: "leave" })).memory;
+/** The memory `now` beside the story `story` it was read with, which ends at `lastPosition`, as `settle`
+ *  would leave it, worked out here and written nowhere. Undefined when it stays as it is. */
+export const settledBeside = (
+  id: string, now: StoredMemory, story: Edits, lastPosition: number, asking?: kv.Reading,
+): Promise<Back | undefined> => settled(id, now, story, endFor(now, lastPosition), asking);
+
+/** What the memory owes the story `story`, settled on its fresh value, as `settle` would. Gives the whole
+ *  memory. A pass takes with it every change of the story it read: a memory that still owes this story one
+ *  read nothing newer, and what it read past the last message was cut since. One that went further beside a
+ *  longer story owes this one nothing, and stays as it is. */
+export async function settleOwed(conversationId: string, story: Told): Promise<StoredMemory | null> {
+  return (await changeMemory(conversationId, async (now) =>
+    (memoryDue(story, now) ? settledBeside(conversationId, now, story, story.last_position) : undefined), { absent: "leave" })).memory;
 }
 
 /** A summary a person saved, by the rule of the server's `_type_summary`: kept as theirs where the

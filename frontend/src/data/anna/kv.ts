@@ -46,7 +46,9 @@ export type Listed = { key: string; etag: string; size_bytes: number; updated_at
  *  that does not write its root deletes the leaves it wrote. */
 export type Leaf = (key: string, value: unknown) => Promise<void>;
 type Change<T> = (current: T | null, leaf: Leaf) => T | undefined | Promise<T | undefined>;
-type Options<T> = { create?: boolean; meta?: (value: T) => Meta };
+/** `signal`: nothing more is asked for once it is aborted, and the root is not written; a write on its way
+ *  by then goes on. */
+type Options<T> = { create?: boolean; meta?: (value: T) => Meta; signal?: AbortSignal };
 type Updated<T> = { before: T | null; after: T | null; changed: boolean };
 
 /** Thrown by a `change` that does not find a leaf its root names: read fresh, it may be there. */
@@ -91,6 +93,7 @@ const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 
 const TEN_SECONDS = 10_000;
 const FIVE_SECONDS = 5_000;
+const FIVE_MINUTES = 5 * 60_000;
 const TWENTY_MINUTES = 20 * 60_000;
 
 /** Older than `ms`. A clock that was set back makes nothing younger: an age it cannot give is one
@@ -110,17 +113,26 @@ const AT_ONCE = 40;
  *  listing, a root or a creation, a deletion), which the storage would answer at once, would wait
  *  behind it, or be given up. */
 const LEAVES_AT_ONCE = 32;
+/** The reads of a reader of everything (`Reading.passing`) hold places of those thirty-two too, and no
+ *  more than these at once. On a slow link, all that is on the wire is carried before what the page
+ *  asks for next: a value is two seconds of a link of 1 Mbit/s, and a page that writes a reply must get
+ *  its beat through well within the minute after which another window takes it over (`ALIVE_MS`). Four
+ *  values on their way are all that a link of 100 Mbit/s carries in the time of an answer. The texts of
+ *  a memory's lines, a few kilobytes each and the most numerous of the leaves, are `light`: they take
+ *  what is left of the thirty-two. */
+export const PASSING_AT_ONCE = 4;
 
-type Lane = "leaf" | "other";
-let onTheWire = 0;
-let leavesOnTheWire = 0;
-const waiting: Record<Lane, (() => void)[]> = { leaf: [], other: [] };
+type Lane = "leaf" | "passing" | "light" | "other";
+const onTheWire: Record<Lane, number> = { leaf: 0, passing: 0, light: 0, other: 0 };
+const waiting: Record<Lane, (() => void)[]> = { leaf: [], passing: [], light: [], other: [] };
 
-/** Lets in whoever may go: what is not a leaf first, then leaves while they hold fewer than their
- *  share. */
+/** Lets in whoever may go: what the page asks for first, then its leaves, then the reads in passing. */
 function admit(): void {
-  while (onTheWire < AT_ONCE) {
-    const next = waiting.other.shift() ?? (leavesOnTheWire < LEAVES_AT_ONCE ? waiting.leaf.shift() : undefined);
+  for (;;) {
+    const { leaf, passing, light, other } = onTheWire;
+    if (leaf + passing + light + other >= AT_ONCE) return;
+    const next = waiting.other.shift() ?? (leaf + passing + light >= LEAVES_AT_ONCE ? undefined
+      : waiting.leaf.shift() ?? (passing < PASSING_AT_ONCE ? waiting.passing.shift() : undefined) ?? waiting.light.shift());
     if (!next) return;
     next();
   }
@@ -130,14 +142,12 @@ function admit(): void {
 function place(lane: Lane): Promise<() => void> {
   return new Promise((resolve) => {
     waiting[lane].push(() => {
-      onTheWire++;
-      if (lane === "leaf") leavesOnTheWire++;
+      onTheWire[lane]++;
       let given = false;
       resolve(() => {
         if (given) return;
         given = true;
-        onTheWire--;
-        if (lane === "leaf") leavesOnTheWire--;
+        onTheWire[lane]--;
         admit();
       });
     });
@@ -145,16 +155,22 @@ function place(lane: Lane): Promise<() => void> {
   });
 }
 
-/** One call to the storage, its place already held. Nobody answering it within twenty minutes is
- *  nobody answering it: an error without a code, an outcome nobody knows, so that nothing waits for
- *  ever on a call that hangs. */
-async function onTheLine<T>(s: AnnaStorage, call: (s: AnnaStorage) => Promise<T>): Promise<T> {
+/** A call that hangs: an outcome nobody knows. */
+class Unanswered extends Error {}
+
+/** How long a call is waited for. One read in passing has three others beside it at most, and a link
+ *  that does not carry four values in five minutes carries no export; a page's own may have forty. */
+const withinOf = (lane: Lane) => (lane === "passing" || lane === "light" ? FIVE_MINUTES : TWENTY_MINUTES);
+
+/** One call to the storage, its place already held. Nobody answering it `within` so long is nobody
+ *  answering it: an error without a code, so that nothing waits for ever on a call that hangs. */
+async function onTheLine<T>(s: AnnaStorage, call: (s: AnnaStorage) => Promise<T>, within = TWENTY_MINUTES): Promise<T> {
   let late: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
       call(s),
       new Promise<never>((_, reject) => {
-        late = setTimeout(() => reject(new Error("No answer from the storage in twenty minutes.")), TWENTY_MINUTES);
+        late = setTimeout(() => reject(new Unanswered("No answer from the storage in all this time.")), within);
       }),
     ]);
   } finally {
@@ -174,7 +190,7 @@ async function sent<T>(
   const giveBack = await place(lane);
   try {
     if (gone?.()) throw failed("network", "Nobody waits for the answer any longer.");
-    return await onTheLine(s, call);
+    return await onTheLine(s, call, withinOf(lane));
   } finally {
     giveBack();
   }
@@ -183,7 +199,8 @@ async function sent<T>(
 /** A read, a listing, a leaf or a delete, played again as it is after an unknown outcome or a
  *  request to slow down: doing it twice changes nothing. Six times at most, and not once more when
  *  `gone` says that nobody waits for the answer any longer. It is asked again after the pause:
- *  somebody may have come to wait for it meanwhile. */
+ *  somebody may have come to wait for it meanwhile. A read in passing that hung is not: who reads so
+ *  much waits for the storage as a whole, and asks again itself. */
 async function replayed<T>(
   call: (s: AnnaStorage) => Promise<T>,
   gone?: () => boolean,
@@ -198,6 +215,7 @@ async function replayed<T>(
       const code = codeOf(error);
       if (code !== null && code !== "rate_limited") throw error;
       slowedDown = code === "rate_limited";
+      if (error instanceof Unanswered && withinOf(lane) === FIVE_MINUTES) break;
       if (attempt < 6) await pause(200 * attempt);
       if (gone?.()) break;
     }
@@ -288,8 +306,8 @@ function takeLine(): Promise<() => void> {
 
 /** `held`: the caller holds a place for this read already. `passing`: the root is not kept here, but
  *  for a newer value of one that is. */
-async function rawRead(key: string, gone?: () => boolean, held = false, passing = false): Promise<Kept | null> {
-  const got = await replayed((s) => s.get({ key }), gone, "other", held);
+async function rawRead(key: string, gone?: () => boolean, held = false, passing = false, lane: Lane = "other"): Promise<Kept | null> {
+  const got = await replayed((s) => s.get({ key }), gone, lane, held);
   if (!got.exists) {
     cache.delete(key);
     return null;
@@ -356,11 +374,27 @@ export async function readBeforeOpening<T>(key: string, gone?: () => boolean): P
   return kept ? { value: strip(kept.value) as T, etag: kept.etag } : null;
 }
 
-/** Always asks the server. The value is frozen, and its shape checked. */
-export async function read<T>(key: string, asking?: Asking): Promise<{ value: T; etag: string } | null> {
+/** How something is read. `passing`: by a reader of everything, as an export is, and one at a time for
+ *  each thing it reads: its calls let the others of the page go ahead, this page keeps no root of it,
+ *  but for a newer value of one it has, and the leaves of that one thing are kept in the map, its own:
+ *  looked at again for what was missing, only that is asked for. `during`: goes round each of its calls,
+ *  and nothing else of the work. */
+export type Reading = Asking & { passing?: Map<string, unknown>; during?: <T>(call: Promise<T>) => Promise<T> };
+
+/** Always asks the server, but for a leaf read in passing already. The value is frozen, and its shape
+ *  checked. */
+export async function read<T>(key: string, asking?: Reading): Promise<{ value: T; etag: string } | null> {
+  const passing = asking?.passing;
   return asked(async (gone) => {
     await opened();
-    return readBeforeOpening<T>(key, gone);
+    if (!passing) return readBeforeOpening<T>(key, gone);
+    const known = passing.get(key) as { value: T; etag: string } | undefined;
+    if (known) return known;
+    const call = rawRead(key, gone, false, true, key.startsWith("fs/") ? "light" : "passing");
+    const kept = await (asking.during?.(call) ?? call);
+    const got = kept && { value: strip(kept.value) as T, etag: kept.etag };
+    if (got && isLeaf(key)) passing.set(key, got);
+    return got;
   }, asking);
 }
 
@@ -403,14 +437,15 @@ export async function exists(key: string): Promise<boolean> {
 /** Every key under the prefix, all pages of the listing. A cursor the platform no longer knows (it
  *  does not outlive a deploy) is answered by an empty page: the listing would end there, short,
  *  and say nothing. It is then listed again from the start, once; ending the same way a second
- *  time, it is at its end. `gone`: nobody waits for it any longer. */
-export async function listKeys(prefix: string, gone?: () => boolean): Promise<Listed[]> {
+ *  time, it is at its end. `gone`: nobody waits for it any longer. `during`: goes round each call. */
+export async function listKeys(prefix: string, gone?: () => boolean, during?: Reading["during"]): Promise<Listed[]> {
   await opened();
   for (let again = false; ; again = true) {
     const out: Listed[] = [];
     let cursor: string | undefined;
     for (;;) {
-      const page = await replayed((s) => s.list({ prefix, cursor, limit: 500 }), gone);
+      const call = replayed((s) => s.list({ prefix, cursor, limit: 500 }), gone);
+      const page = await (during?.(call) ?? call);
       if (cursor !== undefined && page.items.length === 0 && !again) break;
       for (const item of page.items) out.push({ ...item, metadata: item.metadata ?? {} });
       if (!page.next_cursor) return out;
@@ -550,6 +585,7 @@ async function attempted<T>(
   // The leaves of an attempt that does not write its root go, but for the keys an attempt of
   // unknown outcome wrote too: those stay for as long as nobody knows.
   const drop = (leaves: Leaves) => dropLeaves(but(leaves, unknown.flatMap((u) => u.leaves)));
+  const gone = () => options.signal?.aborted === true;
   tries: for (let attempt = 1; attempt <= 6; attempt++) {
     // The line of leaves, once the first leaf of the attempt has asked for it.
     const taken: { line: Promise<() => void> | null } = { line: null };
@@ -567,7 +603,7 @@ async function attempted<T>(
         readAt = now();
         // After an attempt nobody heard back from, a read that fails says nothing of that write:
         // `attempts` tells it as `network`.
-        current = await rawRead(key);
+        current = await rawRead(key, gone);
       }
 
       // 2. An attempt of this call whose outcome is unknown, found in the list of writes: it was
@@ -696,6 +732,12 @@ async function attempted<T>(
       // key absent, or name leaves the sweep took.
       const s = await storage();
       const giveBack = await place("other");
+      // Whatever was awaited since, a stop is heard here.
+      if (gone()) {
+        giveBack();
+        await drop(fresh);
+        throw options.signal!.reason;
+      }
 
       // 8, first half. A creation whose read is over five seconds old (the leaves took that time,
       // or its answer, or its turn) reads the key again, so that its unconditional write never
@@ -753,7 +795,7 @@ async function attempted<T>(
           // The root is written. A read back that fails does not unsay it: the call ends as done.
           let back: Kept | null | undefined;
           try {
-            back = await rawRead(key);
+            back = await rawRead(key, gone);
           } catch (error) {
             // But for a root another window wrote in a shape nobody reads.
             if (error instanceof DataError && error.kind === "schema") throw error;

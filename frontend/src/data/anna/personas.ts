@@ -9,15 +9,18 @@ import { checkWritable, refused } from "./input";
 import * as kv from "./kv";
 import { placed, prepare, unnamed, whole as wholeImage, type Stored } from "./media";
 import { keys } from "./schema";
+import type { App } from "./settings";
 
-type PersonaRoot = {
-  [field: string]: unknown;
+/** `per/{id}`. Each field is named, though a root written by hand may lack any but the first two:
+ *  an export says of each where it goes. */
+export type PersonaRoot = {
   id: string;
   name: string;
+  description?: string;
   avatar?: Stored | null;
+  created_at?: string;
+  updated_at?: string;
 };
-
-type App = { values: Record<string, unknown>; default_persona: string | null };
 
 /** As for a card: room under a value for the list of writes `kv` adds. */
 const MAX_PERSONA = 250_000;
