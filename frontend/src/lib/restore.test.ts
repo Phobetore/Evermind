@@ -140,6 +140,7 @@ describe("the files on their way", () => {
     page.sendRestore(there.source, [], {});
     expect(page.getRestore()).toEqual({ step: "start" });
     page.sendRestore(there.source, files, {});
+    await pass();
     page.sendRestore(there.source, files, {});
     await pass();
     expect(there.asked).toEqual(["place 8", "send"]);

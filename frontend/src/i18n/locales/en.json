@@ -219,7 +219,7 @@
       },
       "taken": {
         "global_instructions": "Your general roleplay instructions on Anna are added too, as you have none here.",
-        "default_persona": "Your default persona will be the one from Anna, as you have none here."
+        "default_persona": "Your default persona will be the one you have on Anna, as you have none here."
       },
       "confirm": "Import",
       "decline": "Don't import",
@@ -989,7 +989,7 @@
       "noRoomSize": "There is not enough room on the disk of the computer Evermind runs on. Free at least {size}, then try again.",
       "running": "Another import is not finished.",
       "runningWait": "Another import is not finished. Wait until it is, then try again.",
-      "notReceived": "The sending stopped before the end. Try again, keeping Evermind open and the screen on.",
+      "notReceived": "Sending stopped before the end. Try again, keeping Evermind open and the screen on.",
       "noMemory": "The computer Evermind runs on does not have enough memory (RAM) for this import. Close other programs on it, then try again.",
       "failed": "The import could not be finished. Try again.",
       "movedOn": "This import has moved on in the meantime.",

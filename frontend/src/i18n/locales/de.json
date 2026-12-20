@@ -219,7 +219,7 @@
       },
       "taken": {
         "global_instructions": "Ihre allgemeinen Rollenspiel-Anweisungen aus Anna kommen ebenfalls hinzu, weil Sie hier keine haben.",
-        "default_persona": "Ihre Standard-Persona wird die aus Anna, weil Sie hier keine haben."
+        "default_persona": "Ihre Standard-Persona wird die, die Sie in Anna haben, weil Sie hier keine haben."
       },
       "confirm": "Importieren",
       "decline": "Nicht importieren",

@@ -219,7 +219,7 @@
       },
       "taken": {
         "global_instructions": "Vos consignes générales de roleplay sur Anna s'ajoutent aussi, car vous n'en avez pas ici.",
-        "default_persona": "Votre persona par défaut sera celui d'Anna, car vous n'en avez aucun ici."
+        "default_persona": "Votre persona par défaut sera celui que vous avez sur Anna, car vous n'en avez aucun ici."
       },
       "confirm": "Importer",
       "decline": "Ne pas importer",

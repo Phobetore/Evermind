@@ -111,12 +111,21 @@ test("the same export again brings nothing, and one thing changed since comes as
   await press(button(page, "confirm"), () => expect(spoken(page)).toHaveText(t("settings.import.done"), { timeout: 3000 }));
   await choose(page, parts({ store }));
   await expect(spoken(page)).toHaveText(t("settings.import.nothing"));
-  // The second press of a double tap is not for the button that takes the place of the first.
+  // The second press of a double tap is not for the button that takes the place of the first: one that
+  // comes as soon as it is there opens no picker.
   let picking = false;
   page.on("filechooser", () => (picking = true));
-  await page.evaluate(() => new Promise((done) => setTimeout(done, 600)));
-  await section(page).getByRole("button", { name: t("common.close") }).dblclick();
-  await expect(button(page, "choose")).toBeVisible();
+  const second = page.evaluate((name) => new Promise<void>((done) => {
+    const look = () => {
+      const next = [...document.querySelectorAll<HTMLElement>("[data-import] button")].find((one) => one.textContent === name);
+      if (!next) return void requestAnimationFrame(look);
+      next.click();
+      setTimeout(done, 100);
+    };
+    look();
+  }), t("settings.import.choose"));
+  await press(section(page).getByRole("button", { name: t("common.close") }), () => expect(button(page, "choose")).toBeVisible({ timeout: 300 }));
+  await second;
   expect(picking).toBe(false);
   await expect(section(page)).toContainText(/Last import: \w+ \d+\./);
   await choose(page, parts({ store, change: (line) => (line.id === "id-9" ? { ...line, title: "Another night" } : line) }));
@@ -138,6 +147,8 @@ test("a file that cannot be taken is refused in words that say what to do", asyn
   ] as const) {
     await choose(page, [...files]);
     await expect(refusal).toHaveText(`${told}${t("settings.import.untouched")}`);
+    // Let go of, or a browser says nothing of the same file chosen again.
+    expect(await section(page).locator('input[type="file"]').inputValue()).toBe("");
     await expect(spoken(page)).toHaveText("");
   }
 });

@@ -219,7 +219,7 @@
       },
       "taken": {
         "global_instructions": "Sus instrucciones generales de rol de Anna también se añaden, porque aquí no tiene ninguna.",
-        "default_persona": "Su persona predeterminada será la de Anna, porque aquí no tiene ninguna."
+        "default_persona": "Su persona predeterminada será la que tiene en Anna, porque aquí no tiene ninguna."
       },
       "confirm": "Importar",
       "decline": "No importar",

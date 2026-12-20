@@ -306,7 +306,7 @@ describe("what an import brings, before anything is added", () => {
       settings_taken: { default_persona: 1 },
     }))));
     expect(html).toContain("These settings from Anna are left out, as you keep your own: general roleplay instructions, automatic memory, default way to play, and 2 changed ways to play.");
-    expect(html).toContain("Your default persona will be the one from Anna, as you have none here.");
+    expect(html).toContain("Your default persona will be the one you have on Anna, as you have none here.");
   });
 
   // A server newer than the page may name a setting it has no words for: its name is not shown instead.
