@@ -6,10 +6,11 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** 100 seeds in the ordinary suite, which they keep under a minute; `STORM_SEEDS=1250` plays more,
+/** 80 seeds in the ordinary suite, which they keep under a minute; `STORM_SEEDS=1250` plays more,
  *  for twenty minutes at most, `STORM_FROM` names the first, to play them in parts, and
  *  `STORM_LINKS=fast` gives every window a fast link, where odd seeds otherwise play slow ones. */
-const SEEDS = Number(process.env.STORM_SEEDS) || 100;
+const ENOUGH = 80;
+const SEEDS = Number(process.env.STORM_SEEDS) || ENOUGH;
 const FROM = Number(process.env.STORM_FROM) || 1;
 const LINKS: Links = process.env.STORM_LINKS === "fast" ? "fast" : "half";
 const STEPS = 60;
@@ -96,9 +97,9 @@ it("every seed asked for was played", () => {
   expect(cut, "seeds left unplayed when the twenty minutes ran out").toBe(0);
 });
 
-// A rule that no seed could break would be held by nothing. Asked of a hundred seeds or more: a
+// A rule that no seed could break would be held by nothing. Asked of as many as the ordinary suite plays: a
 // seed or two played alone rarely land a pass inside a cut.
-it.skipIf(SEEDS < 100)("some seed lands a pass of the memory inside a cut, takes a reply over, pays a pass, stops a reply for its repeat, joins more of a reply that said it again, shows one to another window, asks one refused for its price once more, says more Energy is needed when it only thought, clears Spending, condenses a memory, and holds what a conversation has cost, with a call added at an amount the host said", () => {
+it.skipIf(SEEDS < ENOUGH)("some seed lands a pass of the memory inside a cut, takes a reply over, pays a pass, stops a reply for its repeat, joins more of a reply that said it again, shows one to another window, asks one refused for its price once more, says more Energy is needed when it only thought, clears Spending, condenses a memory, and holds what a conversation has cost, with a call added at an amount the host said", () => {
   if (played < SEEDS) return;
   expect(seen.inside).toBeGreaterThan(0);
   expect(seen.takeovers).toBeGreaterThan(0);

@@ -69,8 +69,8 @@ type Read = { seen: Map<string, DayRoot>; order: number; server: number; device:
 /** An ask of a turn as its root said it: the page that began it and the last to lead it, its session, and whether the
  *  root says when it left and what it was counted to be. `letGo`: a page had the root name it no more, as the turn
  *  ended or was asked again; or the root went with its conversation while it named it. Null while it does. `told`: the
- *  last to lead it that had an answer to its write; `wrote`: when the page that began it last wrote it, in the books'
- *  own count, which is how another hears of its call. */
+ *  last to lead it that had an answer to its write; `wrote`: when a page last wrote it, in the books' own count, which is
+ *  how another hears of its call. */
 type Turn = { by: Writer; led: Writer; told: Writer; wrote: number; session: string | null; asked: boolean; letGo: "by a page" | "with its conversation" | null };
 /** A page asking the host how a run stands, and what came of it. */
 type Asked = { by: Writer; at: number; said: "had" | "never had" | "gone" | "asked too late" | "lost" | null };
@@ -146,7 +146,7 @@ type Excuse = "cleared" | "left to a clear" | "too slow a link" | "its page clos
 /** What a call lacks, and why. */
 export type Lacks = `no line: ${Excuse}` | `left running: ${Excuse}` | "a line and perhaps no call";
 /** Why the total a window holds is not the one read fresh. */
-export type Unheard = "a pen of another window" | "a clear by another window" | "a line not there yet" | "a line never kept";
+export type Unheard = "a pen of another window" | "a clear by another window" | "a line not there yet" | "a line never kept" | "a call under way, old by her clock";
 
 const TURNS: readonly Purpose[] = ["reply", "regenerate", "continue"];
 export const isTurn = ({ purpose }: { purpose: Purpose }): boolean => TURNS.includes(purpose);
@@ -366,8 +366,7 @@ export class Books {
     // A page that closed as her takeover was on its way had the turn all the same, and did nothing of it.
     if (writer.dead && !this.ending(turn.run_id).closed.has(writer)) this.ending(turn.run_id).closed.set(writer, "under way");
     const its = this.turns.get(turn.run_id) ?? { by: writer, led: writer, told: writer, wrote: 0, session: null, asked: false, letGo: null };
-    if (its.by === writer) its.wrote = ++this.order;
-    this.turns.set(turn.run_id, Object.assign(its, { led: writer, session: turn.session, asked: turn.asked !== undefined }));
+    this.turns.set(turn.run_id, Object.assign(its, { led: writer, wrote: ++this.order, session: turn.session, asked: turn.asked !== undefined }));
   }
 
   /** A page is answered that it wrote the root of a turn: it knows that it leads the one it names. */
@@ -672,6 +671,8 @@ export class Books {
     }
     const there = this.counted(this.roots, conversation, this.store.now());
     const hers = this.counted(read.seen, conversation, read.server, read.device);
+    // What she would have counted with her device's clock right: a line the host never dated is as old as that clock says.
+    const onTime = this.counted(read.seen, conversation, read.server);
     for (const call of this.calls.values()) {
       // She counts her own as it ended, and one she took over as it was kept.
       for (const { by, line, how, order, standing } of call.ends) {
@@ -713,6 +714,7 @@ export class Books {
         if (this.clearedOf.some((clear) => clear.of === writer && clear.by !== writer && clear.order > read.order)) this.wrong(`${said}, though ${cleared.by.name} cleared the key she writes under`);
         else why.add("a clear by another window");
       } else if (landed === null && by === writer) why.add("a line never kept");
+      else if (line.outcome === "stopped" && line.server_at === null && !onTime.has(id)) why.add("a call under way, old by her clock");
       else this.wrong(said);
     }
     return [...why];

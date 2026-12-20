@@ -180,7 +180,7 @@ the sums that go with it. A call can be left without one, as when its page close
 it could write it: the storm works out why for that call, or fails, and
 `frontend/src/data/anna/fake/books.ts` says each rule and what it lets through.
 
-`npm test` plays 100 seeds, in under a minute. Before a change to the store or to
+`npm test` plays 80 seeds, in under a minute. Before a change to the store or to
 the replies is merged, play 5,000, with slow links on odd seeds and then with fast
 links everywhere. 5,000 seeds take about forty minutes here, and a run stops
 at twenty, so each 5,000 is played in four parts of 1,250: `STORM_FROM` names the
@@ -195,7 +195,7 @@ for from in 1 1251 2501 3751; do STORM_FROM=$from STORM_SEEDS=1250 STORM_LINKS=f
 A run cut at twenty minutes is no pass: it fails on "every seed asked for was
 played", and says how many it played. A seed that fails is played again alone
 with `STORM_FROM=<seed> STORM_SEEDS=1`; the same seed always plays the same
-storm. A run of 100 seeds or more ends by saying how many conversations had a
+storm. A run of 80 seeds or more ends by saying how many conversations had a
 memory pass land between the two writes of a cut, how many replies were sent,
 taken over by another page, stopped for repeating themselves, continued after
 saying their end again or shown to another window as they said it, how many
