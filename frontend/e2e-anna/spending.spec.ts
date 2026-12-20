@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { answer, makeConversation, open, openTab, scriptModel, seed, spent, storedUnder } from "./fixtures";
+import { answer, makeConversation, open, openPanel, openTab, scriptModel, seed, send, spent, storedUnder } from "./fixtures";
 
 /** What the calls of this edition cost, in Energy: said beside the conversation they were for, reply after
  *  reply, and kept once it is deleted, under no name when that is asked for. */
@@ -49,24 +49,6 @@ async function conversationSpent(page: Page, days: number, costs: number[] = [])
   const convo = await makeConversation(page);
   await spent(page, { id: convo.id, title: convo.title ?? "", character: { id: convo.character_id, name: "Vane" } }, days, costs);
   return convo;
-}
-
-const opener = (page: Page) => page.getByRole("button", { name: "Conversation memory and settings" });
-const closer = (page: Page) => page.getByRole("button", { name: "Close panel" });
-
-async function openPanel(page: Page) {
-  await expect(opener(page).or(closer(page)).first()).toBeVisible();
-  if (await opener(page).isVisible()) await opener(page).click();
-  await expect(closer(page)).toBeVisible();
-}
-
-async function send(page: Page, words: string, messages: number) {
-  // On a phone the panel stands over the box.
-  if (test.info().project.name === "phone" && await closer(page).isVisible()) await closer(page).click();
-  await page.locator("textarea").first().fill(words);
-  await page.getByTitle("Send", { exact: true }).click();
-  await expect(page.locator("[data-message-id]")).toHaveCount(messages);
-  await expect(page.getByTitle("Stop generation")).toHaveCount(0);
 }
 
 test("a conversation says what it has cost, reply after reply, and deleted without its name it has cost the same", async ({ page }) => {

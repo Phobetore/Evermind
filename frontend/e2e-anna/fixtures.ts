@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import type { ModelCall, Script } from "../src/data/anna/fake/model";
 import { AHEAD, KEEP, LOCALE, MODEL, STORE, WINDOW } from "./keys";
 
@@ -188,6 +188,27 @@ export function withPortrait(page: Page, characterId: string) {
 /** A page on the edition's origin, where its store can be reached: a new tab is on none. */
 async function onOrigin(page: Page): Promise<void> {
   if (page.url() === "about:blank") await page.goto("/seed.html");
+}
+
+const opener = (page: Page) => page.getByRole("button", { name: "Conversation memory and settings" });
+const closer = (page: Page) => page.getByRole("button", { name: "Close panel" });
+
+/** Opens the panel of the conversation on screen, when it is not open already. */
+export async function openPanel(page: Page): Promise<void> {
+  await expect(opener(page).or(closer(page)).first()).toBeVisible();
+  if (await opener(page).isVisible()) await opener(page).click();
+  await expect(closer(page)).toBeVisible();
+}
+
+/** Sends these words in the conversation on screen, and waits for the reply to be in its story, of `messages`
+ *  messages then. */
+export async function send(page: Page, words: string, messages: number): Promise<void> {
+  // On a phone the panel stands over the box.
+  if (test.info().project.name === "phone" && await closer(page).isVisible()) await closer(page).click();
+  await page.locator("textarea").first().fill(words);
+  await page.getByTitle("Send", { exact: true }).click();
+  await expect(page.locator("[data-message-id]")).toHaveCount(messages);
+  await expect(page.getByTitle("Stop generation")).toHaveCount(0);
 }
 
 /** What the stand-in of the host's models answers next to calls of this kind, after what it was
