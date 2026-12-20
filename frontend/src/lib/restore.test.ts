@@ -154,6 +154,7 @@ describe("the files on their way", () => {
     await pass(60_000);
     expect(sent[0].signal.aborted).toBe(false);
     expect(asked, "nobody looks: nothing is asked").toEqual(["place 8", "send"]);
+    expect(page.getRestore(), "nor waited for").toMatchObject({ step: "checking", waiting: false });
     opened(page, server({ state: [checking(30)] }).source);
     await pass();
     expect(page.getRestore()).toMatchObject({ step: "checking", at: { done: 30, total: 100 } });
@@ -236,6 +237,17 @@ describe("the files on their way", () => {
     second.sent[0].fail(locked());
     await pass();
     expect(second.page.getRestore()).toMatchObject({ step: "failed", error: { kind: "import_not_received" } });
+  });
+});
+
+describe("files that are all there", () => {
+  // Said at once, and not that the page looks for what it knows.
+  test("are being checked, before the server is asked how far it is", async () => {
+    const { page, sent } = await sending({ state: [() => new Promise<ImportState>(() => {})] });
+    sent[0].give("i1");
+    await pass();
+    expect(page.getRestore()).toEqual({ step: "checking", at: { done: 0, total: 8 }, waiting: false, answering: false, unheard: false });
+    expect(storage.getItem(KEY)).toBe("i1");
   });
 });
 
@@ -352,12 +364,17 @@ describe("an import on the server", () => {
 
   test("an answer to a question asked before the yes is not heard after it", async () => {
     let late: (state: ImportState) => void = () => {};
-    const { page, source } = await under({ state: [ready(), () => new Promise<ImportState>((resolve) => (late = resolve)), at("writing")] });
+    let heard: (state: ImportState) => void = () => {};
+    const { page, source } = await under({
+      state: [ready(), () => new Promise<ImportState>((resolve) => (late = resolve)), at("writing")],
+      confirm: [() => new Promise<ImportState>((resolve) => (heard = resolve))],
+    });
     await pass(10_000);
     void page.answerRestore(source, true);
-    await pass();
-    expect(page.getRestore()).toEqual({ step: "writing", waiting: false });
     late(ready());
+    await pass();
+    expect(page.getRestore(), "a second yes could be given").toMatchObject({ step: "ready", answering: true });
+    heard(at("writing"));
     await pass();
     expect(page.getRestore()).toEqual({ step: "writing", waiting: false });
   });

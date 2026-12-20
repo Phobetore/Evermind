@@ -10,6 +10,7 @@ import { inLocale, misfits, openPanel, rootAt, settled, stamp, t } from "./fixtu
 const section = (page: Page, locale = "en") => page.getByRole("region", { name: t("settings.import.title", undefined, locale) });
 const button = (page: Page, key: string, locale = "en") =>
   section(page, locale).getByRole("button", { name: t(`settings.import.${key}`, undefined, locale), exact: true });
+const instructionsBox = (page: Page) => page.getByPlaceholder(/Always reply in English/);
 const spoken = (page: Page, locale = "en") => section(page, locale).getByRole("status");
 const choose = (page: Page, files: ReturnType<typeof parts>, locale = "en") => section(page, locale).locator('input[type="file"]').setInputFiles(files);
 
@@ -55,6 +56,8 @@ let instructions: string;
 test.beforeEach(async ({ request }) => {
   before = await had(request);
   instructions = (await (await request.get(`${API}/api/settings`)).json()).global_instructions;
+  // With none here, those of the export come.
+  await request.put(`${API}/api/settings`, { data: { global_instructions: "" } });
 });
 test.afterEach(async ({ request }) => {
   // One left waiting for a yes would be in the way of the next test's.
@@ -74,7 +77,6 @@ const itsState = /\/api\/imports\/(?!place)[^/]+$/;
 const says = (page: Page, how: Partial<ImportState>) => page.route(itsState, (route) => route.fulfill({ json: state(how) }));
 
 test("both parts of an export are sent, what they bring is read, and a yes adds it, @desktop", async ({ page, request }) => {
-  await request.put(`${API}/api/settings`, { data: { global_instructions: "" } });
   await page.goto("/#/settings");
   const region = await spoken(page).elementHandle();
   await choose(page, parts());
@@ -88,7 +90,7 @@ test("both parts of an export are sent, what they bring is read, and a yes adds 
   expect(await region!.evaluate((node) => node.textContent), "the same region from the start on").toBe(t("settings.import.done"));
   await expect(section(page)).toContainText("Added: 2 characters, 2 personas, 3 conversations");
   // What Settings had read already is read again.
-  await expect(page.getByPlaceholder(/Always reply in English/)).toHaveValue("Keep every reply under ten lines.");
+  await expect(instructionsBox(page)).toHaveValue("Keep every reply under ten lines.");
   await expect(page.locator('main a[href*="/settings/way/"]').filter({ hasText: "(Anna)" })).not.toHaveCount(0);
 
   await press(section(page).getByRole("link", { name: t("settings.import.see") }), () => expect(page).toHaveURL(/#\/chat$/, { timeout: 300 }));
@@ -109,7 +111,13 @@ test("the same export again brings nothing, and one thing changed since comes as
   await press(button(page, "confirm"), () => expect(spoken(page)).toHaveText(t("settings.import.done"), { timeout: 3000 }));
   await choose(page, parts({ store }));
   await expect(spoken(page)).toHaveText(t("settings.import.nothing"));
-  await press(section(page).getByRole("button", { name: t("common.close") }), () => expect(button(page, "choose")).toBeVisible({ timeout: 300 }));
+  // The second press of a double tap is not for the button that takes the place of the first.
+  let picking = false;
+  page.on("filechooser", () => (picking = true));
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 600)));
+  await section(page).getByRole("button", { name: t("common.close") }).dblclick();
+  await expect(button(page, "choose")).toBeVisible();
+  expect(picking).toBe(false);
   await expect(section(page)).toContainText(/Last import: \w+ \d+\./);
   await choose(page, parts({ store, change: (line) => (line.id === "id-9" ? { ...line, title: "Another night" } : line) }));
   await expect(section(page)).toContainText("Changed on Anna since your last import: 1 conversation.");
@@ -212,6 +220,7 @@ test("the files go on their way with Settings left, and stop when they are told 
 
 test("a yes that does not arrive is asked for again, and an Evermind that does not answer is waited for", async ({ page }) => {
   await page.goto("/#/settings");
+  await instructionsBox(page).fill("Half a thought");
   await choose(page, parts());
   await expect(spoken(page)).toHaveText(t("settings.import.ready"));
   let away = true;
@@ -221,6 +230,9 @@ test("a yes that does not arrive is asked for again, and an Evermind that does n
   await expect(section(page).getByRole("alert")).toHaveText(t("settings.import.unheard"));
   await expect(spoken(page)).toHaveText(t("settings.import.ready"));
   await press(button(page, "confirm"), () => expect(spoken(page)).toHaveText(t("settings.import.done"), { timeout: 3000 }));
+  // The instructions that came are shown to whoever has typed none meanwhile.
+  await expect(page.locator('main a[href*="/settings/way/"]').filter({ hasText: "(Anna)" })).not.toHaveCount(0);
+  await expect(instructionsBox(page)).toHaveValue("Half a thought");
 });
 
 test("at the keyboard, the focus goes to the control that takes the place of the one pressed, @desktop", async ({ page }, info) => {

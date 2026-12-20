@@ -72,11 +72,13 @@ const notReceived = () => fail(new DataError("The files did not all arrive.", { 
 
 const kindOf = (error: unknown) => (error instanceof DataError ? error.kind : undefined);
 
-/** Shows the import of that id from now on. */
-function follow(its: string): void {
+const QUIET: OnServer = { waiting: false, answering: false, unheard: false };
+
+/** Shows the import of that id from now on, as it is known until the server says more. */
+function follow(its: string, known: Restore = { step: "finding", waiting: false }): void {
   id = its;
   data.device.set(KEY, its);
-  if (current.step !== "finding") become({ step: "finding", waiting: false });
+  become(known);
   look();
 }
 
@@ -97,16 +99,17 @@ async function send(source: RestoreSource, files: readonly File[], labels: Recor
   const still = (at: HowFar | null, behind = false) => {
     if (sending === mine) become({ step: "sending", at, behind });
   };
+  const total = files.reduce((sum, { size }) => sum + size, 0);
   let gone = false;
   still(null);
   try {
-    await place(source, files.reduce((sum, { size }) => sum + size, 0), mine.signal, () => still(null, true));
+    await place(source, total, mine.signal, () => still(null, true));
     if (sending !== mine) return;
     gone = true;
     data.device.set(KEY, SENDING);
     still(null);
-    const made = await source.send(files, labels, (done, total) => still({ done, total }), mine.signal);
-    if (sending === mine) follow(made.id);
+    const made = await source.send(files, labels, (done, all) => still({ done, total: all }), mine.signal);
+    if (sending === mine) follow(made.id, { step: "checking", at: { done: 0, total }, ...QUIET });
     else source.cancel(made.id).catch(() => {}); // no answer: it waits for half an hour, and ends by itself
   } catch (error) {
     if (sending !== mine) return;
@@ -234,7 +237,7 @@ const AGAIN: Partial<Record<ImportState["state"], number>> = { checking: POLL_MS
 
 function show({ state, read, total, preview, done, error }: ImportState): void {
   const unheard = current.step === state && "unheard" in current && current.unheard;
-  const here = { waiting: false, answering: false, unheard };
+  const here = { ...QUIET, unheard };
   if (state === "checking") become({ step: state, at: { done: read, total }, ...here });
   else if (state === "ready") become({ step: state, preview: preview!, ...here });
   else if (state === "writing") become({ step: state, waiting: false });

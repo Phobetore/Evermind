@@ -150,7 +150,9 @@ describe("the import of what the browser edition exported, in Settings", () => {
     expect(words(html)).not.toContain("You can keep playing");
     expect(attribute(html, "aria-valuenow")).toBe("30");
     expect(words(html), "a figure beside a sentence it is not of").not.toContain("30%");
-    expect(html).not.toContain("animate-pulse-soft");
+    for (const done of [30, 100]) {
+      expect(drawn({ step: "checking", at: { done, total: 100 }, ...here, waiting: true }), "nothing moves").not.toContain("animate-pulse-soft");
+    }
     expect(spoken(drawn({ step: "finding", waiting: true }))).toContain("Evermind is not answering.");
     const writing = drawn({ step: "writing", waiting: true });
     expect(spoken(writing)).toContain("Evermind is not answering.");
