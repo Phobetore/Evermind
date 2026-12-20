@@ -25,7 +25,7 @@ test("what is not a list is no mark", () => {
 const t = (key: string, vars?: Record<string, string | number>) =>
   vars ? `${key} ${JSON.stringify(vars)}` : key;
 
-test.each([true, -1, "x", [], [null], {}, null])("a mark that is %j says nothing of any version", (held) => {
+test.each([[true], [-1], ["x"], [[]], [[null]], [{}], [null]])("a mark that is %j says nothing of any version", (held) => {
   const message = { meta: { interrupted: held, ceiling: held, cut: held, repeated: held }, active_index: 0 };
   expect([isCutShort(message), isCutAtCeiling(message), isCutForRepeat(message)]).toEqual([false, false, false]);
   expect([ceilingTokens(message), cutAiId(message), describeCut(message, t)]).toEqual([null, null, null]);
