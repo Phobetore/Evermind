@@ -1,5 +1,5 @@
-[validate] @anna-ai/app-schema dispatcher_version=0.32.0  (/opt/anna-cli/node_modules/@anna-ai/app-schema)
-⚠ browser-permissions: /work/package/bundle/assets/index-D0MYwgCP.js: bundle calls navigator.clipboard.read but "clipboard-read" is not declared in ui.browser_permissions — the Dashboard will deny it (Permissions-Policy)
+[validate] @anna-ai/app-schema dispatcher_version=0.41.0  (/usr/local/lib/node_modules/@anna-ai/cli/node_modules/@anna-ai/app-schema)
+⚠ browser-permissions: /work/package/bundle/assets/index-Bs1sq3dt.js: bundle calls navigator.clipboard.read but "clipboard-read" is not declared in ui.browser_permissions — the Dashboard will deny it (Permissions-Policy)
 ✗ schema /ui/form_factors/0: must be equal to one of the allowed values {"allowedValues":["desktop","mobile"]}
 ✗ schema /ui/views/0/min_size/w: must be integer {"type":"integer"}
 ✗ schema /ui/views/0/min_size: must be null {"type":"null"}

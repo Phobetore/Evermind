@@ -8,13 +8,14 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // The tool's output, as the version platform.json names under cli was seen to write it, and the
-// only place here that knows it (test/validate/ holds those outputs). A warning is "⚠", its rule,
-// the file and what is wrong (one space after the mark on a screen, two in a file); an error is
-// "✗" and what is wrong; the closing line is "✓ validate passed", followed by "(N warning(s))"
-// when there were warnings, or "✗ validate failed: N error(s)", which does not count the
-// warnings. Should the tool speak otherwise, the closing line is not found or its count no longer
-// agrees with the lines read, and the reading fails rather than passing on a text it did not
-// understand.
+// only place here that knows it (test/validate/ holds those outputs). Its first line names the
+// schema version and where the tool is installed, and is not read. A warning is "⚠", its rule and
+// what is wrong, often in a file (one space after the mark; an older tool wrote two to a file);
+// an error is "✗" and what is wrong; the closing line is "✓ validate passed", followed by
+// "(N warning(s))" when there were warnings, or "✗ validate failed: N error(s)", which does not
+// count the warnings. Should the tool speak otherwise, the closing line is not found or its count
+// no longer agrees with the lines read, and the reading fails rather than passing on a text it
+// did not understand.
 export const SHAPE = {
   warning: /^⚠\s+(\S+:\s.+)$/,
   error: /^✗ (?!validate\b)(.+)$/,

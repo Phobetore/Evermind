@@ -1,6 +1,7 @@
-// warnings.mjs reads what the platform's tool said of the package. The three files of validate/
-// are the tool's own outputs, word for word, at the version platform.json names under cli, with
-// the folder they named replaced by a neutral one; a newer tool's outputs replace them there.
+// warnings.mjs reads what the platform's tool said of the package. The files of validate/ are the
+// tool's own outputs, word for word, at the version platform.json names under cli, with the
+// folders they named (where the tool is installed, where the package lay) replaced by neutral
+// ones; a newer tool's outputs replace them there.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -21,6 +22,8 @@ const PASSED_WITH_ONE = output("passed-one-warning.txt");
 const PASSED_CLEAN = output("passed-clean.txt");
 // A broken manifest: the closing line counts the errors only.
 const FAILED = output("failed.txt");
+// The package with its manifest at an older schema, which the platform folds into its own.
+const PASSED_RETIRED = output("passed-retired-fields.txt");
 
 const START = PASSED_WITH_ONE.split("\n")[0];
 const CLIPBOARD = PASSED_WITH_ONE.split("\n").find((line) => line.startsWith("⚠"));
@@ -44,10 +47,20 @@ test("the package's real verdict, one known warning, passes, read from a file or
   }
 });
 
-test("a warning line is read with one space after its mark, as on a screen, or two, as in a file", () => {
-  const run = read(PASSED_WITH_ONE.replace("⚠  ", "⚠ "));
+test("a warning line is read with one space after its mark, as the tool writes it, or two, as an older one wrote it to a file", () => {
+  const run = read(PASSED_WITH_ONE.replace("⚠ ", "⚠  "));
   assert.equal(run.code, 0, run.all);
   assert.match(run.all, /Known warning clipboard-read/);
+});
+
+test("the tool's first line, whatever folder it names, or none, changes nothing", () => {
+  const [, ...rest] = PASSED_WITH_ONE.split("\n");
+  const elsewhere = START.replace(/\(.*\)$/, "(C:\\Program Files\\anna\\node_modules\\@anna-ai\\app-schema)");
+  for (const text of [rest.join("\n"), [elsewhere, ...rest].join("\n")]) {
+    const run = read(text);
+    assert.equal(run.code, 0, run.all);
+    assert.match(run.all, /Known warning clipboard-read/);
+  }
 });
 
 test("lines ended as on Windows are read alike", () => {
@@ -69,6 +82,13 @@ test("the real verdict on a broken manifest fails, and names each error", () => 
   assert.doesNotMatch(run.all, /no longer speaks/);
 });
 
+test("the real verdict on a manifest of an older schema fails: the fields the platform drops are warned of, and that warning is not known", () => {
+  const run = read(PASSED_RETIRED);
+  assert.equal(run.code, 1, run.all);
+  assert.match(run.all, /unknown warning: manifest: manifest uses retired fields/);
+  assert.doesNotMatch(run.all, /no longer speaks/);
+});
+
 test("a closing line that says the tool failed fails, even with no error line and nothing unknown", () => {
   const run = read([START, CLIPBOARD, "✗ validate failed: 0 error(s)"].join("\n"));
   assert.equal(run.code, 1, run.all);
@@ -76,7 +96,7 @@ test("a closing line that says the tool failed fails, even with no error line an
 });
 
 test("a warning nobody has read fails", () => {
-  const other = "⚠  browser-permissions: /work/package/bundle/assets/index.js: bundle calls navigator.geolocation.getCurrentPosition but \"geolocation\" is not declared in ui.browser_permissions";
+  const other = "⚠ browser-permissions: /work/package/bundle/assets/index.js: bundle calls navigator.geolocation.getCurrentPosition but \"geolocation\" is not declared in ui.browser_permissions";
   const run = read([START, CLIPBOARD, other, "✓ validate passed (2 warning(s))"].join("\n"));
   assert.equal(run.code, 1, run.all);
   assert.match(run.all, /unknown warning.*geolocation/);
@@ -84,9 +104,9 @@ test("a warning nobody has read fails", () => {
 
 test("a warning that only shares words with the known one fails", () => {
   for (const other of [
-    '⚠  browser-permissions: /work/a.js: bundle calls navigator.clipboard.write but "clipboard-write" is not declared in ui.browser_permissions',
-    '⚠  host-api: /work/a.js: grants "clipboard-read" and camera',
-    "⚠  browser-permissions: /work/a.js: bundle calls navigator.clipboard.read but nothing else",
+    '⚠ browser-permissions: /work/a.js: bundle calls navigator.clipboard.write but "clipboard-write" is not declared in ui.browser_permissions',
+    '⚠ host-api: /work/a.js: grants "clipboard-read" and camera',
+    "⚠ browser-permissions: /work/a.js: bundle calls navigator.clipboard.read but nothing else",
   ]) {
     const run = read([START, other, "✓ validate passed (1 warning(s))"].join("\n"));
     assert.equal(run.code, 1, run.all);

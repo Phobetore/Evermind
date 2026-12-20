@@ -40,10 +40,12 @@
   },
   "cli": {
     "source": "measured",
-    "as_of": "2026-12-19",
-    "note": "The version of the platform's own tool whose validate output warnings.mjs reads and known-warnings.json was written against, read on its real output (test/validate/). It is never a dependency here: whoever pushes the package runs it themselves, before each push. Pushing needs a newer one: the platform answers 410 to an upload from this version and asks for the version under push_needs or a later one, whose validate output has not been read here.",
-    "version": "0.1.63",
-    "app_schema": "0.32.0",
+    "as_of": "2026-12-20",
+    "note": "The version of the platform's own tool whose validate output warnings.mjs reads and known-warnings.json was written against, read on its real output (test/validate/), with the versions of the schema package and the runtime it carries, and the manifest schema it takes as current. It is never a dependency here: whoever pushes the package runs it themselves, before each push. The platform refuses an upload from a tool older than push_needs (it answered 410 to 0.1.63 on 2026-12-19); manifest.json is written at manifest_schema, which this tool's validate passes with the one known warning.",
+    "version": "0.1.77",
+    "app_schema": "0.41.0",
+    "app_runtime": "0.34.0",
+    "manifest_schema": 4,
     "push_needs": "0.1.77"
   }
 }

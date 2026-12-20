@@ -362,9 +362,9 @@ account of your own there, Node 22 or later, and the platform's command-line too
 kept for it. That tool is in no file of this repository and never runs in CI.
 `platform.json` names under `cli` the version whose `validate` output
 `warnings.mjs` was written against, read on that version's real output
-(`test/validate/`): 0.1.63. Pushing a package needs `push_needs` or later, 0.1.77
-today: the platform answers 410 to an upload from 0.1.63. The output of a newer
-tool's `validate` has not been read here; should it speak otherwise,
+(`test/validate/`): 0.1.77, which carries the manifest schema 4 that
+`manifest.json` is written at. The platform refuses an upload from a tool older
+than `push_needs`. Should a newer tool's `validate` speak otherwise,
 `warnings.mjs` fails rather than pass it, and its `SHAPE` and the files of
 `test/validate/` are what to change.
 
