@@ -239,7 +239,9 @@ rather than drawn with nothing behind it: its source has no `data.connections`,
 `src/i18n/browserEdition.test.ts` names the sentences that edition never shows, by
 what keeps each away, and fails on any other that speaks of My AIs, a server, one AI
 among several, a price, a payment or credits; `e2e-anna/languages.spec.ts` opens the
-screens in the four languages, at 390 and 320 px, and holds them to the same words. A
+screens in the four languages, at 390 and 320 px, and holds them to the same words. Only
+the sentences of Spending named in `OF_ENERGY` (`src/i18n/edition.fixture.ts`) may say a
+price, of Energy, and none of them names money or credits. A
 wording of its own whose common sentence says none of those words is named in the first,
 with what that sentence says wrong: whichever is taken away, a test fails.
 
@@ -1223,6 +1225,7 @@ A sentence that is not true in the browser edition has that edition's own beside
 under `<key>@anna`, in the four languages: it is read there in place of the common one
 (`variantOf`), and never in the self-hosted edition. One is kept only for a sentence
 the browser edition shows (`src/i18n/browserEdition.test.ts` names those it never does).
+That of a count has the forms of the common sentence, under `<key>_one@anna`.
 
 A sentence given a number as `{count}` can have a form for each plural category
 of its language, as `Intl.PluralRules` names them, under `<key>_one` and the like

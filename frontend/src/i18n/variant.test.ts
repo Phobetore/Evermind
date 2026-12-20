@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import en from "./locales/en.json";
 import { translate } from "./translate";
 import { translatorFor, variantOf } from "./variant";
 
@@ -14,6 +15,22 @@ test("the anna edition reads its own wording when there is one, and the common o
 test("the self-hosted edition never reads a variant", () => {
   const known = has(["nav.tagline", "nav.tagline@anna"]);
   expect(variantOf("nav.tagline", "http", known)).toBe("nav.tagline");
+});
+
+test("the self-hosted edition says each sentence the browser edition has its own wording of in the common words", () => {
+  const flatten = (obj: object, prefix = ""): string[] =>
+    Object.entries(obj).flatMap(([key, value]) => (typeof value === "object" ? flatten(value, `${prefix}${key}.`) : [`${prefix}${key}`]));
+  const own = flatten(en).filter((key) => key.endsWith("@anna")).map((key) => key.slice(0, -"@anna".length));
+  expect(own.filter((key) => key.startsWith("spending.")).length).toBeGreaterThan(15);
+  for (const locale of ["en", "fr", "de", "es"] as const) {
+    for (const key of own) {
+      expect(translatorFor(locale, "http")(key), `${locale} ${key}`).toBe(translate(locale, key));
+      // A count of one reads the form the common sentence has for it, never another edition's.
+      const counted = key.replace(/_one$/, "");
+      expect(translatorFor(locale, "http")(counted, { count: 1 }), `${locale} ${counted}`).toBe(translate(locale, counted, { count: 1 }));
+      expect(translatorFor(locale, "anna")(key), `${locale} ${key}`).toBe(translate(locale, `${key}@anna`));
+    }
+  }
 });
 
 test("the display settings say where each edition keeps them", () => {
