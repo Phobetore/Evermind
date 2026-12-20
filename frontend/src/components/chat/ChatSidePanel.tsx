@@ -40,6 +40,7 @@ export function ChatSidePanel({
   busy = false,
   storyCuts = 0,
   spent = null,
+  costUnsaid = 0,
   sentFacts = null,
   takeFocus = false,
   onClose,
@@ -66,6 +67,8 @@ export function ChatSidePanel({
   /** What the conversation has cost, as the last turn's end said it: the line follows it while the
    *  panel is open, and reads its own as it opens. */
   spent?: SpentTotal | null;
+  /** Changes at each end of a turn that did not say it: the line is read again. */
+  costUnsaid?: number;
   /** The facts the last reply was sent with, by their ids; null when it does not say. */
   sentFacts?: readonly string[] | null;
   /** Opened by hand: the focus starts on its close button. */
@@ -1280,7 +1283,7 @@ export function ChatSidePanel({
           sentence="conversation"
           to={`#/spending?cut=conversation&key=${encodeURIComponent(conversation.id)}&per=all`}
           known={spent}
-          reread={memoryEnds}
+          reread={memoryEnds + costUnsaid}
           hideWhenNothing
         />
       </div>

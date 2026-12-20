@@ -202,6 +202,35 @@ test("the conversation panel reads once as it opens, follows each reply without 
   }
 });
 
+test("a reply whose end does not say what the conversation has cost has the panel read it, once", async ({ page, request }) => {
+  const ai = await pricedAi(request, `Unsaid ${stamp()}`);
+  try {
+    const { convo } = await conversationOn(request, ai, { costs: 1000000 });
+    await chat(request, { conversation_id: convo.id, mode: "send", content: "Tell me." });
+    await page.route(`**/api/conversations/${convo.id}/turn`, async (route) => {
+      const response = await route.fetch();
+      const state = await response.json();
+      await route.fulfill({ response, json: state.running ? state : { ...state, spent: null } });
+    });
+    // Wide: the panel beside the story, open while a reply is written.
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(`/#/chat/${convo.id}`);
+    const asked = spendingAsked(page);
+    const panel = await panelReady(page);
+    const lead = panel.locator('a[href^="#/spending"]');
+    const before = await lead.innerText();
+    expect(asked).toHaveLength(1);
+    await page.locator("textarea").first().fill("And then?");
+    await page.locator('button[title="Send"]').click();
+    await expect(lead).not.toHaveText(before, { timeout: 20_000 });
+    await expect(lead).toHaveText(/^This conversation: \$\d+\.\d\d since the start$/);
+    await page.waitForTimeout(500);
+    expect(asked).toHaveLength(2);
+  } finally {
+    await drop(request, ai);
+  }
+});
+
 test("a first read that lands after a turn's end does not bring back an older amount", async ({ page, request }) => {
   const ai = await pricedAi(request, `Late ${stamp()}`);
   try {
