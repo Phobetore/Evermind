@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* The probe's page is built only into its own edition: its classes stay out of every sheet. */
+@source not "../probe";
 
 @theme {
   /* Surfaces — warm aubergine-black, never neutral gray */

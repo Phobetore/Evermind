@@ -115,6 +115,24 @@ describe("a turn, as the host was measured to run one", () => {
     expect(frames[0]).toMatchObject({ event: "run_meta", model: "qwen3.8-flash", max_output_tokens: 700 });
   });
 
+  test("a turn's first frame says the tools granted to it: none, as a text-only session has", async () => {
+    const { stream } = await turn(new FakeHost(new FakeStore()));
+    const frames = await readAll(stream);
+    expect(frames[0]).toMatchObject({ event: "run_meta", granted_tools: [] });
+  });
+
+  test("a refusal carries what the host says with it, as one for credits does", async () => {
+    const store = new FakeStore();
+    const host = new FakeHost(store);
+    const data = { requiredCu: 40, remainingCu: 12, requestedMaxTokens: 65_536 };
+    store.model.queue("stream", { pieces: [], fail: { code: "quota_exceeded", after: -1, data } });
+    store.model.queue("complete", { pieces: [], fail: { code: "quota_exceeded", after: -1 } });
+    const first = host.llm.stream({ messages: [{ role: "user", content: "Hi" }] }, new AbortController().signal, null)[Symbol.asyncIterator]().next();
+    expect(await failure(first)).toMatchObject({ code: "quota_exceeded", data });
+    // Said only when there is something to say.
+    expect(await failure(host.llm.complete({ messages: [{ role: "user", content: "Hi" }] }, null))).not.toHaveProperty("data");
+  });
+
   test("a turn whose window is closed ends at the host and is read back by frames, then by history", async () => {
     const store = new FakeStore();
     store.model.queue("run", { pieces: ["One ", "two ", "three."], firstAfter: 1_000, every: 1_000 });

@@ -21,7 +21,7 @@ export type Script = {
    *  `task_cancelled` come as a frame of their own, any other code as an error frame, then the end.
    *  `transport`: no code at all; in a turn, the window's link drops after `after` pieces while
    *  the host writes on to the end. */
-  fail?: { code: string; message?: string; after: number };
+  fail?: { code: string; message?: string; after: number; data?: Record<string, unknown> };
   usage?: { prompt: number; completion: number; reasoning?: number };
   /** The Energy the host says it took, for a completion or a stream: a turn's never says it. */
   credits?: number;
@@ -102,16 +102,21 @@ const CATALOG: Catalog = {
 /** What the platform throws for a model call: an object with a code and a message. */
 export class ModelError extends Error {
   code: string;
-  constructor(code: string, message = code) {
+  /** What the host says with a refusal, as it documents for one for credits; absent when it says
+   *  nothing more. */
+  declare data?: Record<string, unknown>;
+  constructor(code: string, message = code, data?: Record<string, unknown>) {
     super(message);
     this.code = code;
+    if (data !== undefined) this.data = data;
   }
 }
 
 /** A failure with no code, as a lost connection would be. */
 export const lostLink = () => new Error("The connection to the host was lost.");
 
-const refusal = (code: string, message?: string) => (code === "transport" ? lostLink() : new ModelError(code, message));
+const refusal = (code: string, message?: string, data?: Record<string, unknown>) =>
+  (code === "transport" ? lostLink() : new ModelError(code, message, data));
 
 let counter = 0;
 const uid = (prefix: string) => `${prefix}_${Math.random().toString(36).slice(2, 10)}${(++counter).toString(36)}`;
@@ -251,7 +256,8 @@ export class FakeModel {
     out.push({
       seq: seq++, t: run.at, done: false,
       payload: {
-        event: "run_meta", ...ids, model: served, max_output_tokens: run.maxTokens ?? undefined,
+        // A text-only session: the host grants it no tool, which this frame is documented to say.
+        event: "run_meta", ...ids, model: served, max_output_tokens: run.maxTokens ?? undefined, granted_tools: [],
         thinking: { requested: run.thinking ?? null, effective: { enabled: s.reasons === true } },
       },
     });
@@ -341,7 +347,7 @@ export class FakeModel {
       const runId = String(args.run_id);
       const maxTokens = typeof max === "number" ? max : null;
       const script = filled(this.scriptFor("run", { window, run_id: runId, content, system: session.system, maxTokens }));
-      if (script.fail?.after === -1) throw refusal(script.fail.code, script.fail.message);
+      if (script.fail?.after === -1) throw refusal(script.fail.code, script.fail.message, script.fail.data);
       const root = this.rootNaming(runId);
       const run: RunRecord = {
         window, session: String(args.app_session_uuid), run_id: runId, stream_id: uid("strm"),
@@ -414,7 +420,7 @@ export class FakeModel {
     if (call === "complete" || call === "stream") {
       const request = args.request as LlmRequest;
       const script = filled(this.scriptFor(call, { window, request }));
-      if (script.fail?.after === -1) throw refusal(script.fail.code, script.fail.message);
+      if (script.fail?.after === -1) throw refusal(script.fail.code, script.fail.message, script.fail.data);
       const until = now + script.firstAfter + script.every * Math.max(script.pieces.length - 1, 0);
       const record = { window, mark: (args.mark as string | null) ?? null, request, at: now, until };
       (call === "complete" ? this.completions : this.streams).push(record);
@@ -445,7 +451,7 @@ export class FakeModel {
     const started = this.started.get(id);
     if (!started) throw new ModelError("not_found");
     const s = started.script;
-    if (s.fail) throw refusal(s.fail.code, s.fail.message);
+    if (s.fail) throw refusal(s.fail.code, s.fail.message, s.fail.data);
     return {
       content: { type: "text", text: s.pieces.join("") }, model: started.served, stopReason: s.stop ?? "endTurn",
       usage: usageOf(s), ...(s.credits === undefined ? {} : { _meta: creditsOf(s) }),
