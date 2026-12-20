@@ -28,6 +28,7 @@ import { linesIn, totalFromMeta } from "../metaRules";
 import { dayOf } from "../spendingRules";
 import type { DayMeta, DayRoot, Line } from "../spendLines";
 import { sumsOf } from "../spendStore";
+import { isBlind, type Landing, type Look as Listed } from "./doubles";
 import { begun, instant, kept, openPage, over, type Page } from "./spendPage";
 import { FakeStore, type Fault } from "./store";
 import { prng } from "./storm";
@@ -40,8 +41,6 @@ const START = Date.UTC(2026, 10, 10, 22, 50);
 const ZONE = "Europe/Paris";
 /** How long a page stays silent before another takes its call over. */
 const SILENT = MINUTE;
-/** How long a page may take from its last look to its write: a few calls of the storage, some lost. */
-const BLIND = 5 * SECOND;
 /** By when a call that ended is under a key, if its page was awake and the storage answered it. */
 const KEPT_BY = 3 * MINUTE;
 
@@ -82,17 +81,13 @@ const covers = ({ all, part }: Cleared, { started_at, day }: Began) =>
   (all !== undefined && started_at < all) || (part !== undefined && day < part.before && started_at < part.at);
 
 /** A listing an operation of a page was given, or what it read of the clears. */
-type Look = { prefix: string; seq: number; at: number; noted?: Cleared };
+type Look = Listed & { noted?: Cleared };
 /** One operation of a page, for what it looks at and the calls it ends. `clears`: what vanishes by a write of
  *  it was cleared. */
 type Doing = { looks: Look[]; ends: Set<string>; clears: boolean; full?: boolean };
 /** A call as it left its page, with what its operation had looked at by then: one that hangs lands long
  *  after its page has looked again. */
 type Sent = { call: string; key: string; args: Record<string, unknown>; doing: Doing | undefined; looks: Look[]; fault?: Fault };
-/** A line that ended under a key: by which page, when it landed, and what she had looked at as she sent it.
- *  `alone`: for this call only. */
-type Landing = { key: string; page: Actor; seq: number; at: number; looks: Look[]; alone: () => boolean };
-
 /** What a storm came to: what it broke, and how much of what it is for it played. `full`: clears that found no
  *  room to be noted; `late`: writes that landed after they were given up; `hung`: those that did once their
  *  page had waited twenty minutes. */
@@ -567,17 +562,10 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
     const whole = here.filter(({ line }) => line.outcome !== "running");
     if (!whole.length && wanted(call) && !cleared.has(call.id) && !leftSo(call)) wrong(`I1 the end of ${short} is nowhere`);
     if (whole.length < 2) continue;
-    // Counted twice: let through only if two pages did it, each having looked where the other's line is
-    // before it was there, and one of them just before she wrote.
+    // Counted twice.
     told.doubles++;
-    const [one, two] = whole.map(({ key }) => (ended.get(call.id) ?? []).filter((each) => each.key === key).at(-1)!);
-    const blind = (a: Landing, b: Landing) => {
-      // An operation that ended other calls too looked for each of them.
-      const look = a.looks.filter(({ prefix, seq }) => b.key.startsWith(prefix) && (a.alone() || seq < b.seq)).at(-1);
-      return look !== undefined && look.seq < b.seq ? a.at - look.at : Infinity;
-    };
-    const gaps = [blind(one, two), blind(two, one)];
-    if (whole.length > 2 || one.page === two.page || Math.max(...gaps) === Infinity || Math.min(...gaps) > BLIND) wrong(`I2 ${short} is ended under ${whole.map(({ key }) => key).join(" and ")}`);
+    const ends = whole.map(({ key }) => (ended.get(call.id) ?? []).filter((each) => each.key === key).at(-1)!);
+    if (!isBlind(ends)) wrong(`I2 ${short} is ended under ${whole.map(({ key }) => key).join(" and ")}`);
   }
   for (const { id, key } of forgotten) {
     const line = keys.find((each) => each.key === key)?.root.lines[id];
