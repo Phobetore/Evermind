@@ -130,9 +130,29 @@ function brotliCopies(): Plugin {
   };
 }
 
+type Words = { [key: string]: string | Words };
+
+/** A language file without the sentences the browser edition says in its own words (`<key>@anna`), each
+ *  other as it is. */
+export function withoutAnnaWords<T extends object>(words: T): T {
+  return Object.fromEntries(Object.entries(words as Words)
+    .filter(([key]) => !key.endsWith("@anna"))
+    .map(([key, said]) => [key, typeof said === "object" ? withoutAnnaWords(said) : said])) as T;
+}
+
+/** The language files of the self-hosted edition, which never reads a sentence of the browser edition's own
+ *  (src/i18n/variant.ts): they are left out of its bundle as each file is read. */
+const LANGUAGE_FILE = /[\\/]src[\\/]i18n[\\/]locales[\\/][a-z]+\.json$/;
+const annaWordsLeftOut: Plugin = {
+  name: "evermind-anna-words-left-out",
+  // Before the file is a module: Vite's own JSON plugin comes after.
+  enforce: "pre",
+  transform: (code, id) => (LANGUAGE_FILE.test(id) ? { code: JSON.stringify(withoutAnnaWords(JSON.parse(code) as Words)), map: null } : null),
+};
+
 /** What each edition adds to the build beyond React and Tailwind. Both open on the same first screen. */
 export function editionPlugins(anna: boolean): Plugin[] {
-  return [firstScreenFirst, ...(anna ? [withoutShellTags, withoutIconFiles(), underPlatformPolicy()] : [brotliCopies()])];
+  return [firstScreenFirst, ...(anna ? [withoutShellTags, withoutIconFiles(), underPlatformPolicy()] : [brotliCopies(), annaWordsLeftOut])];
 }
 
 export default defineConfig(({ mode }) => {
