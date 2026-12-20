@@ -505,7 +505,7 @@ async function windowOn(
     import("../turnRoot"), import("../clock"), import("../spendStore"), import("../spentHere"),
   ]);
   page.spendStore = spendStore;
-  writer.owes = spendStore.owes;
+  Object.assign(writer, { owes: spendStore.owes, now: () => host.now() });
   const w: Win = {
     name, data, host, kv, story, sweep, schema, memories, turnRoot, clock, spendStore, spentHere, page: turnRoot.PAGE, device: host.id,
     calls: 0, haltAt: 0, halted: false, writer, troubles: 0, full: null, leafMs: device.leafMs, fast: device.link === null, link: Promise.resolve(),

@@ -5,7 +5,8 @@
  *  S1: a call has one line. Each call the host had, and each one a page still open made, is under a key of the day
  *      it began on, and ended there; no line is of a call nobody made. Let through, each judged for the call at
  *      hand and counted (Excuse):
- *      - one a clear took, or that another page took over, found nowhere and left so, as a clear since covers it;
+ *      - one a clear took, left running when its beginning lands only then, as of a page asleep since; or that
+ *        another page took over, found nowhere and left so, as a clear since covers it;
  *      - one of a page whose link takes more than five seconds for each call of the storage: it creates no key;
  *      - one whose page closed before a write that held its line, or its end, landed, when nobody else can write
  *        it: a pass, a pen or a card; a turn's whose root named it no more, as the page that led it last had let it
@@ -47,6 +48,8 @@ export type Writer = {
   name: string; dead: boolean; slow: boolean;
   /** Whether ends of hers wait for her next write, as the storage refused them. */
   owes: () => boolean;
+  /** Her device's time. */
+  now: () => number;
   /** Its plain calls noted and not sent yet, oldest first, by their mark. */
   toSend: Map<string | null, Called[]>;
   /** How many times its person pressed the pen. */
@@ -57,13 +60,15 @@ export type Writer = {
   key: string | null;
 };
 
-/** What a total was read from: the keys as they were listed, and when that was, in the books' own count. */
-type Read = { seen: Map<string, DayRoot>; order: number };
+/** What a total was read from: the keys as they were listed, when that was in the books' own count, and by the host's
+ *  time and her device's. */
+type Read = { seen: Map<string, DayRoot>; order: number; server: number; device: number };
 
 /** An ask of a turn as its root said it: the page that began it and the last to lead it, its session, and whether the
  *  root says when it left and what it was counted to be. `letGo`: a page had the root name it no more, as the turn
- *  ended or was asked again; or the root went with its conversation while it named it. Null while it does. */
-type Turn = { by: Writer; led: Writer; session: string | null; asked: boolean; letGo: "by a page" | "with its conversation" | null };
+ *  ended or was asked again; or the root went with its conversation while it named it. Null while it does. `told`: the
+ *  last to lead it that had an answer to its write. */
+type Turn = { by: Writer; led: Writer; told: Writer; session: string | null; asked: boolean; letGo: "by a page" | "with its conversation" | null };
 /** A page asking the host how a run stands, and what came of it. */
 type Asked = { by: Writer; at: number; said: "had" | "never had" | "gone" | "asked too late" | "lost" | null };
 /** How long a page waits for that answer as it ends the line of a turn it took over. */
@@ -84,8 +89,9 @@ export type Called = {
   host: "had" | "refused" | null; sent: number;
   /** The writes that were to put its line down: how many left, and when the first landed. */
   left: number; landed: number | null;
-  /** The last clear that took it, when no line of it came since. `ended`: it took it as one that was. */
-  cleared: { by: Writer; ended: boolean; order: number } | null;
+  /** The last clear that took it, when no line of it came since. `ended`: it took it as one that was. And whether its
+   *  beginning landed after that, as of a page that had been asleep: a copy of it, which nobody ends again. */
+  cleared: { by: Writer; ended: boolean; order: number } | null; late: boolean;
 } & Ended;
 
 /** What each page does of the end of a call: one that took its turn over may do it all before the page that made it,
@@ -196,7 +202,7 @@ export class Books {
   }
 
   writer(name: string, link: Link | null): Writer {
-    return { name, dead: false, owes: () => false, slow: link !== null && link.base > TOO_SLOW_MS, toSend: new Map(), pens: 0, reads: new Map(), key: null };
+    return { name, dead: false, owes: () => false, now: () => Date.now(), slow: link !== null && link.base > TOO_SLOW_MS, toSend: new Map(), pens: 0, reads: new Map(), key: null };
   }
 
   /** The modules of a page that make calls and write lines, seen: each does what it does. */
@@ -262,7 +268,13 @@ export class Books {
     for (const call of ["get", "set", "delete", "list"] as const) {
       const through = storage[call] as (asked: object) => Promise<unknown>;
       (storage as unknown as Record<string, unknown>)[call] = (asked: { key?: string; prefix?: string }) => {
-        if (!/^(spend\/|meta\/spending$)/.test(asked.key ?? asked.prefix ?? "")) return through(asked);
+        const at = asked.key ?? asked.prefix ?? "";
+        if (call === "set" && /^t\/[^/]+$/.test(at)) {
+          const answer = through(asked);
+          answer.then(() => this.told(writer, at), () => {});
+          return answer;
+        }
+        if (!/^(spend\/|meta\/spending$)/.test(at)) return through(asked);
         const its = this.leaves(writer, call, asked);
         const answer = through(asked);
         if (its) answer.then(() => (its.failed = false), () => (its.failed = true));
@@ -329,7 +341,7 @@ export class Books {
     const mark = markOf(who);
     const its: Called = {
       id, by, purpose: who.purpose, mark, conversation: who.conversation_id, attempt, day, made: ++this.order, host: null, sent: 0, left: 0,
-      landed: null, cleared: null, ...this.ending(id),
+      landed: null, cleared: null, late: false, ...this.ending(id),
     };
     this.trace?.(`  ${by.name} makes ${short(id)} ${who.purpose} ${attempt} under ${mark?.slice(0, 12)}\n`);
     if (this.calls.has(id)) this.wrong(`S6 ${short(id)} is made twice, the second time by ${by.name}`);
@@ -350,8 +362,14 @@ export class Books {
     if (!turn) return;
     // A page that closed as her takeover was on its way had the turn all the same, and did nothing of it.
     if (writer.dead && !this.ending(turn.run_id).closed.has(writer)) this.ending(turn.run_id).closed.set(writer, "under way");
-    const its = this.turns.get(turn.run_id) ?? { by: writer, led: writer, session: null, asked: false, letGo: null };
+    const its = this.turns.get(turn.run_id) ?? { by: writer, led: writer, told: writer, session: null, asked: false, letGo: null };
     this.turns.set(turn.run_id, Object.assign(its, { led: writer, session: turn.session, asked: turn.asked !== undefined }));
+  }
+
+  /** A page is answered that it wrote the root of a turn: it knows that it leads the one it names. */
+  private told(writer: Writer, key: string): void {
+    const its = this.turns.get(this.naming.get(key) ?? "");
+    if (its?.led === writer) its.told = writer;
   }
 
   /** What the host answered a page that asked how a run stands: null while it has not. */
@@ -459,6 +477,7 @@ export class Books {
         const made = this.calls.get(id);
         if (made) {
           made.landed ??= this.order;
+          made.late = !isOver(line) && made.cleared?.ended === true;
           made.cleared = null;
         } else if (!this.perhapsNeverSent(writer, id)) this.wrong(`S1 ${writer.name} puts ${short(id)} under ${key}, a call nobody made`);
         const drew = this.drawnBy.get(key);
@@ -492,12 +511,12 @@ export class Books {
     return began !== null && this.store.now() - began < RUNNING_AT_MOST_MS - CLOCK_RTT_MAX_MS;
   }
 
-  /** The lines of a conversation that count now, as a total reads them from these keys. */
-  private counted(roots: ReadonlyMap<string, DayRoot>, conversation: string, at: number): Map<string, Line> {
+  /** The lines of a conversation that count at some time, as a total reads them from these keys. */
+  private counted(roots: ReadonlyMap<string, DayRoot>, conversation: string, server: number, device = server): Map<string, Line> {
     const taken = new Set([...roots.values()].flatMap((root) => root.taken));
     return new Map([...roots.values()].flatMap(({ lines }) => Object.values(lines))
       .filter((line) => line.conversation_id === conversation && (isOver(line) || !taken.has(line.id)))
-      .map((line) => staleOf(line, at, at)).filter(isOver).map((line) => [line.id, line]));
+      .map((line) => staleOf(line, server, device)).filter(isOver).map((line) => [line.id, line]));
   }
 
   /** Whether a call for this conversation is under a key. */
@@ -507,7 +526,7 @@ export class Books {
   /** What a work that reads a conversation's total looks at; `read` once it was told one. */
   reading(writer: Writer, conversation: string): { work: Work; read: () => void } {
     const its = work({ seen: new Map() });
-    return { work: its, read: () => void writer.reads.set(conversation, { seen: its.seen!, order: ++this.order }) };
+    return { work: its, read: () => void writer.reads.set(conversation, { seen: its.seen!, order: ++this.order, server: this.store.now(), device: writer.now() }) };
   }
 
   /** No number said of Spending is below nothing, or none at all. A nothing with a sign is shown with it. */
@@ -566,7 +585,7 @@ export class Books {
       const ended = its.filter(({ line }) => isOver(line));
       const running = its.filter(({ line }) => !isOver(line));
       if (!ended.length) {
-        const why = this.whyUnwritten(call, false);
+        const why = call.late ? "cleared" : this.whyUnwritten(call, false);
         if (why) excuse(`left running: ${why}`);
         else this.wrong(`S1 ${said} is never ended, under ${running.map(({ key }) => key).join(" and ")}: ${call.ends.length} ends, ${how(call)}`);
       }
@@ -619,7 +638,9 @@ export class Books {
       const its = call.ends.filter(({ by }) => by === writer);
       return its.length > 0 && its.every((end) => end.over < Infinity && end.standing === null && !end.refused && (end.how.begun === true || covered(end)));
     };
-    const owing = [...new Set([turn?.led ?? call.by, ...call.saidOver.keys()])].filter((writer) => !owesNone(writer));
+    // Nor does one whose takeover landed with its answer lost, when the root went before she read it again.
+    const led = turn ? (went ? turn.told : turn.led) : call.by;
+    const owing = [...new Set([led, ...call.saidOver.keys()])].filter((writer) => !owesNone(writer));
     if (!owing.length) return call.ends.some((end) => owesNone(end.by) && covered(end)) ? "left to a clear" : null;
     const tooSlow = ({ slow }: Writer) => nowhere && slow;
     if (!owing.every((writer) => tooSlow(writer) || (writer.dead && !["late", "over", undefined].includes(call.closed.get(writer))))) return null;
@@ -643,9 +664,8 @@ export class Books {
       this.wrong(`${where}, and it never read it`);
       return [];
     }
-    const now = this.store.now();
-    const there = this.counted(this.roots, conversation, now);
-    const hers = this.counted(read.seen, conversation, now);
+    const there = this.counted(this.roots, conversation, this.store.now());
+    const hers = this.counted(read.seen, conversation, read.server, read.device);
     for (const call of this.calls.values()) {
       // She counts her own as it ended, and one she took over as it was kept.
       for (const { by, line, how, order, standing } of call.ends) {
@@ -662,7 +682,11 @@ export class Books {
       const counted = hers.get(id);
       const said = `${where}: ${short(id)} (${line.purpose} of ${(by as Writer).name})`;
       if (counted) {
-        if (counted.cost !== line.cost) this.wrong(`${said} counts for ${counted.cost}, and is kept at ${line.cost}`);
+        if (counted.cost === line.cost) continue;
+        // Counted as stopped while it was under way, as her device's clock may be hours off: its end is what she never heard.
+        const left = [...read.seen.values()].some(({ lines }) => lines[id]?.outcome === "running");
+        if (left && by !== writer && line.purpose === "pen") why.add("a pen of another window");
+        else this.wrong(`${said} counts for ${counted.cost}, and is kept at ${line.cost}`);
       } else if (by !== writer && line.purpose === "pen") why.add("a pen of another window");
       else if (by !== writer && made < read.order && ![...read.seen.values()].some(({ lines }) => id in lines)) why.add("a line not there yet");
       else this.wrong(`${said} is missing from it`);
