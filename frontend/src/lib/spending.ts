@@ -171,6 +171,12 @@ export function spendingShown(source: Pick<DataSource, "spending">): boolean {
   return source.spending !== undefined;
 }
 
+/** Whether the page itself keeps what was spent, a few keys a day (the browser edition): what a server
+ *  does in one request then takes it many, and what waits for it has to show that it goes. */
+export function keptByThePage(source: Pick<DataSource, "edition"> = data): boolean {
+  return source.edition === "anna";
+}
+
 /** A sum of amounts, to the millionth as the server writes them: 1.43 + 0.01 is 1.44. */
 const summed = (a: number, b: number) => Math.round((a + b) * 1e6) / 1e6;
 

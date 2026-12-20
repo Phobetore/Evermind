@@ -1,8 +1,9 @@
+import { LoadFailure } from "@/components/ui/LoadFailure";
 import { Sheet } from "@/components/ui/Sheet";
 import { data } from "@/data";
 import { useI18n } from "@/i18n/I18nProvider";
 import { describeError } from "@/lib/errors";
-import { FIRST_DAY, LAST_DAY, localDate } from "@/lib/spending";
+import { FIRST_DAY, keptByThePage, LAST_DAY, localDate } from "@/lib/spending";
 import { dayMonth } from "@/lib/utils";
 import { Loader2 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -22,13 +23,16 @@ export function ClearSheet({ onClose, onCleared }: { onClose(): void; onCleared(
   const [day, setDay] = useState("");
   const [counted, setCounted] = useState<Counted | null>(null);
   const [clearing, setClearing] = useState(false);
-  const [failure, setFailure] = useState<{ error: unknown } | null>(null);
+  // `count`: the count that failed, when it is not the clear.
+  const [failure, setFailure] = useState<{ error: unknown; count?: string } | null>(null);
+  const [tries, setTries] = useState(0);
 
   // The choice made, the server counts what it would take; an older count is dropped.
   const asked = useRef(0);
   // A day the server does not read is no choice: nothing is asked for it.
   const before = what === "before" && /^\d{4}-\d{2}-\d{2}$/.test(day) && day >= FIRST_DAY && day <= LAST_DAY ? day : undefined;
   const chosen = what === "all" || before !== undefined;
+  const count = `${what}/${before ?? ""}/${tries}`;
   useEffect(() => {
     const mine = ++asked.current;
     if (!chosen) return;
@@ -38,10 +42,15 @@ export function ClearSheet({ onClose, onCleared }: { onClose(): void; onCleared(
         setCounted(answer);
         setFailure(null);
       },
-      (error) => mine === asked.current && setFailure({ error }),
+      (error) => mine === asked.current && setFailure({ error, count }),
     );
-  }, [spending, chosen, before]);
+  }, [spending, chosen, before, count]);
   const shown = chosen ? counted : null;
+  // Counted by a server, the calls come at once. Counted by the page, they are a listing of all there is:
+  // it shows that it counts, and what fails can be asked for again, where a choice already made could not.
+  const here = keptByThePage();
+  const uncounted = here && failure !== null && failure.count === count;
+  const counting = here && chosen && !shown && !uncounted;
 
   async function clear() {
     setClearing(true);
@@ -70,7 +79,7 @@ export function ClearSheet({ onClose, onCleared }: { onClose(): void; onCleared(
   const radio = "size-[20px] shrink-0 accent-ember-500";
 
   return (
-    <Sheet title={t("spending.clear.title")} onClose={onClose} alert={failure && describeError(failure.error, t)}>
+    <Sheet title={t("spending.clear.title")} onClose={onClose} alert={failure && !(here && failure.count !== undefined) ? describeError(failure.error, t) : null}>
       <fieldset className="flex flex-col gap-3">
         <legend className="sr-only">{t("spending.clear.title")}</legend>
         <label className="flex min-h-11 items-center gap-3 text-sm">
@@ -115,7 +124,13 @@ export function ClearSheet({ onClose, onCleared }: { onClose(): void; onCleared(
           />
         </div>
       </fieldset>
-      <p id={`${ids}-said`} aria-live="polite" className="mt-4 min-h-5 text-sm text-parchment-dim">{said}</p>
+      {uncounted
+        ? <div id={`${ids}-said`} className="mt-4"><LoadFailure error={failure.error} onRetry={() => setTries(tries + 1)} /></div>
+        : (
+          <p id={`${ids}-said`} aria-live="polite" aria-busy={counting || undefined} className="mt-4 min-h-5 text-sm text-parchment-dim">
+            {counting ? <span className="text-mist animate-pulse-soft">{t("common.loading")}</span> : said}
+          </p>
+        )}
       <div className="mt-4 flex flex-wrap justify-end gap-3">
         <button type="button" className="btn btn-ghost" onClick={onClose}>{t("common.cancel")}</button>
         <button

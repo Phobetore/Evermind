@@ -1,12 +1,18 @@
 import { Modal } from "@/components/ui/Modal";
 import { useT } from "@/i18n/useT";
+import { describeError } from "@/lib/errors";
 import { oneQuestion, type Asked as AskedOf } from "@/lib/question";
+import { clsx } from "clsx";
+import { Loader2 } from "lucide-react";
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router";
 
 // details: shown under the question, which stays a string: it is the box's title and its name.
 // cancel: the word for the no, where "Cancel" would say the wrong thing.
-type Options = { action: string; danger?: boolean; details?: React.ReactNode; cancel?: string };
+// work: what the yes does, where it may take long: the box stays while it goes, shows that it does and
+// hears nothing, then answers yes. One that fails says so there, and can be asked again or left. The page
+// left meanwhile, it goes on to its end all the same.
+type Options = { action: string; danger?: boolean; details?: React.ReactNode; cancel?: string; work?: () => Promise<unknown> };
 type Ask = (question: string, options: Options) => Promise<boolean>;
 type Asked = AskedOf<Options>;
 
@@ -14,6 +20,9 @@ type Asked = AskedOf<Options>;
  *  pointer, and on some screens that button comes up where the one that opened it was: the second
  *  press of a double tap or a double click would be a yes to a question nobody has read. */
 const DEAF_MS = 500;
+
+/** A button of the box while its yes is being done, as a disabled one is drawn. */
+const HELD = "cursor-not-allowed opacity-45";
 
 const ConfirmContext = createContext<{ ask: Ask; drop: () => void } | null>(null);
 
@@ -57,8 +66,26 @@ export function DropQuestionOnLeave() {
   return null;
 }
 
-function ConfirmBox({ question, action, danger, details, cancel: no, settle }: Asked) {
+function ConfirmBox({ question, action, danger, details, cancel: no, work, settle }: Asked) {
   const t = useT();
+  const [working, setWorking] = useState(false);
+  const [failure, setFailure] = useState<{ error: unknown } | null>(null);
+  const refuse = () => {
+    if (!working) settle(false);
+  };
+  async function accept() {
+    if (working) return;
+    if (!work) return settle(true);
+    setWorking(true);
+    setFailure(null);
+    try {
+      await work();
+      settle(true);
+    } catch (error) {
+      setFailure({ error });
+      setWorking(false);
+    }
+  }
   const cancel = useRef<HTMLButtonElement>(null);
   // When the box was first drawn, on the clock of an event's own timeStamp; never, until it is.
   const drawn = useRef(Infinity);
@@ -94,24 +121,38 @@ function ConfirmBox({ question, action, danger, details, cancel: no, settle }: A
   }, [details, said]);
 
   return (
-    <Modal title={question} role="alertdialog" onClose={() => settle(false)} describedBy={describedBy}>
-      {details && <div ref={under} id={said} className="mb-4 min-w-0 space-y-1 text-sm text-mist [overflow-wrap:anywhere]">{details}</div>}
+    <Modal title={question} role="alertdialog" onClose={refuse} held={working} describedBy={describedBy}>
+      {details && <div ref={under} id={said} inert={working} className="mb-4 min-w-0 space-y-1 text-sm text-mist [overflow-wrap:anywhere]">{details}</div>}
+      {failure && (
+        <p role="alert" className="mb-4 rounded-lg border border-blood/40 bg-blood/10 px-3 py-2 text-sm text-blood break-words hyphens-auto [hyphenate-limit-chars:10]">
+          {describeError(failure.error, t)}
+        </p>
+      )}
       {/* The word for what is confirmed can be a sentence, wider than a phone in some languages:
           the buttons go one under the other, then their words break, before either leaves the box. */}
       <div className="flex flex-wrap justify-end gap-2">
-        <button ref={cancel} className="btn btn-ghost min-w-0 whitespace-normal break-words" onClick={() => settle(false)}>
+        {/* Held, not disabled: the button pressed keeps the focus, for what failed to be asked again from it. */}
+        <button
+          ref={cancel}
+          className={clsx("btn btn-ghost min-w-0 whitespace-normal break-words", working && HELD)}
+          aria-disabled={working || undefined}
+          onClick={refuse}
+        >
           {no ?? t("common.cancel")}
         </button>
         <button
-          className={`btn min-w-0 whitespace-normal break-words ${danger ? "btn-danger" : "btn-primary"}`}
+          className={clsx("btn min-w-0 whitespace-normal break-words", danger ? "btn-danger" : "btn-primary", working && HELD)}
+          aria-disabled={working || undefined}
+          aria-busy={working || undefined}
           // Only the yes waits: Cancel, Escape, the cross and a click outside are heard at once. The
           // press's own time, not the time it is handled: on a busy page a press made inside the
           // half second is handled after it. A click no pointer made (detail 0: Enter or Space, or a
           // screen reader's) is heard at once: the deaf time guards against a pointer's second
           // press, and from the keyboard the focus on Cancel already does, since reaching this
           // button takes a move made after the box is there.
-          onClick={(event) => (event.detail === 0 || event.timeStamp - drawn.current >= DEAF_MS) && settle(true)}
+          onClick={(event) => (event.detail === 0 || event.timeStamp - drawn.current >= DEAF_MS) && accept()}
         >
+          {working && <Loader2 className="size-[16px] shrink-0 animate-spin" aria-hidden />}
           {action}
         </button>
       </div>

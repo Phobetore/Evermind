@@ -3,14 +3,14 @@ import { Sheet, SheetWait } from "@/components/ui/Sheet";
 import { data, DataError, type AiSaved, type Cut, type ModelUpdate, type SpendingQuery } from "@/data";
 import { useI18n } from "@/i18n/I18nProvider";
 import { describeError } from "@/lib/errors";
-import { amountText, duringText, measuredText, moneyText, type Period } from "@/lib/spending";
+import { amountText, duringText, keptByThePage, measuredText, moneyText, type Period } from "@/lib/spending";
 import { isolated } from "@/lib/utils";
 import { PriceFields } from "@/components/ai/PriceFields";
 import type {
   Ai, SpendingDetail, SpendingDetailOfCard, SpendingDetailOfConversation, SpendingDetailOfModel, SpendingDetailOfUse,
   SpendingModelLine, SpendingSources,
 } from "@/types";
-import { X } from "lucide-react";
+import { Loader2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cardName, conversationName, type Opened } from "./CutList";
 
@@ -164,6 +164,7 @@ export function LineDetail({ line, range, per, since, currency, beside, reread, 
         {line.cut !== "model" && line.cut !== "use" && line.key !== "" && (detail as SpendingDetailOfCard).deleted && named && (
           <div className="flex flex-col items-start gap-1">
             <button type="button" className="btn btn-ghost max-w-full whitespace-normal !py-1.5 text-sm" disabled={forgetting} onClick={forget}>
+              {forgetting && keptByThePage() && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
               {t("spending.forget")}
             </button>
             {forgetError && <p role="alert" className="text-sm text-blood">{forgetError}</p>}

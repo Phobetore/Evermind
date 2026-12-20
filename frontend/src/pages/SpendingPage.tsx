@@ -8,12 +8,12 @@ import { data, type Cut, type SpendingQuery } from "@/data";
 import { useI18n } from "@/i18n/I18nProvider";
 import { describeError } from "@/lib/errors";
 import {
-  daysOf, decimalOfDevice, keepPeriod, keptPeriod, localDate, moneyText, PERIODS, rangeOf, spendingShown, type Period,
+  daysOf, decimalOfDevice, keepPeriod, keptByThePage, keptPeriod, localDate, moneyText, PERIODS, rangeOf, spendingShown, type Period,
 } from "@/lib/spending";
 import { dayMonth, downloadBlob, isolated } from "@/lib/utils";
 import type { Spending } from "@/types";
 import { clsx } from "clsx";
-import { ArrowLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, ChevronRight, Loader2 } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router";
 
@@ -106,6 +106,10 @@ function SpendingView() {
   const [hint, setHint] = useState<Opened | null>(null);
   const [clearing, setClearing] = useState(false);
   const [toast, setToast] = useState<{ text: string; at: number } | null>(null);
+  // The file being made, and what refused the last one: said only where the page makes it itself, from
+  // each call of the period.
+  const [filing, setFiling] = useState(false);
+  const [unfiled, setUnfiled] = useState<{ error: unknown } | null>(null);
   // Each read of everything again: a line opened reads itself again with it.
   const [reads, setReads] = useState(0);
   // The day the page was opened, or read again: the periods end on it.
@@ -259,13 +263,21 @@ function SpendingView() {
   }
 
   async function exportFile() {
+    const here = keptByThePage();
+    if (here) {
+      setFiling(true);
+      setUnfiled(null);
+    }
     try {
       const { blob, filename } = await spending.exportCsv({ from, to }, { decimal: decimalOfDevice() });
       downloadBlob(blob, filename);
       say(t("spending.exported", { name: filename }));
     } catch (error) {
-      say(describeError(error, t));
+      // After a wait, a word in passing would go unread.
+      if (here) setUnfiled({ error });
+      else say(describeError(error, t));
     }
+    setFiling(false);
   }
 
   function cleared(deleted: number) {
@@ -437,9 +449,14 @@ function SpendingView() {
       </details>
 
       <div className="flex flex-wrap gap-3">
-        <button type="button" className="btn btn-ghost max-w-full whitespace-normal" onClick={exportFile}>{t("spending.export")}</button>
+        <button type="button" className="btn btn-ghost max-w-full whitespace-normal" disabled={filing} aria-busy={filing || undefined} onClick={exportFile}>
+          {filing && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+          {t("spending.export")}
+        </button>
         <button type="button" className="btn btn-ghost max-w-full whitespace-normal" onClick={() => setClearing(true)}>{t("spending.clear.open")}</button>
       </div>
+
+      {unfiled && <p role="alert" className="-mt-3 text-sm text-blood [overflow-wrap:anywhere]">{describeError(unfiled.error, t)}</p>}
 
       {/* The page's word in passing, at its foot: there before it has anything to say, as a screen
           reader only hears a change. */}

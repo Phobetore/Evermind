@@ -141,6 +141,36 @@ export async function conversationWith(page: Page, said: string[], fields: Recor
   return { ...read, messages: read.messages ?? [] };
 }
 
+/** Four calls a day for `days` days, today the last, kept as the page that made them would have: for this
+ *  conversation, whose last is at a price nobody knows; for another that is deleted, by a model that is
+ *  free; and for a card not saved yet. A reply takes a little more each day. */
+export function spent(page: Page, { id, title, character }: { id: string; title: string; character: { id: string; name: string } }, days = 30) {
+  return seed(page, async ({ spend }, { id, title, character, days }) => {
+    const here = { conversation_id: id, conversation_title: title, card_id: character.id, card_name: character.name };
+    const gone = { conversation_id: "0".repeat(32), conversation_title: "Long gone", card_id: "1".repeat(32), card_name: "Serana" };
+    const nobody = { conversation_id: null, conversation_title: null, card_id: null, card_name: null };
+    const two = (n: number) => String(n).padStart(2, "0");
+    for (let back = days - 1; back >= 0; back--) {
+      const now = new Date();
+      const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - back, 0, 5);
+      const day = `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+      const calls = [
+        { ...here, purpose: "reply", model_id: "qwen3.8-flash", model_name: "Qwen 3.8 Flash", cost: 41.35 + (days - back) / 100, cost_source: "computed", price_in: 129, price_out: 405 },
+        { ...here, purpose: "pen", model_id: "unlisted-model", model_name: null, cost: null, cost_source: "none", price_in: null, price_out: null },
+        { ...gone, purpose: "reply", model_id: "fake-free", model_name: "Fake Free", cost: 0, cost_source: "computed", price_in: 0, price_out: 0 },
+        { ...nobody, purpose: "card", job_id: "job-1", model_id: "qwen3.8-flash", model_name: "Qwen 3.8 Flash", cost: 0.31, cost_source: "reported", price_in: 129, price_out: 405 },
+      ];
+      await Promise.all(calls.map((call, n) => spend.end({
+        id: crypto.randomUUID().replace(/-/g, ""), day, attempt: 0, outcome: "whole", card_kind: "character", job_id: null, message_id: null, variant: null,
+        started_at: new Date(date.getTime() + n * 1_000).toISOString().replace("Z", "+00:00"), server_at: null,
+        ended_at: new Date(date.getTime() + n * 1_000 + 900).toISOString().replace("Z", "+00:00"),
+        model_asked: call.model_id, model_served: call.model_id, tokens_in: 2_000, tokens_out: 80, tokens_reasoning: 12, tokens_source: "server",
+        price_source: call.price_in === null ? null : "read", currency: "energy", cut: false, usage_raw: null, ...call,
+      } as never)));
+    }
+  }, { id, title, character, days });
+}
+
 /** Gives this card a portrait drawn in the page, through the store, as the form would. */
 export function withPortrait(page: Page, characterId: string) {
   return seed(page, async ({ data }, id) => {

@@ -1,11 +1,40 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { answer, makeConversation, open, openTab, scriptModel } from "./fixtures";
+import { answer, makeConversation, open, openTab, scriptModel, spent, storedUnder } from "./fixtures";
 
 /** What the calls of this edition cost, in Energy: said beside the conversation they were for, reply after
  *  reply, and kept once it is deleted, under no name when that is asked for. */
 
 /** 0.303354 Energy, for these counts at the price the stand-in host lists. */
 const counted = { pieces: ["Fresh ", "bread."], firstAfter: 300, usage: { prompt: 2_091, completion: 83 } };
+
+/** The storage in this page: it answers nothing about Spending until it is `released`; or it `refuses`, as
+ *  full, what would write it, or as unreachable what would list it; or it does as it should. */
+async function storage(page: Page, does: "waits" | "isFull" | "isGone" | "answers"): Promise<void> {
+  await page.evaluate((does) => {
+    const { host } = window.evermindFake!;
+    const held = window as unknown as { released?: () => void; asked: string[] };
+    const wait = does === "waits" ? new Promise<void>((resolve) => (held.released = resolve)) : undefined;
+    held.asked = [];
+    host.beforeCall = (call, key) => {
+      held.asked.push(`${call} ${key}`);
+      if (!key.startsWith("spend/")) return;
+      if (does === "isFull" && call === "set") host.failNext("set", "quota_exceeded");
+      if (does === "isGone" && call === "list") host.failNext("list", "transport");
+      return wait;
+    };
+  }, does);
+}
+const released = (page: Page) => page.evaluate(() => (window as unknown as { released: () => void }).released());
+/** What the page has asked of the storage since it was last told what to do. */
+const asked = (page: Page) => page.evaluate(() => (window as unknown as { asked: string[] }).asked);
+/** A press where the element is, whether or not it hears one. */
+const press = (button: Locator) => button.click({ force: true });
+
+async function conversationSpent(page: Page, days: number) {
+  const convo = await makeConversation(page);
+  await spent(page, { id: convo.id, title: convo.title ?? "", character: { id: convo.character_id, name: "Vane" } }, days);
+  return convo;
+}
 
 const opener = (page: Page) => page.getByRole("button", { name: "Conversation memory and settings" });
 const closer = (page: Page) => page.getByRole("button", { name: "Close panel" });
@@ -100,4 +129,212 @@ test("a panel left open follows a reply reloaded then stopped, and what another 
   await expect(page.locator("[data-message-id]")).toHaveCount(9);
   await send(page, "Five.", 11);
   expect(await moved(three + one + 0.1) - three).toBeCloseTo(2 * one, 1);
+});
+
+test("a conversation deleted without its name shows that it goes for as long as it takes, hears nothing meanwhile, and is gone when its window is", async ({ page }) => {
+  const convo = await conversationSpent(page, 20);
+  await open(page, "/chat");
+  const row = page.locator(`main a[href$="/chat/${convo.id}"]`);
+  const box = page.getByRole("alertdialog");
+  const tick = box.getByRole("checkbox");
+  const yes = box.getByRole("button").last();
+  await row.getByRole("button", { name: "Delete", exact: true }).click();
+  await box.locator("label").click();
+  await expect(tick).toBeChecked();
+  await storage(page, "waits");
+  await page.waitForTimeout(600);
+  await yes.click();
+  await expect(yes).toHaveAttribute("aria-busy", "true");
+  await expect(yes.locator("svg")).toBeVisible();
+  await expect.poll(() => asked(page)).toContain("list spend/");
+  const once = await asked(page);
+  // Neither the yes again, the no, the tick, the cross, Escape nor a press beside it.
+  await press(yes);
+  await press(box.getByRole("button", { name: "Cancel" }));
+  await press(box.locator("label"));
+  await press(box.getByRole("button", { name: "Close" }));
+  for (let n = 0; n < 3; n++) await page.keyboard.press("Escape");
+  await page.mouse.click(4, 4);
+  await expect(box).toBeVisible();
+  await expect(tick).toBeChecked();
+  await expect(row).toBeAttached();
+  expect(await asked(page)).toEqual(once);
+  await released(page);
+  await expect(box).toHaveCount(0);
+  await expect(row).toHaveCount(0);
+  await storage(page, "answers");
+  await open(page, "/spending?cut=conversation");
+  await expect(page.locator("[data-cut-list]")).toContainText("Deleted conversation");
+});
+
+for (const what of ["conversation", "card"] as const) {
+  test(`a ${what} whose name cannot be taken away says so in its window, is not deleted, and can be asked again`, async ({ page }) => {
+    const convo = await conversationSpent(page, 3);
+    const row = page.locator(`main a[href$="/chat/${convo.id}"]`);
+    const remove = row.getByRole("button", { name: "Delete", exact: true });
+    const deletes = what === "conversation" ? remove : page.getByRole("button", { name: "Delete", exact: true });
+    await open(page, what === "conversation" ? "/chat" : `/characters/${convo.character_id}/edit`);
+    const box = page.getByRole("alertdialog");
+    await deletes.click();
+    await box.locator("label").click();
+    await storage(page, "isFull");
+    await page.waitForTimeout(600);
+    const yes = box.getByRole("button").last();
+    await yes.click();
+    await expect(box.getByRole("alert")).toContainText("Your storage is full.");
+    await expect(yes).not.toHaveAttribute("aria-busy", "true");
+    expect(await storedUnder(page, `c/${convo.id}`)).not.toEqual([]);
+    await answer(page, false);
+    if (what === "conversation") await expect(row).toBeVisible();
+    else await expect(page).toHaveURL(/\/edit$/);
+    await open(page, `/chat/${convo.id}`);
+    await expect(page.locator("[data-message-id]")).toHaveCount(1);
+
+    // Asked again with room made, the window of the failure still open.
+    await open(page, what === "conversation" ? "/chat" : `/characters/${convo.character_id}/edit`);
+    await deletes.click();
+    await box.locator("label").click();
+    await storage(page, "isFull");
+    await page.waitForTimeout(600);
+    await yes.click();
+    await expect(box.getByRole("alert")).toBeVisible();
+    await storage(page, "answers");
+    await yes.click();
+    await expect(box).toHaveCount(0);
+    await expect.poll(() => storedUnder(page, `c/${convo.id}`)).toEqual([]);
+    if (what === "card") await expect(page).not.toHaveURL(/\/edit$/);
+  });
+}
+
+test("the file shows that it is being made, says what refuses it until it is asked again, and comes", async ({ page }) => {
+  await conversationSpent(page, 3);
+  await open(page, "/spending");
+  await expect(page.locator("[data-total]")).toContainText("Energy");
+  const file = page.getByRole("button", { name: "Export (CSV)" });
+  await storage(page, "waits");
+  await file.click();
+  await expect(file).toHaveAttribute("aria-busy", "true");
+  await expect(file.locator("svg")).toBeVisible();
+  // Asked once, however often it is pressed.
+  const files: string[] = [];
+  page.on("download", (download) => files.push(download.suggestedFilename()));
+  await press(file);
+  const came = page.waitForEvent("download");
+  await released(page);
+  expect((await came).suggestedFilename()).toMatch(/^evermind-spending-.*\.csv$/);
+  await expect(page.getByRole("status")).toContainText("File saved:");
+  await expect(file).not.toHaveAttribute("aria-busy", "true");
+  expect(files).toHaveLength(1);
+
+  await storage(page, "isGone");
+  await file.click();
+  const refused = page.getByRole("alert").filter({ hasText: "Anna's storage is not answering." });
+  await expect(refused).toBeVisible();
+  // Longer than a word in passing stays.
+  await page.waitForTimeout(4_500);
+  await expect(refused).toBeVisible();
+  await storage(page, "answers");
+  const again = page.waitForEvent("download");
+  await file.click();
+  await again;
+  await expect(refused).toHaveCount(0);
+});
+
+test("Spending since the start shows that it is read, and says what refuses it with a way to read it again", async ({ page }) => {
+  await conversationSpent(page, 3);
+  await open(page, "/spending?per=30");
+  const total = page.locator("[data-total]");
+  await expect(total).toContainText("Energy");
+  await storage(page, "waits");
+  await page.getByRole("button", { name: "Since the start" }).click();
+  await expect(page.locator("main [aria-busy=true]")).toContainText("Loading…");
+  await expect(total).toHaveCount(0);
+  await released(page);
+  await expect(total).toBeVisible();
+
+  await storage(page, "isGone");
+  await page.getByRole("button", { name: "7 days" }).click();
+  const refused = page.getByRole("alert").filter({ hasText: "Anna's storage is not answering." });
+  await expect(refused).toBeVisible();
+  await expect(total).toHaveCount(0);
+  await storage(page, "answers");
+  await refused.getByRole("button", { name: "Reload" }).click();
+  await expect(total).toBeVisible();
+  await expect(refused).toHaveCount(0);
+});
+
+test("a clear shows that it counts, and says what refuses the count with a way to ask for it again", async ({ page }) => {
+  await conversationSpent(page, 3);
+  await open(page, "/spending");
+  await expect(page.locator("[data-total]")).toContainText("Energy");
+  const sheet = page.getByRole("dialog");
+  const clear = sheet.getByRole("button", { name: "Clear", exact: true });
+  await page.getByRole("button", { name: "Clear the history…" }).click();
+  await storage(page, "waits");
+  await sheet.getByRole("radio", { name: "Everything" }).click();
+  await expect(sheet.locator("[aria-busy=true]")).toContainText("Loading…");
+  await expect(clear).toBeDisabled();
+  await released(page);
+  await expect(sheet).toContainText("12 calls, from");
+  await expect(sheet).toContainText("Your conversations and your characters stay as they are.");
+  await expect(sheet.locator("[aria-busy=true]")).toHaveCount(0);
+  await expect(clear).toBeEnabled();
+
+  await sheet.getByRole("button", { name: "Cancel" }).click();
+  await storage(page, "isGone");
+  await page.getByRole("button", { name: "Clear the history…" }).click();
+  await sheet.getByRole("radio", { name: "Everything" }).click();
+  await expect(sheet.getByRole("alert")).toContainText("Anna's storage is not answering.");
+  await expect(clear).toBeDisabled();
+  await storage(page, "answers");
+  await sheet.getByRole("alert").getByRole("button", { name: "Reload" }).click();
+  await expect(sheet).toContainText("12 calls, from");
+  await expect(sheet.getByRole("alert")).toHaveCount(0);
+});
+
+test("the name a deleted conversation left shows that it goes, and says what keeps it", async ({ page }) => {
+  await conversationSpent(page, 3);
+  await open(page, "/spending?cut=conversation");
+  await page.locator("[data-cut-list]").getByRole("button", { name: /Long gone/ }).click();
+  const forget = page.getByRole("button", { name: "Forget this name" });
+  await expect(forget).toBeVisible();
+  await storage(page, "isFull");
+  await forget.click();
+  await expect(page.locator("[data-line-detail]").getByRole("alert")).toContainText("Your storage is full.");
+  await storage(page, "waits");
+  await forget.click();
+  await expect(forget).toBeDisabled();
+  await expect(forget.locator("svg")).toBeVisible();
+  await released(page);
+  await expect(forget).toHaveCount(0);
+  await expect(page.locator("[data-cut-list]")).not.toContainText("Long gone");
+});
+
+test("settings lead to Spending, and find it again after a storage that did not answer", async ({ page }) => {
+  await conversationSpent(page, 2);
+  await open(page, "/settings");
+  const line = page.locator("[data-spent-line]");
+  const heading = page.getByRole("heading", { name: "Spending" });
+  await expect(heading).toBeVisible();
+  // Two replies and two drafts, 83.35 Energy; and two calls at a price nobody knows.
+  await expect(line).toHaveText(/^Spending · 83\.35\sEnergy \+ 2 calls at an unknown price in the last 30 days$/);
+  await line.click();
+  await expect(page).toHaveURL(/#\/spending\?per=30$/);
+  await expect(page.locator("[data-total]")).toContainText(/83\.35\sEnergy/);
+
+  // Nothing known yet: no heading over nothing.
+  await page.evaluate(() => {
+    const { host } = window.evermindFake!;
+    host.beforeCall = (call) => {
+      if (call === "list" || call === "get") host.failNext(call, "transport");
+    };
+  });
+  await page.locator("nav a[href$='/settings']:visible").first().click();
+  const refused = page.getByRole("alert").filter({ hasText: "Anna's storage is not answering." });
+  await expect(refused).toBeVisible();
+  await expect(heading).toHaveCount(0);
+  await storage(page, "answers");
+  await refused.getByRole("button", { name: "Reload" }).click();
+  await expect(heading).toBeVisible();
+  await expect(line).toContainText("Energy");
 });

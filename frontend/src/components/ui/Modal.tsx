@@ -1,4 +1,5 @@
 import { useT } from "@/i18n/useT";
+import { clsx } from "clsx";
 import { X } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 
@@ -10,6 +11,7 @@ export function Modal({
   wide = false,
   tall = false,
   role = "dialog",
+  held = false,
   describedBy,
 }: {
   title: string;
@@ -21,6 +23,8 @@ export function Modal({
   tall?: boolean;
   /** A question that must be answered before anything else is an alert dialog. */
   role?: "dialog" | "alertdialog";
+  /** Its cross drawn as hearing nothing, while `onClose` does nothing. */
+  held?: boolean;
   /** The id of what it says under its title, heard as it opens after its name. */
   describedBy?: string;
 }) {
@@ -64,7 +68,11 @@ export function Modal({
           <h2 className="min-w-0 flex-1 break-words hyphens-auto text-xl font-semibold">{title}</h2>
           <button
             onClick={onClose}
-            className="-mr-[4px] shrink-0 rounded-lg p-[12px] text-mist transition-colors hover:bg-ink-700 hover:text-parchment sm:mr-0 sm:p-[6px] sm:pointer-coarse:p-[12px]"
+            aria-disabled={held || undefined}
+            className={clsx(
+              "-mr-[4px] shrink-0 rounded-lg p-[12px] text-mist transition-colors sm:mr-0 sm:p-[6px] sm:pointer-coarse:p-[12px]",
+              held ? "cursor-not-allowed opacity-45" : "hover:bg-ink-700 hover:text-parchment",
+            )}
             aria-label={t("common.close")}
           >
             <X className="size-[20px]" />
