@@ -344,8 +344,8 @@ export class FakeHost implements AnnaHost {
   /** Called before each call has its effect; a fault asked for in it is for that call. `key`: the
    *  storage key; for a model call, the key of its mark: the one it was given (a session, a
    *  completion, a stream), or else the turn root naming its run, its session or its stream, or
-   *  else the session or stream it names; "" for none. */
-  beforeCall: ((call: Call, key: string) => void | Promise<void>) | null = null;
+   *  else the session or stream it names; "" for none. `asked`: as for `afterCall`. */
+  beforeCall: ((call: Call, key: string, asked: object) => void | Promise<void>) | null = null;
   /** Called once the effect took place, before the answer is given. `asked`: what the call was given, the
    *  very object, which tells it from one like it. */
   afterCall: ((call: Call, key: string, asked: object) => void | Promise<void>) | null = null;
@@ -439,10 +439,14 @@ export class FakeHost implements AnnaHost {
     while (this.asleep) await this.asleep.promise;
   }
 
+  /** @internal How long the link takes to carry `bytes` one way. */
+  carries(bytes: number): number {
+    return this.link ? this.link.base / 2 + (this.link.rate > 0 ? (bytes * 1_000) / this.link.rate : 0) : 0;
+  }
+
   /** The time the link takes to carry `bytes`, by the fake timers. */
   private async carry(bytes: number): Promise<void> {
-    if (!this.link) return;
-    const ms = this.link.base / 2 + (this.link.rate > 0 ? (bytes * 1_000) / this.link.rate : 0);
+    const ms = this.carries(bytes);
     if (ms > 0) await new Promise((resolve) => setTimeout(resolve, ms));
   }
 
@@ -453,7 +457,7 @@ export class FakeHost implements AnnaHost {
     await this.awake();
     await this.carry(upOf(call, sent));
     if (this.halted) return never();
-    await this.beforeCall?.(call, key);
+    await this.beforeCall?.(call, key, args);
     if (this.halted) return never();
     // Taken now, not when the call is let through: a fault asked for while this call waits is for
     // the next one.

@@ -9,7 +9,9 @@
  *      - one of a page whose link takes more than five seconds for each call of the storage: it creates no key;
  *      - one whose page closed before a write that held its line, or its end, landed, when nobody else can write
  *        it: a pass, a pen or a card; a turn's whose root named it no more, as the page that led it last had let it
- *        go; and a turn's whose conversation went. She closed within moments of its end, or with its write on its way;
+ *        go; and a turn's whose conversation went. She closed before it was over, with its end on its way, or no
+ *        later than it may wait to be written: 12 s for a call of her own; for a turn she took over 17 s, 27 s when
+ *        she asked the host whether it had the call, and a minute more only when it could not say;
  *      - and a line with no call, for a run its page closed just before it sent: its root had said it was about to,
  *        and the host can no longer say that it never had it, its session being over.
  *  S2: a call is ended under one key at most, and a copy of it left running under another is named taken.
@@ -27,6 +29,7 @@ import type { SpentTotal } from "@/types";
 import type { Cut } from "../../types";
 import type { Recording, Who } from "../calls";
 import { CLOCK_RTT_MAX_MS, serverMs } from "../clock";
+import { sizeOf } from "../kv";
 import { keys } from "../schema";
 import { staleOf, totalOf } from "../spendingRules";
 import { RUNNING_AT_MOST_MS, type DayRoot, type Line, type Purpose } from "../spendLines";
@@ -34,6 +37,8 @@ import { LANDED_SOON_MS, sumsOf, type Ending } from "../spendStore";
 import { isBlind, type Landing, type Look } from "./doubles";
 import type { Call, FakeHost, FakeStore, Link } from "./store";
 
+/** The least a link is counted to carry, in bytes; four times that on the way up. */
+const SMALLEST = 50;
 /** Past this, a read that saw a key absent is too old for its creation to leave: it is read again. */
 const TOO_SLOW_MS = 5_000;
 
@@ -63,13 +68,18 @@ type Turn = { by: Writer; led: Writer; session: string | null; asked: boolean; l
 type Asked = { by: Writer; at: number; said: "had" | "never had" | "gone" | "asked too late" | "lost" | null };
 /** How long a page waits for that answer as it ends the line of a turn it took over. */
 const ASKING_MS = 10_000;
-/** The longest a page takes from a call that is over to the writing of its line: the host asked whether it had it, the
- *  price of its model looked up, its turn let go by its root, and time left for the line of another page to land. */
-const ENDING_MS = 2 * ASKING_MS + 60_000 + LANDED_SOON_MS;
+/** What a page may wait for between a call that is over and the writing of its line. The price of its model, and its
+ *  beginning on its way: */
+const PRICE_MS = ASKING_MS + 2_000;
+/** for a turn taken over, its first page's line to land besides; and its root to let the turn go, only where the host
+ *  could not say whether it had the call. */
+const LETTING_GO_MS = 60_000;
 
 /** A call to a model, as the page that makes it says it. */
 export type Called = {
   id: string; by: Writer; purpose: Purpose; mark: string | null; conversation: string | null; attempt: number; day: string;
+  /** When it was made, in the books' own count. */
+  made: number;
   /** What the host did with it; null when it never came to it. `sent`: how many times it came. */
   host: "had" | "refused" | null; sent: number;
   /** The writes that were to put its line down: how many left, and when the first landed. */
@@ -92,10 +102,26 @@ type Ended = {
 };
 
 /** Some work of a page on Spending. `ends`: the calls its writes end; `clear`: what it was asked to take, for a
- *  clear; `seen`: the keys as it last listed them, for a work that is judged by what it saw; `failed`: its last call of
- *  the storage was. */
-export type Work = { looks: Look[]; ends: Set<string>; clear: { before: string | null } | null; seen: Map<string, DayRoot> | null; failed: boolean };
-const work = (more: Partial<Work> = {}): Work => ({ looks: [], ends: new Set(), clear: null, seen: null, failed: false, ...more });
+ *  clear, and `noted`, once it said so; `seen`: the keys as it last listed them, for a work that is judged by what it saw;
+ *  `failed`: its last call of the storage was; `carried`: when the link of its page carried what it sent, or its
+ *  answer. */
+export type Work = {
+  looks: Look[]; ends: Set<string>; clear: { before: string | null } | null; noted: boolean; seen: Map<string, DayRoot> | null; failed: boolean;
+  carried: [from: number, to: number][];
+};
+const work = (more: Partial<Work> = {}): Work => ({ looks: [], ends: new Set(), clear: null, noted: false, seen: null, failed: false, carried: [], ...more });
+
+/** How long some intervals last together since an instant, where they overlap counted once. */
+function together(some: readonly [from: number, to: number][], since: number, until: number): number {
+  let [all, reached] = [0, since];
+  for (const [from, to] of [...some].sort(([a], [b]) => a - b)) {
+    const end = Math.min(to, until);
+    if (end <= reached) continue;
+    all += end - Math.max(from, reached);
+    reached = end;
+  }
+  return all;
+}
 
 /** The page whose code runs and what it works on: carried through its awaits, and by the storm through its
  *  timers. One for every storm, as each slows down every promise made after it. */
@@ -240,7 +266,17 @@ export class Books {
         const its = this.leaves(writer, call, asked);
         const answer = through(asked);
         if (its) answer.then(() => (its.failed = false), () => (its.failed = true));
+        if (its && host.link) answer.then((said) => its.carried.push([this.store.now() - host.carries(Math.max(sizeOf(said ?? null), SMALLEST)), this.store.now()]), () => {});
         return answer;
+      };
+    }
+    if (host.link) {
+      // It reaches the storage once its link has carried it there.
+      const { beforeCall } = host;
+      host.beforeCall = (call, key, asked) => {
+        const { value = null } = asked as { value?: unknown };
+        this.works.get(asked)?.work?.carried.push([this.store.now() - host.carries(call === "set" ? sizeOf(value) : 4 * SMALLEST), this.store.now()]);
+        return beforeCall?.(call, key, asked);
       };
     }
     const { runStatus } = host.agent;
@@ -270,9 +306,17 @@ export class Books {
       const { progress, saidOver, closed } = this.ending(id);
       const [its, said] = [progress.get(writer), saidOver.get(writer)];
       if (its) closed.set(writer, its === "left none" ? (owes ? "waiting" : "over") : its);
-      else if (said !== undefined) closed.set(writer, this.store.now() - said > ENDING_MS ? "late" : "to come");
+      else if (said !== undefined) closed.set(writer, this.store.now() - said > this.within(writer, id) ? "late" : "to come");
       else if (this.calls.get(id)?.by === writer || this.turns.get(id)?.led === writer) closed.set(writer, "under way");
     }
+  }
+
+  /** How long a page may take to write the end of this call once she said it over, by what she waits for. */
+  private within(writer: Writer, id: string): number {
+    const asked = (this.statuses.get(id) ?? []).filter(({ by }) => by === writer);
+    if (!this.turns.has(id) || (this.calls.get(id)?.by === writer && !asked.length)) return PRICE_MS;
+    const told = !asked.length || asked.some(({ said }) => said === "had" || said === "never had");
+    return PRICE_MS + LANDED_SOON_MS + (asked.length ? ASKING_MS : 0) + (told ? 0 : LETTING_GO_MS);
   }
 
   private ending(id: string): Ended {
@@ -284,7 +328,8 @@ export class Books {
   private makes(by: Writer, id: string, who: Who, attempt: number, day: string): void {
     const mark = markOf(who);
     const its: Called = {
-      id, by, purpose: who.purpose, mark, conversation: who.conversation_id, attempt, day, host: null, sent: 0, left: 0, landed: null, cleared: null, ...this.ending(id),
+      id, by, purpose: who.purpose, mark, conversation: who.conversation_id, attempt, day, made: ++this.order, host: null, sent: 0, left: 0,
+      landed: null, cleared: null, ...this.ending(id),
     };
     this.trace?.(`  ${by.name} makes ${short(id)} ${who.purpose} ${attempt} under ${mark?.slice(0, 12)}\n`);
     if (this.calls.has(id)) this.wrong(`S6 ${short(id)} is made twice, the second time by ${by.name}`);
@@ -303,6 +348,8 @@ export class Books {
     else this.naming.delete(key);
     if (was !== undefined && was !== turn?.run_id) this.turns.get(was)!.letGo = this.store.peek(key) === undefined ? "with its conversation" : "by a page";
     if (!turn) return;
+    // A page that closed as her takeover was on its way had the turn all the same, and did nothing of it.
+    if (writer.dead && !this.ending(turn.run_id).closed.has(writer)) this.ending(turn.run_id).closed.set(writer, "under way");
     const its = this.turns.get(turn.run_id) ?? { by: writer, led: writer, session: null, asked: false, letGo: null };
     this.turns.set(turn.run_id, Object.assign(its, { led: writer, session: turn.session, asked: turn.asked !== undefined }));
   }
@@ -359,7 +406,12 @@ export class Books {
     this.order++;
     const { work: its = null, looks = [] } = this.works.get(asked) ?? {};
     if (key === "meta/spending") {
-      if (call === "set") this.noted.push({ clears: this.store.peek(key) as Cleared, order: this.order });
+      if (call !== "set") return;
+      this.noted.push({ clears: this.store.peek(key) as Cleared, order: this.order });
+      if (its?.clear && !its.noted) {
+        its.noted = true;
+        this.clears++;
+      }
       return;
     }
     if (call === "list") {
@@ -414,7 +466,9 @@ export class Books {
       } else if (isOver(was) && !isOver(line)) this.wrong(`S1 ${writer.name} undoes the end of ${short(id)} under ${key}`);
       if (isOver(line) && !(was && isOver(was))) {
         const alone = () => its?.ends.size === 1;
-        this.landings.set(id, [...(this.landings.get(id) ?? []), { key, page: writer, seq: this.seq, at: this.store.now(), looks, alone }]);
+        const at = this.store.now();
+        const carried = its ? (since: number) => together(its.carried, since, at) : undefined;
+        this.landings.set(id, [...(this.landings.get(id) ?? []), { key, page: writer, seq: this.seq, at, looks, alone, carried }]);
       }
     }
     if (print(sumsOf(root)) !== print(this.store.peekMeta(key) ?? null)) this.wrong(`S3 the metadata of ${key}, as ${writer.name} writes it, are not what its lines add up to`);
@@ -446,6 +500,10 @@ export class Books {
       .map((line) => staleOf(line, at, at)).filter(isOver).map((line) => [line.id, line]));
   }
 
+  /** Whether a call for this conversation is under a key. */
+  hasLines = (conversation: string): boolean =>
+    [...this.roots.values()].some(({ lines }) => Object.values(lines).some((line) => line.conversation_id === conversation));
+
   /** What a work that reads a conversation's total looks at; `read` once it was told one. */
   reading(writer: Writer, conversation: string): { work: Work; read: () => void } {
     const its = work({ seen: new Map() });
@@ -462,10 +520,8 @@ export class Books {
     walk(said, "");
   }
 
-  /** How many clears were noted so far. */
-  get clears(): number {
-    return this.noted.length;
-  }
+  /** How many clears were made. */
+  clears = 0;
 
   /** A work that reads Spending, and whether what it listed last holds no call of one thing in a period: a clear may
    *  have taken them, or a new card her drafts, since a page was told of them. */
@@ -482,7 +538,7 @@ export class Books {
 
   /** S1, S2, S6 and S7 once everything settled: how many calls each excuse was used for, and how many were ended
    *  twice. */
-  settled(): { excused: Map<Lacks, number>; doubles: number; calls: number } {
+  settled(): { excused: Map<Lacks, number>; doubles: number; calls: number; lines: number } {
     const excused = new Map<Lacks, number>();
     const excuse = (why: Lacks) => void excused.set(why, (excused.get(why) ?? 0) + 1);
     let doubles = 0;
@@ -537,7 +593,7 @@ export class Books {
       const pens = [...this.calls.values()].filter(({ by, purpose, attempt }) => by === writer && purpose === "pen" && attempt === 0).length;
       if (pens > writer.pens) this.wrong(`S6 ${writer.name} asks ${pens} pens for ${writer.pens} presses`);
     }
-    return { excused, doubles, calls: this.calls.size };
+    return { excused, doubles, calls: this.calls.size, lines: under.size };
   }
 
   private whyNowhere(call: Called): Excuse | null {
@@ -547,9 +603,10 @@ export class Books {
     return call.landed === null || cleared ? this.whyUnwritten(call, true) : null;
   }
 
-  /** Why the end of a call is under no key, each page that was to write it having closed before it had, or having a
-   *  link too slow to create a key for it, when it is `nowhere`; null when one of them could, or when another could have taken it over: only a turn is, by
-   *  its root, for as long as that names the ask and its conversation is there. */
+  /** Why the end of a call is under no key. Each page that was to write it closed before it had, or has a link too
+   *  slow to create a key, which it needs when the call is `nowhere`. Null when one of them could have written it, or
+   *  when another page could have taken the call over. Only a turn is taken over: by its root, for as long as that
+   *  names the ask, and its conversation is there. */
   private whyUnwritten(call: Called, nowhere: boolean): Excuse | null {
     const turn = isTurn(call) ? this.turns.get(call.id) : undefined;
     // A deletion under way may have left the root behind: its story goes first.
@@ -568,6 +625,13 @@ export class Books {
     if (!owing.every((writer) => tooSlow(writer) || (writer.dead && !["late", "over", undefined].includes(call.closed.get(writer))))) return null;
     if (owing.some(tooSlow)) return "too slow a link";
     return !turn ? "its page closed" : turn.letGo === "by a page" ? "its page closed once its root let it go" : "its page closed and its conversation went";
+  }
+
+  /** The calls of hers a window added to the total of a conversation since it read it. */
+  added(writer: Writer, conversation: string): Line[] {
+    const from = writer.reads.get(conversation)?.order ?? Infinity;
+    return [...this.calls.values()].filter((call) => call.conversation === conversation)
+      .flatMap(({ ends }) => ends.find(({ by, order }) => by === writer && order > from)?.line ?? []);
   }
 
   /** What the total of a conversation a window holds leaves out, or counts in excess, of the one read fresh: each
@@ -594,13 +658,13 @@ export class Books {
     const why = new Set<Unheard>();
     for (const [id, line] of there) {
       // One of a run perhaps never sent is of the page that put it down.
-      const by = this.calls.get(id)?.by ?? this.landings.get(id)![0].page;
+      const { by, made } = this.calls.get(id) ?? { by: this.landings.get(id)![0].page, made: 0 };
       const counted = hers.get(id);
       const said = `${where}: ${short(id)} (${line.purpose} of ${(by as Writer).name})`;
       if (counted) {
         if (counted.cost !== line.cost) this.wrong(`${said} counts for ${counted.cost}, and is kept at ${line.cost}`);
       } else if (by !== writer && line.purpose === "pen") why.add("a pen of another window");
-      else if (by !== writer && ![...read.seen.values()].some(({ lines }) => id in lines)) why.add("a line not there yet");
+      else if (by !== writer && made < read.order && ![...read.seen.values()].some(({ lines }) => id in lines)) why.add("a line not there yet");
       else this.wrong(`${said} is missing from it`);
     }
     for (const [id, line] of hers) {
