@@ -241,6 +241,29 @@ describe("a line opened", () => {
     }
   });
 
+  // What i18n/browserEdition.test.ts names as never shown of Spending: its screens have no true sentence for it.
+  test("is given nothing of what no sentence says here: no price to type, no key of one's own, no cache, no model deleted, no speed test", async () => {
+    const { store, a, id, card } = await scene();
+    const gone = { model_id: "withdrawn", model_name: null, cost: null, cost_source: "none", price_in: null, price_out: null, price_source: null } as const;
+    await seeded(store, [
+      ...months(id, card), call(TODAY, gone), call(TODAY, { model_id: "fake-free", model_name: "Fake Free", cost: 0, price_in: 0, price_out: 0 }),
+      ...Array.from({ length: 30 }, () => call(TODAY, { tokens_source: "estimated" })),
+    ]);
+    const found = await settled(a.spending.summary({}));
+    expect(found.models.map(([key]) => key).sort()).toEqual(["model-1", "model-2", "withdrawn"]);
+    expect(found.models.map(([, , service, , upstream_cost, upstream, , , , , , deleted]) => [service, upstream_cost, upstream, deleted]))
+      .toEqual(found.models.map(() => ["Anna", 0, null, false]));
+    expect(found.free.map(([key, , where, , , service]) => [key, where, service])).toEqual([["fake-free", "service", "Anna"]]);
+    expect(found.uses.map(([use]) => use)).not.toContain("speed");
+    expect(found.sources).toMatchObject({ computed_typed: 0 });
+    for (const [key] of found.models) {
+      const detail = await settled(a.spending.detail({ cut: "model", key: key! }));
+      expect(detail, key!).toMatchObject({ deleted: false, priceable: false, cost_upstream: 0, upstream: null, at_most: false, tokens: { cached: 0 }, sources: { computed_typed: 0 } });
+      expect((detail as { per100: { typed: boolean } | null }).per100?.typed ?? false, key!).toBe(false);
+    }
+    expect(await settled(a.spending.detail({ cut: "model", key: "model-1" }))).toMatchObject({ per100: { typed: false } });
+  });
+
   test("reads a conversation's calls on the days where its first and its last tenth end alone, and nothing at all of a card's or a use's", async () => {
     const { store, a, id } = await scene();
     const days = Array.from({ length: 12 }, (_, n) => `2026-11-${String(n + 10)}`);

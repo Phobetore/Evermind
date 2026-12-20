@@ -915,7 +915,9 @@
     "reads_one": "liest ≈ 1 Seite auf einmal",
     "readsUntold": "Leseumfang nicht angegeben",
     "free": "kostenlos",
+    "free@anna": "0\u00a0Energy",
     "priceNone": "Preis nicht angegeben",
+    "priceNone@anna": "Preis unbekannt",
     "priceVaries": "Preis richtet sich nach dem Modell, das der Dienst wählt",
     "priceKnown": "{input:price} $ gelesen, {output:price} $ geschrieben, pro Million Tokens",
     "default": "Standard",
@@ -1185,6 +1187,7 @@
       "all": "seit dem {date}"
     },
     "outside": "davon {money} außerhalb der Antworten: automatisches Gedächtnis, Kartenassistent, Geschwindigkeitstests…",
+    "outside@anna": "davon {money} außerhalb der Antworten: automatisches Gedächtnis, Kartenassistent…",
     "previous": "Die {count} Tage davor: {money}",
     "previous_one": "Der Tag davor: {money}",
     "since": "Evermind zählt seit dem {date}: Vorher wurde nichts erfasst.",
@@ -1192,12 +1195,14 @@
     "cut": {
       "label": "Aufteilen",
       "model": "Nach KI",
+      "model@anna": "Nach Modell",
       "card": "Nach Charakter",
       "conversation": "Nach Unterhaltung",
       "use": "Nach Zweck"
     },
     "filter": {
       "all": "Alle KIs",
+      "all@anna": "Alle Modelle",
       "with": "Mit {name}: {money}"
     },
     "use": {
@@ -1214,11 +1219,15 @@
     "calls": "{count:grouped} Aufrufe",
     "calls_one": "1 Aufruf",
     "freeCalls": "und {count:grouped} Aufrufe an kostenlose KIs",
+    "freeCalls@anna": "und {count:grouped} Aufrufe an kostenlose Modelle",
     "freeCalls_one": "und 1 Aufruf an eine kostenlose KI",
+    "freeCalls_one@anna": "und 1 Aufruf an ein kostenloses Modell",
     "energy": "{amount}\u00a0Energy",
     "money": {
       "withUnpriced": "{money} + {count:grouped} Aufrufe ohne Preis",
+      "withUnpriced@anna": "{money} + {count:grouped} Aufrufe mit unbekanntem Preis",
       "withUnpriced_one": "{money} + 1 Aufruf ohne Preis",
+      "withUnpriced_one@anna": "{money} + 1 Aufruf mit unbekanntem Preis",
       "under": "weniger als {money}",
       "nothing": "nichts",
       "atMost": "höchstens {money}"
@@ -1231,14 +1240,17 @@
     "upstreamUnnamed": "davon {money} über Ihre eigenen Schlüssel berechnet",
     "free": {
       "title": "Kostenlos",
+      "title@anna": "Kostenlose Modelle",
       "pc": "auf diesem PC",
       "network": "in Ihrem Netzwerk",
       "service": "kostenlos bei {service}",
+      "service@anna": "kostenlos bei Anna",
       "replies": "{count:grouped} Antworten",
       "replies_one": "1 Antwort",
       "pages": "≈ {count:grouped} Seiten gelesen",
       "pages_one": "≈ 1 Seite gelesen",
-      "only": "Nur mit kostenlosen KIs"
+      "only": "Nur mit kostenlosen KIs",
+      "only@anna": "Nur mit kostenlosen Modellen"
     },
     "gone": {
       "model": "gelöscht",
@@ -1261,6 +1273,7 @@
     },
     "detail": {
       "read": "Was die KI gelesen und geschrieben hat",
+      "read@anna": "Was das Modell gelesen und geschrieben hat",
       "in": "Gelesen: {count:grouped} Tokens",
       "in_one": "Gelesen: {count:grouped} Token",
       "out": "Geschrieben: {count:grouped} Tokens",
@@ -1274,19 +1287,25 @@
       "share": "{name}: {money}",
       "cards": "Mit welchen Charakteren",
       "models": "Mit welchen KIs",
+      "models@anna": "Verwendete Modelle",
       "conversations": "In welchen Unterhaltungen",
       "growth": "Eine Nachricht kostete am Anfang {first}; jetzt kostet sie {last}.",
-      "growthWhy": "Jede Nachricht sendet die erneut gelesene Geschichte mit: Je länger sie wird, desto mehr kostet sie."
+      "growth@anna": "Eine Nachricht verbrauchte am Anfang {first}; jetzt verbraucht sie {last}.",
+      "growthWhy": "Jede Nachricht sendet die erneut gelesene Geschichte mit: Je länger sie wird, desto mehr kostet sie.",
+      "growthWhy@anna": "Jede Nachricht sendet die erneut gelesene Geschichte mit: Je länger diese wird, desto mehr Energy verbraucht eine Nachricht."
     },
     "source": {
       "reported": "vom Dienst berechnet",
+      "reported@anna": "von Anna angegeben",
       "computed_read": "mit dem Preis des Dienstes gerechnet",
+      "computed_read@anna": "zu Annas Preis gerechnet",
       "computed_typed": "mit Ihrem Preis gerechnet",
       "estimated": "geschätzt"
     },
     "how": {
       "title": "Wie gezählt wird",
-      "text": "Ein Aufruf: eine Anfrage von Evermind an eine KI (eine Antwort, eine Zusammenfassung für das Gedächtnis, ein Kartenentwurf). Diese Beträge sind das, was jeder Dienst nach eigener Angabe für Ihre Aufrufe abgebucht hat, oder was Evermind mit seinem Preis berechnet, wenn er nichts angibt. Was Sie bezahlt haben, kann abweichen: Gebühren des Dienstes beim Kauf von Guthaben, Rundungen, abgebrochene Antworten ohne Preisangabe, KIs ohne Preis und alles, was derselbe Schlüssel außerhalb von Evermind getan hat. Bei OpenRouter vergleichen Sie mit der Aktivitätsseite, nicht mit Ihren Guthabenkäufen."
+      "text": "Ein Aufruf: eine Anfrage von Evermind an eine KI (eine Antwort, eine Zusammenfassung für das Gedächtnis, ein Kartenentwurf). Diese Beträge sind das, was jeder Dienst nach eigener Angabe für Ihre Aufrufe abgebucht hat, oder was Evermind mit seinem Preis berechnet, wenn er nichts angibt. Was Sie bezahlt haben, kann abweichen: Gebühren des Dienstes beim Kauf von Guthaben, Rundungen, abgebrochene Antworten ohne Preisangabe, KIs ohne Preis und alles, was derselbe Schlüssel außerhalb von Evermind getan hat. Bei OpenRouter vergleichen Sie mit der Aktivitätsseite, nicht mit Ihren Guthabenkäufen.",
+      "text@anna": "Ein Aufruf: eine Anfrage von Evermind an ein Modell von Anna (eine Antwort, eine Zusammenfassung für das Gedächtnis, ein Kartenentwurf). Der Betrag ist die Energy, die Anna nach eigener Angabe abgebucht hat; sagt Anna es nicht, wie bei einer Antwort, rechnet Evermind das Gelesene und Geschriebene zum Preis, den Annas Liste diesem Modell gibt. Was abgebucht wurde, kann abweichen: was Anna einer Antwort hinzufügt, Rundungen, abgebrochene Antworten und was Ihre anderen Anna-Apps verbraucht haben. Vergleichen Sie mit Ihrem Energy-Guthaben in Anna."
     },
     "export": "Exportieren (CSV)",
     "exported": "Datei gespeichert: {name}. Sie lässt sich in einer Tabellenkalkulation öffnen; die Uhrzeiten sind die dieses Geräts.",
@@ -1297,8 +1316,11 @@
       "before": "Vor dem",
       "choose": "Wählen Sie, was gelöscht wird",
       "count": "{count:grouped} Aufrufe, vom {first} bis zum {last}. Das lässt sich nicht rückgängig machen. Ihre Unterhaltungen und Ihre KIs bleiben, wie sie sind.",
+      "count@anna": "{count:grouped} Aufrufe, vom {first} bis zum {last}. Das lässt sich nicht rückgängig machen. Ihre Unterhaltungen und Ihre Charaktere bleiben, wie sie sind.",
       "count_one": "1 Aufruf, am {first}. Das lässt sich nicht rückgängig machen. Ihre Unterhaltungen und Ihre KIs bleiben, wie sie sind.",
+      "count_one@anna": "1 Aufruf, am {first}. Das lässt sich nicht rückgängig machen. Ihre Unterhaltungen und Ihre Charaktere bleiben, wie sie sind.",
       "countSameDay": "{count:grouped} Aufrufe, alle vom {first}. Das lässt sich nicht rückgängig machen. Ihre Unterhaltungen und Ihre KIs bleiben, wie sie sind.",
+      "countSameDay@anna": "{count:grouped} Aufrufe, alle vom {first}. Das lässt sich nicht rückgängig machen. Ihre Unterhaltungen und Ihre Charaktere bleiben, wie sie sind.",
       "none": "Vor diesem Datum gibt es nichts zu löschen.",
       "confirm": "Löschen"
     },
