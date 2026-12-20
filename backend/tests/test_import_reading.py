@@ -1015,19 +1015,20 @@ class Work:
 
 @pytest.fixture
 def long_export(files) -> Path:
-    """An export of some forty blocks."""
-    personas = [{**of_kind("persona"), "id": f"persona-{n}", "avatar": None, "description": "d" * 1_000}
+    """An export of some seventy blocks, which are thirty once compressed."""
+    personas = [{**of_kind("persona"), "id": f"persona-{n}", "avatar": None, "description": os.urandom(1_000).hex()}
                 for n in range(2_000)]
     path, = files(whole([SETTINGS, *personas]))
-    assert path.stat().st_size > 35 * importer.BLOCK
+    assert path.stat().st_size > 60 * importer.BLOCK
     return path
 
 
 def test_a_reading_rests_as_it_works_wherever_it_goes_through_a_file(files, long_export, monkeypatch):
     """Whatever the machine: the server's loop has its turn then, and may have none between."""
     work = Work(monkeypatch)
-    # It looks at the clock every two blocks at the least: those are past the time to rest, at the most.
-    most = importer.WORKS_S + 2 * work.BLOCK_S
+    # A rest every fiftieth of a second, and a look at the clock every two blocks at the least, which can be
+    # past it.
+    most = 0.02 + 2 * work.BLOCK_S
 
     # The same file chosen twice: its copy is gone through beside it.
     importer.ExportReading([work.of(path) for path in files(*[long_export.read_bytes()] * 2)])._parts()
@@ -1044,6 +1045,21 @@ def test_a_reading_rests_as_it_works_wherever_it_goes_through_a_file(files, long
             assert given
             work.now += work.BLOCK_S
         assert work.longest() <= most
+
+    # Compressed, as the browser edition writes them: read whole, and the parts of one that is refused gone
+    # through again, to say what is wrong with them.
+    zipped = gzip.compress(long_export.read_bytes(), 1)
+    assert len(zipped) > 30 * importer.BLOCK
+    blocks, reading = work.blocks, importer.ExportReading([work.of(path) for path in files(zipped)])
+    with contextlib.closing(reading.lines()) as lines:
+        assert sum(1 for _ in lines) == 2_001 and work.blocks - blocks > 30 and work.longest() <= most
+    # The first part of two, alone.
+    held = [json.loads(line) for line in long_export.read_bytes().split(b"\n")[1:-2]]
+    not_last = gzip.compress(part(held, 1, False, {}), 1)
+    blocks, reading = work.blocks, importer.ExportReading([work.of(path) for path in files(not_last)])
+    with pytest.raises(AppError), contextlib.closing(reading.lines()) as lines:
+        next(lines)
+    assert work.blocks - blocks > 60 and work.longest() <= most
 
 
 def test_two_copies_are_compared_no_further_once_the_import_is_given_up(files, long_export, monkeypatch):
