@@ -202,7 +202,7 @@ function Line({ lineKey, name, tags = [], amount, share, small, onOpen, after }:
         <span className="min-w-0 text-parchment [overflow-wrap:anywhere]">
           {/* A name someone typed: one written right to left does not carry its tags or amount to its side. */}
           <bdi>{name}</bdi>
-          {tags.map((tag) => <span key={tag} className="ml-2 text-xs text-mist">{tag}</span>)}
+          {tags.map((tag) => <Fragment key={tag}>{" "}<span className="ml-1 text-xs text-mist">{tag}</span></Fragment>)}
         </span>
         <span className="text-sm text-parchment-dim"><Said>{amount}</Said></span>
       </span>
