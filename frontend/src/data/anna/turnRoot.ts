@@ -125,12 +125,14 @@ const isEnd = (last: unknown): last is NonNullable<TurnRoot["last"]> =>
  *  the next one is written in its place, as an end that cannot be read is none. The story beside it is
  *  whole, and opens. `asked` serves the line of its call alone: broken, it goes, and the turn stays. */
 export function sound(root: TurnRoot): TurnRoot {
-  const turn = isTurn(root.turn) ? root.turn : null;
+  let turn = isTurn(root.turn) ? root.turn : null;
   const last = isEnd(root.last) ? root.last : null;
-  if (turn?.asked === undefined || isAsked(turn.asked)) return { turn, last };
-  const { asked, ...rest } = turn;
-  void asked;
-  return { turn: rest, last };
+  if (turn?.asked !== undefined && !isAsked(turn.asked)) {
+    const { asked, ...rest } = turn;
+    void asked;
+    turn = rest;
+  }
+  return turn === root.turn && last === root.last ? root : { turn, last };
 }
 
 const notFound = () =>
