@@ -114,11 +114,11 @@ export function LineDetail({ line, range, per, since, currency, beside, reread, 
     const named = "title" in detail ? detail.title !== null : "kind" in detail && detail.name !== null;
     body = (
       <div className="flex flex-col gap-4 text-sm text-parchment-dim">
-        <p className="@container">
+        <p className="@container flex flex-wrap items-baseline gap-x-2">
           <span className="font-display text-2xl font-semibold text-parchment">
             <LargeAmount said={moneyText({ cost, unpriced: detail.unpriced_calls, currency }, "total", locale, t)} currency={currency} />
           </span>
-          <span className="ml-2 text-mist">{t("spending.calls", { count: detail.calls })}</span>
+          <span className="text-mist">{t("spending.calls", { count: detail.calls })}</span>
         </p>
         {line.cut === "model" && <OfModel
           detail={detail as SpendingDetailOfModel}
