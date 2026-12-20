@@ -191,7 +191,7 @@ def rewritten_meta(meta: dict | None, index: int) -> dict:
     it names. Cut short by a stop or a failure, it stays so: the rewrite may only have put a typo
     right."""
     meta = meta or {}
-    marks = {key: dict(meta.get(key) or {}) for key in ("ceiling", "cut", "repeated")}
+    marks = {key: dict(_mark(meta, key)) for key in ("ceiling", "cut", "repeated")}
     if any(str(index) in mark for mark in marks.values()):
         meta = {k: v for k, v in meta.items() if k not in marks}
         for key, mark in marks.items():
@@ -526,16 +526,24 @@ def _goes_on(messages: list[dict], call: dict, way: dict) -> bool:
     return False
 
 
+def _mark(meta: dict | None, name: str) -> dict:
+    """What a reply's meta says of some of its versions, by their index as a string. Anything but an
+    object says nothing of any: a file that was imported may hold it."""
+    mark = (meta or {}).get(name)
+    return mark if isinstance(mark, dict) else {}
+
+
 def _cut_short(message: dict) -> list[int]:
     """Which versions of a reply were cut short, by their index."""
-    return (message.get("meta") or {}).get("interrupted") or []
+    marks = (message.get("meta") or {}).get("interrupted")
+    return [index for index in marks if type(index) is int] if isinstance(marks, list) else []
 
 
 def _cut_at_ceiling(message: dict) -> dict[str, int | None]:
     """Which versions of a reply the connection's max tokens cut, by their index as a string, each
     with the max tokens it was written under, or None when none was sent and the server's own
     limit applied."""
-    return (message.get("meta") or {}).get("ceiling") or {}
+    return _mark(message.get("meta"), "ceiling")
 
 
 # Under this many characters written, a cut reply that thought first was cut by its thinking.
@@ -545,8 +553,8 @@ _THOUGHT_TOOK_THE_ROOM = 200
 def _stopped_for_repeating(message: dict) -> dict[str, dict]:
     """Which versions of a reply were stopped for repeating themselves, by their index as a string,
     each with the AI that wrote it and what a model is sent of it."""
-    repeated = (message.get("meta") or {}).get("repeated")
-    return repeated if isinstance(repeated, dict) else {}
+    return {index: mark for index, mark in _mark(message.get("meta"), "repeated").items()
+            if isinstance(mark, dict)}
 
 
 def _repeats(message: dict) -> bool:
@@ -559,7 +567,7 @@ def _repeats(message: dict) -> bool:
 def _cut_why(message: dict) -> dict[str, dict]:
     """Why each version ``meta.ceiling`` marks was cut, by the same index: ``mode``, the AI's
     ceiling then, ``length``, the way's, and ``thought``, whether its thinking took the room."""
-    return (message.get("meta") or {}).get("cut") or {}
+    return _mark(message.get("meta"), "cut")
 
 
 def _scene(messages: list[dict]) -> tuple[str, str]:

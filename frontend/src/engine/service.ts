@@ -6,6 +6,7 @@
 
 import { activeContent, autoTitle, continuationSettled, CONTINUE_INSTRUCTION, joinContinuation, trimReply } from "./chat";
 import type { PromptStats } from "./chat";
+import { isRecord } from "./llmJson";
 import { cutBeforeRepeat, cutRepeat, repeatWords } from "./repeats";
 import { pyLstrip, pyRound, pyRstrip, pyStrip, stripThought } from "./text";
 import { estimateTokens } from "./tokens";
@@ -51,8 +52,10 @@ function sentAs(messages: readonly TurnMessage[], clientId: string | null): Turn
   return messages.find((m) => (m.meta || {}).client_id === clientId) ?? null;
 }
 
-/** Which versions of a reply were stopped for repeating themselves, by their index as a string. */
-const stoppedForRepeating = (meta: unknown) => record(record(meta).repeated);
+/** Which versions of a reply were stopped for repeating themselves, by their index as a string: those
+ *  whose mark is an object, as any other says nothing. */
+const stoppedForRepeating = (meta: unknown): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(record(record(meta).repeated)).filter(([, mark]) => isRecord(mark)));
 
 /** Whether the version of a reply shown repeats itself: its text loops, or it was stopped for
  *  repeating itself, its text then keeping the first time of the repeat. */
@@ -161,16 +164,9 @@ export interface CeilingCut {
   model_id: string | null;
 }
 
-const record = (value: unknown): Record<string, unknown> =>
-  value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
-
-/** Python's `x or default` on a value read from a meta. */
-const orEmpty = <T>(value: unknown, empty: T): T =>
-  value === null || value === undefined || value === false || value === 0 || value === "" ||
-  (Array.isArray(value) && !value.length) ||
-  (typeof value === "object" && !Array.isArray(value) && !Object.keys(value as object).length)
-    ? empty
-    : (value as T);
+/** What a meta says under a name, by fields. Anything but an object says nothing: a storage written by
+ *  hand may hold it. */
+const record = (value: unknown): Record<string, unknown> => (isRecord(value) ? value : {});
 
 /** Python's `len()` of a string: in code points. */
 const length = (s: string) => [...s].length;
@@ -280,7 +276,7 @@ export function savedVersion(
   repeated: RepeatMark | null = null,
 ): { variants: string[]; active_index: number; meta: Record<string, unknown> } {
   const old = target ? record(target.meta) : {};
-  const others = new Set<number>(target ? orEmpty<number[]>(old.interrupted, []) : []);
+  const others = new Set<number>(Array.isArray(old.interrupted) ? old.interrupted.filter(Number.isInteger) : []);
   others.delete(index);
   if (ending === null) others.add(index);
   const marks = [...others].sort((a, b) => a - b);
@@ -296,14 +292,14 @@ export function savedVersion(
   if (marks.length) meta.interrupted = marks;
   const at = String(index);
   // The version being written loses its mark: what it says now is this answer's.
-  const ceilings = { ...orEmpty<Record<string, unknown>>(old.ceiling, {}) };
+  const ceilings = { ...record(old.ceiling) };
   delete ceilings[at];
   // What was sent, never the room the engine kept: an AI that sends none says none.
   if (atCeiling) ceilings[at] = sent;
   if (Object.keys(ceilings).length) meta.ceiling = ceilings;
   // Why it was cut: the AI's ceiling as it was, the way's length, and whether its thinking took
   // the room from a reply that barely began.
-  const cuts = { ...orEmpty<Record<string, unknown>>(old.cut, {}) };
+  const cuts = { ...record(old.cut) };
   delete cuts[at];
   if (atCeiling) {
     const stored = continueMode ? existing + body : body;
@@ -312,7 +308,7 @@ export function savedVersion(
   }
   if (Object.keys(cuts).length) meta.cut = cuts;
   // Stopped for repeating itself, by the same version's index.
-  const stops = { ...(target ? stoppedForRepeating(old) : {}) };
+  const stops = { ...stoppedForRepeating(old) };
   delete stops[at];
   if (repeated !== null) stops[at] = repeated;
   if (Object.keys(stops).length) meta.repeated = stops;

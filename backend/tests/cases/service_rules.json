@@ -6658,6 +6658,923 @@
     "type": "image/PNG"
    },
    "expected": false
+  },
+  {
+   "fn": "rewritten_meta",
+   "name": "every mark is true",
+   "input": {
+    "meta": {
+     "interrupted": true,
+     "ceiling": true,
+     "cut": true,
+     "repeated": true,
+     "truncated": true,
+     "usage": true,
+     "context": true
+    },
+    "index": 0
+   },
+   "expected": {
+    "interrupted": true,
+    "ceiling": true,
+    "cut": true,
+    "repeated": true,
+    "truncated": true,
+    "usage": true,
+    "context": true
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "one more version of a reply whose every mark is true",
+   "input": {
+    "target": {
+     "id": "a1",
+     "role": "assistant",
+     "variants": [
+      "One."
+     ],
+     "active_index": 0,
+     "position": 2,
+     "meta": {
+      "interrupted": true,
+      "ceiling": true,
+      "cut": true,
+      "repeated": true,
+      "truncated": true,
+      "usage": true,
+      "context": true
+     }
+    },
+    "index": 1,
+    "body": "Again.",
+    "existing": "",
+    "continue_mode": false,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     }
+    },
+    "at_ceiling": true,
+    "sent": 512,
+    "cut": {
+     "mode": "auto",
+     "length": "long",
+     "thought": 0,
+     "model_id": "m"
+    },
+    "repeated": null
+   },
+   "expected": {
+    "variants": [
+     "One.",
+     "Again."
+    ],
+    "active_index": 1,
+    "meta": {
+     "context": true,
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "ceiling": {
+      "1": 512
+     },
+     "cut": {
+      "1": {
+       "mode": "auto",
+       "length": "long",
+       "thought": false,
+       "model_id": "m"
+      }
+     }
+    }
+   }
+  },
+  {
+   "fn": "rewritten_meta",
+   "name": "every mark is a number",
+   "input": {
+    "meta": {
+     "interrupted": -1,
+     "ceiling": -1,
+     "cut": -1,
+     "repeated": -1,
+     "truncated": -1,
+     "usage": -1,
+     "context": -1
+    },
+    "index": 0
+   },
+   "expected": {
+    "interrupted": -1,
+    "ceiling": -1,
+    "cut": -1,
+    "repeated": -1,
+    "truncated": -1,
+    "usage": -1,
+    "context": -1
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "one more version of a reply whose every mark is a number",
+   "input": {
+    "target": {
+     "id": "a1",
+     "role": "assistant",
+     "variants": [
+      "One."
+     ],
+     "active_index": 0,
+     "position": 2,
+     "meta": {
+      "interrupted": -1,
+      "ceiling": -1,
+      "cut": -1,
+      "repeated": -1,
+      "truncated": -1,
+      "usage": -1,
+      "context": -1
+     }
+    },
+    "index": 1,
+    "body": "Again.",
+    "existing": "",
+    "continue_mode": false,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     }
+    },
+    "at_ceiling": true,
+    "sent": 512,
+    "cut": {
+     "mode": "auto",
+     "length": "long",
+     "thought": 0,
+     "model_id": "m"
+    },
+    "repeated": null
+   },
+   "expected": {
+    "variants": [
+     "One.",
+     "Again."
+    ],
+    "active_index": 1,
+    "meta": {
+     "context": -1,
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "ceiling": {
+      "1": 512
+     },
+     "cut": {
+      "1": {
+       "mode": "auto",
+       "length": "long",
+       "thought": false,
+       "model_id": "m"
+      }
+     }
+    }
+   }
+  },
+  {
+   "fn": "rewritten_meta",
+   "name": "every mark is a text",
+   "input": {
+    "meta": {
+     "interrupted": "x",
+     "ceiling": "x",
+     "cut": "x",
+     "repeated": "x",
+     "truncated": "x",
+     "usage": "x",
+     "context": "x"
+    },
+    "index": 0
+   },
+   "expected": {
+    "interrupted": "x",
+    "ceiling": "x",
+    "cut": "x",
+    "repeated": "x",
+    "truncated": "x",
+    "usage": "x",
+    "context": "x"
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "one more version of a reply whose every mark is a text",
+   "input": {
+    "target": {
+     "id": "a1",
+     "role": "assistant",
+     "variants": [
+      "One."
+     ],
+     "active_index": 0,
+     "position": 2,
+     "meta": {
+      "interrupted": "x",
+      "ceiling": "x",
+      "cut": "x",
+      "repeated": "x",
+      "truncated": "x",
+      "usage": "x",
+      "context": "x"
+     }
+    },
+    "index": 1,
+    "body": "Again.",
+    "existing": "",
+    "continue_mode": false,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     }
+    },
+    "at_ceiling": true,
+    "sent": 512,
+    "cut": {
+     "mode": "auto",
+     "length": "long",
+     "thought": 0,
+     "model_id": "m"
+    },
+    "repeated": null
+   },
+   "expected": {
+    "variants": [
+     "One.",
+     "Again."
+    ],
+    "active_index": 1,
+    "meta": {
+     "context": "x",
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "ceiling": {
+      "1": 512
+     },
+     "cut": {
+      "1": {
+       "mode": "auto",
+       "length": "long",
+       "thought": false,
+       "model_id": "m"
+      }
+     }
+    }
+   }
+  },
+  {
+   "fn": "rewritten_meta",
+   "name": "every mark is an empty list",
+   "input": {
+    "meta": {
+     "interrupted": [],
+     "ceiling": [],
+     "cut": [],
+     "repeated": [],
+     "truncated": [],
+     "usage": [],
+     "context": []
+    },
+    "index": 0
+   },
+   "expected": {
+    "interrupted": [],
+    "ceiling": [],
+    "cut": [],
+    "repeated": [],
+    "truncated": [],
+    "usage": [],
+    "context": []
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "one more version of a reply whose every mark is an empty list",
+   "input": {
+    "target": {
+     "id": "a1",
+     "role": "assistant",
+     "variants": [
+      "One."
+     ],
+     "active_index": 0,
+     "position": 2,
+     "meta": {
+      "interrupted": [],
+      "ceiling": [],
+      "cut": [],
+      "repeated": [],
+      "truncated": [],
+      "usage": [],
+      "context": []
+     }
+    },
+    "index": 1,
+    "body": "Again.",
+    "existing": "",
+    "continue_mode": false,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     }
+    },
+    "at_ceiling": true,
+    "sent": 512,
+    "cut": {
+     "mode": "auto",
+     "length": "long",
+     "thought": 0,
+     "model_id": "m"
+    },
+    "repeated": null
+   },
+   "expected": {
+    "variants": [
+     "One.",
+     "Again."
+    ],
+    "active_index": 1,
+    "meta": {
+     "context": [],
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "ceiling": {
+      "1": 512
+     },
+     "cut": {
+      "1": {
+       "mode": "auto",
+       "length": "long",
+       "thought": false,
+       "model_id": "m"
+      }
+     }
+    }
+   }
+  },
+  {
+   "fn": "rewritten_meta",
+   "name": "every mark is a list of nothing",
+   "input": {
+    "meta": {
+     "interrupted": [
+      null
+     ],
+     "ceiling": [
+      null
+     ],
+     "cut": [
+      null
+     ],
+     "repeated": [
+      null
+     ],
+     "truncated": [
+      null
+     ],
+     "usage": [
+      null
+     ],
+     "context": [
+      null
+     ]
+    },
+    "index": 0
+   },
+   "expected": {
+    "interrupted": [
+     null
+    ],
+    "ceiling": [
+     null
+    ],
+    "cut": [
+     null
+    ],
+    "repeated": [
+     null
+    ],
+    "truncated": [
+     null
+    ],
+    "usage": [
+     null
+    ],
+    "context": [
+     null
+    ]
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "one more version of a reply whose every mark is a list of nothing",
+   "input": {
+    "target": {
+     "id": "a1",
+     "role": "assistant",
+     "variants": [
+      "One."
+     ],
+     "active_index": 0,
+     "position": 2,
+     "meta": {
+      "interrupted": [
+       null
+      ],
+      "ceiling": [
+       null
+      ],
+      "cut": [
+       null
+      ],
+      "repeated": [
+       null
+      ],
+      "truncated": [
+       null
+      ],
+      "usage": [
+       null
+      ],
+      "context": [
+       null
+      ]
+     }
+    },
+    "index": 1,
+    "body": "Again.",
+    "existing": "",
+    "continue_mode": false,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     }
+    },
+    "at_ceiling": true,
+    "sent": 512,
+    "cut": {
+     "mode": "auto",
+     "length": "long",
+     "thought": 0,
+     "model_id": "m"
+    },
+    "repeated": null
+   },
+   "expected": {
+    "variants": [
+     "One.",
+     "Again."
+    ],
+    "active_index": 1,
+    "meta": {
+     "context": [
+      null
+     ],
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "ceiling": {
+      "1": 512
+     },
+     "cut": {
+      "1": {
+       "mode": "auto",
+       "length": "long",
+       "thought": false,
+       "model_id": "m"
+      }
+     }
+    }
+   }
+  },
+  {
+   "fn": "rewritten_meta",
+   "name": "every mark is an empty object",
+   "input": {
+    "meta": {
+     "interrupted": {},
+     "ceiling": {},
+     "cut": {},
+     "repeated": {},
+     "truncated": {},
+     "usage": {},
+     "context": {}
+    },
+    "index": 0
+   },
+   "expected": {
+    "interrupted": {},
+    "ceiling": {},
+    "cut": {},
+    "repeated": {},
+    "truncated": {},
+    "usage": {},
+    "context": {}
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "one more version of a reply whose every mark is an empty object",
+   "input": {
+    "target": {
+     "id": "a1",
+     "role": "assistant",
+     "variants": [
+      "One."
+     ],
+     "active_index": 0,
+     "position": 2,
+     "meta": {
+      "interrupted": {},
+      "ceiling": {},
+      "cut": {},
+      "repeated": {},
+      "truncated": {},
+      "usage": {},
+      "context": {}
+     }
+    },
+    "index": 1,
+    "body": "Again.",
+    "existing": "",
+    "continue_mode": false,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     }
+    },
+    "at_ceiling": true,
+    "sent": 512,
+    "cut": {
+     "mode": "auto",
+     "length": "long",
+     "thought": 0,
+     "model_id": "m"
+    },
+    "repeated": null
+   },
+   "expected": {
+    "variants": [
+     "One.",
+     "Again."
+    ],
+    "active_index": 1,
+    "meta": {
+     "context": {},
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "ceiling": {
+      "1": 512
+     },
+     "cut": {
+      "1": {
+       "mode": "auto",
+       "length": "long",
+       "thought": false,
+       "model_id": "m"
+      }
+     }
+    }
+   }
+  },
+  {
+   "fn": "rewritten_meta",
+   "name": "every mark is null",
+   "input": {
+    "meta": {
+     "interrupted": null,
+     "ceiling": null,
+     "cut": null,
+     "repeated": null,
+     "truncated": null,
+     "usage": null,
+     "context": null
+    },
+    "index": 0
+   },
+   "expected": {
+    "interrupted": null,
+    "ceiling": null,
+    "cut": null,
+    "repeated": null,
+    "truncated": null,
+    "usage": null,
+    "context": null
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "one more version of a reply whose every mark is null",
+   "input": {
+    "target": {
+     "id": "a1",
+     "role": "assistant",
+     "variants": [
+      "One."
+     ],
+     "active_index": 0,
+     "position": 2,
+     "meta": {
+      "interrupted": null,
+      "ceiling": null,
+      "cut": null,
+      "repeated": null,
+      "truncated": null,
+      "usage": null,
+      "context": null
+     }
+    },
+    "index": 1,
+    "body": "Again.",
+    "existing": "",
+    "continue_mode": false,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     }
+    },
+    "at_ceiling": true,
+    "sent": 512,
+    "cut": {
+     "mode": "auto",
+     "length": "long",
+     "thought": 0,
+     "model_id": "m"
+    },
+    "repeated": null
+   },
+   "expected": {
+    "variants": [
+     "One.",
+     "Again."
+    ],
+    "active_index": 1,
+    "meta": {
+     "context": null,
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "ceiling": {
+      "1": 512
+     },
+     "cut": {
+      "1": {
+       "mode": "auto",
+       "length": "long",
+       "thought": false,
+       "model_id": "m"
+      }
+     }
+    }
+   }
+  },
+  {
+   "fn": "rewritten_meta",
+   "name": "what the marks hold is not what is written there",
+   "input": {
+    "meta": {
+     "interrupted": [
+      null,
+      "x",
+      true,
+      1,
+      -1,
+      [
+       2
+      ]
+     ],
+     "ceiling": {
+      "0": "x",
+      "1": 7
+     },
+     "cut": {
+      "0": true
+     },
+     "repeated": {
+      "0": true,
+      "1": null,
+      "2": [],
+      "3": {
+       "model_id": "m",
+       "sent": "Elle"
+      }
+     }
+    },
+    "index": 0
+   },
+   "expected": {
+    "interrupted": [
+     null,
+     "x",
+     true,
+     1,
+     -1,
+     [
+      2
+     ]
+    ],
+    "ceiling": {
+     "1": 7
+    },
+    "repeated": {
+     "1": null,
+     "2": [],
+     "3": {
+      "model_id": "m",
+      "sent": "Elle"
+     }
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "one more version of a reply whose marks hold what is not written there",
+   "input": {
+    "target": {
+     "id": "a1",
+     "role": "assistant",
+     "variants": [
+      "One.",
+      "Two.",
+      "Three.",
+      "Four."
+     ],
+     "active_index": 0,
+     "position": 2,
+     "meta": {
+      "interrupted": [
+       null,
+       "x",
+       true,
+       1,
+       -1,
+       [
+        2
+       ]
+      ],
+      "ceiling": {
+       "0": "x",
+       "1": 7
+      },
+      "cut": {
+       "0": true
+      },
+      "repeated": {
+       "0": true,
+       "1": null,
+       "2": [],
+       "3": {
+        "model_id": "m",
+        "sent": "Elle"
+       }
+      }
+     }
+    },
+    "index": 4,
+    "body": "Again.",
+    "existing": "",
+    "continue_mode": false,
+    "ending": null,
+    "at_ceiling": false,
+    "sent": null,
+    "cut": null,
+    "repeated": null
+   },
+   "expected": {
+    "variants": [
+     "One.",
+     "Two.",
+     "Three.",
+     "Four.",
+     "Again."
+    ],
+    "active_index": 4,
+    "meta": {
+     "interrupted": [
+      -1,
+      1,
+      4
+     ],
+     "ceiling": {
+      "0": "x",
+      "1": 7
+     },
+     "cut": {
+      "0": true
+     },
+     "repeated": {
+      "3": {
+       "model_id": "m",
+       "sent": "Elle"
+      }
+     }
+    }
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "a version whose mark of a repeat is no object is continued",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "u1",
+      "role": "user",
+      "variants": [
+       "Hi."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "client_id": "c-1"
+      }
+     },
+     {
+      "id": "a1",
+      "role": "assistant",
+      "variants": [
+       "First.",
+       "Second."
+      ],
+      "active_index": 1,
+      "position": 2,
+      "meta": {
+       "repeated": {
+        "1": true
+       }
+      }
+     }
+    ],
+    "mode": "continue",
+    "content": null,
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "joins": null,
+    "answering": null,
+    "adds": null,
+    "title": null,
+    "target": "a1",
+    "index": 1,
+    "history": 3,
+    "continue_line": {
+     "role": "user",
+     "variants": [
+      "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]"
+     ],
+     "position": 3
+    }
+   }
   }
  ]
 }
