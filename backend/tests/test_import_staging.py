@@ -1666,7 +1666,7 @@ def test_a_long_export_is_made_ready_without_the_memory_growing_with_it():
             def close(self) -> None:
                 pass
 
-        reading.references = Unkept()
+        reading._references = Unkept()
         return lambda: staging.prepare(reading, folder)
 
     few, many = (peak(preparing(stories)) for stories in (5, 45))

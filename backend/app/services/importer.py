@@ -87,17 +87,16 @@ class ExportReading:
 
     ``lines`` gives each line but the first and the last of each part. ``read`` and ``total`` say how
     far it is, in bytes of the files, and may be looked at from another thread. ``header`` is known
-    from the first line given on; ``counts``, how many lines of each kind there were, and
-    ``references``, what is there of what they name, are complete after the last. ``size`` is how many
-    bytes the line given last has. ``stop``, once set, ends the reading with ``Stopped``, between two
-    lines or in the middle of a long one."""
+    from the first line given on, and ``counts``, how many lines of each kind there were, is complete
+    after the last. ``size`` is how many bytes the line given last has. ``stop``, once set, ends the
+    reading with ``Stopped``, between two lines or in the middle of a long one."""
 
     def __init__(self, paths: Iterable[Path], stop: threading.Event | None = None) -> None:
         self.paths = list(paths)
         self.read, self.total = 0, sum(path.stat().st_size for path in self.paths)
         self.header: ex.Header | None = None
         self.counts = dict.fromkeys(ex.KINDS, 0)
-        self.references = ex.References()
+        self._references = ex.References()
         self.stop = stop or threading.Event()
         self.size = 0
         self._number: int | None = None  # of the part being read
@@ -120,7 +119,7 @@ class ExportReading:
         for part in parts:
             end = yield from self._lines_of(part, last=part is parts[-1])
         try:
-            self.references.close()
+            self._references.close()
         except ValueError:
             raise _damaged() from None
         if end.counts.model_dump() != self.counts:
@@ -231,7 +230,7 @@ class ExportReading:
             if isinstance(line, ex.ImageLine):
                 image_bytes(line)
             if not isinstance(line, ex.EndLine):
-                self.references.read(line)
+                self._references.read(line)
             if isinstance(line, ex.CharacterLine):
                 self._characters[line.id] = shown(line.name)
             elif isinstance(line, ex.ConversationLine):

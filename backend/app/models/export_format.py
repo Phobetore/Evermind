@@ -389,7 +389,7 @@ class References:
     """What the lines of a file name of one another, its parts together, in whatever order they come.
     `read` takes each line in, and `close` ends the reading. An id or a place used twice, a character
     or a conversation named and absent, no settings or two: the edition writes no such file, and it is
-    damaged (ValueError). `there` says what becomes of the rest: an absent persona or image is none."""
+    damaged (ValueError). What else a line names may be absent: what becomes of it is import_staging.py's."""
 
     def __init__(self) -> None:
         # By kind, the ids used; by kind and conversation, the positions. Texts are never kept.
@@ -420,9 +420,6 @@ class References:
         for kind, named in self._named.items():
             if absent := named - self.ids[kind]:
                 raise ValueError(f"{kind} {min(absent)!r} is named and absent")
-
-    def there(self, kind: Literal["persona", "image"], name: str | None) -> str | None:
-        return name if name in self.ids[kind] else None
 
 
 def _one_number(value):

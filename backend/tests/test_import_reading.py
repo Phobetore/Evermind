@@ -110,7 +110,6 @@ def test_the_sample_is_read_line_after_line_in_the_order_of_the_file(files):
             assert line == ex.LINE.validate_python(expected)
     assert (reading.header.export, reading.header.store) == (HEADER["export"], HEADER["store"])
     assert reading.counts == counted(LINES)
-    assert reading.references.there("persona", of_kind("persona")["id"])
 
 
 @pytest.mark.parametrize("order", [(2, 0, 1), (2, 1, 0), (1, 2, 0)])
@@ -717,7 +716,7 @@ def test_a_long_export_is_read_without_the_memory_growing_with_it(tmp_path):
     path = tmp_path / "long.part"
     many_lines(path, MANY)
     reading = importer.ExportReading([path])
-    reading.references = Unkept()
+    reading._references = Unkept()
 
     # A line is some 350 bytes of the file, and more once it is read.
     assert peak(lambda: [None for _ in reading.lines() if False]) < 1_500_000

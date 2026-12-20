@@ -422,7 +422,7 @@ def test_an_image_is_of_a_type_the_server_keeps_and_its_id_is_the_print_of_its_b
 
 
 def read(lines: list[dict]) -> "ex.References":
-    """Takes every line in, and closes: what is there is then known."""
+    """Takes every line in, and closes: nothing of what they name of one another is damaged."""
     references = ex.References()
     for line in lines:
         references.read(ex.LINE.validate_python(line))
@@ -443,9 +443,9 @@ def without(kind: str, n: int) -> list[dict]:
 
 
 def test_what_the_sample_names_is_there_but_what_a_reader_may_miss():
-    references = read(LINES)
-    assert references.there("persona", SETTINGS["default_persona"]) == SETTINGS["default_persona"]
-    assert {c["forked_from"] for c in of_kind("conversation")} - references.ids["conversation"] == {
+    ids = read(LINES).ids
+    assert SETTINGS["default_persona"] in ids["persona"]
+    assert {c["forked_from"] for c in of_kind("conversation")} - ids["conversation"] == {
         None, of_kind("conversation")[0]["forked_from"]}  # deleted since: the only name to miss
 
 
@@ -480,13 +480,11 @@ def test_a_character_or_a_conversation_named_and_absent_is_damage(kind, field):
         read(changed(kind, -1, **{field: "gone"}))
 
 
-def test_a_persona_or_an_image_absent_is_read_as_none():
-    persona, image = of_kind("conversation")[0]["persona"], of_kind("conversation")[0]["wallpaper"]
-    references = read([line for line in LINES if line.get("id") not in (persona, image)])
-    assert references.there("persona", persona) is None
-    assert references.there("image", image) is None
-    assert references.there("image", None) is None
-    assert read(LINES).there("image", image) == image
+def test_a_persona_or_an_image_absent_is_no_damage():
+    """What is made of them is told by the tests of what prepares an import."""
+    story = of_kind("conversation")[0]
+    assert story["persona"] and story["wallpaper"]
+    assert read([line for line in LINES if line.get("id") not in (story["persona"], story["wallpaper"])])
 
 
 def test_lines_are_taken_in_whatever_order_they_come():
