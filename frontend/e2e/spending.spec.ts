@@ -1004,7 +1004,7 @@ test("how it is counted says where the amount comes from", async ({ page }) => {
   await expect(how.getByRole("heading", { name: t("spending.detail.sources") })).toBeVisible();
   // Each share that is not zero, as the detail of an AI says them.
   await expect(how.locator("li")).toHaveText([
-    "billed by the service: $1.44", "computed with the service's price: $0.0042", "estimated: $0.02",
+    "billed by the service: $1.44", "computed with the service's price: $0.0042", "of which estimated: $0.02",
   ]);
 });
 
