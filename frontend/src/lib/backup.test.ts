@@ -188,19 +188,25 @@ describe("the files of a page", () => {
     expect(downloaded).toHaveLength(3);
   });
 
-  test("are counted until each was asked for, however often one was", async () => {
-    const { getBackup, downloadPart, neverAsked } = await ready(3);
-    const left = () => {
-      const now = getBackup();
-      return now.step === "ready" && neverAsked(now);
+  test("are let go after a question: on those never asked for while there are some, then on them all", async () => {
+    const questions = async (count: number, taps: number[]) => {
+      const { getBackup, downloadPart, askedBefore } = await ready(count);
+      const question = () => {
+        const now = getBackup();
+        if (now.step !== "ready") throw new Error(now.step);
+        const { key, count } = askedBefore(now);
+        return `${key} ${count}`;
+      };
+      const asked = [question()];
+      for (const part of taps) {
+        vi.advanceTimersByTime(600);
+        downloadPart(part);
+        asked.push(question());
+      }
+      return asked;
     };
-    const counted = [left()];
-    for (const part of [1, 1, 0, 2]) {
-      vi.advanceTimersByTime(600);
-      downloadPart(part);
-      counted.push(left());
-    }
-    expect(counted).toEqual([3, 2, 2, 1, 0]);
+    expect(await questions(3, [1, 1, 0, 2, 2])).toEqual(["lost 3", "lost 2", "lost 2", "lost 1", "look 3", "look 3"]);
+    expect(await questions(1, [0])).toEqual(["lostFile 1", "look 1"]);
   });
 
   test("what they hold is never in what the page draws from, which a screen keeps after they are let go", async () => {

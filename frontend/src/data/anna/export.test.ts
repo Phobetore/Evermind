@@ -139,6 +139,27 @@ describe("the images", () => {
     expect(given).toEqual([line.id]);
   });
 
+  test("that of a thing left out is not held, and is read again for what else names it", async () => {
+    const { w, card: id } = await scene();
+    await w.data.characters.uploadAvatar(id, picture("Vane"));
+    const { Pictures } = await import("./exportPictures");
+    const pictures = new Pictures();
+    const { avatar } = await w.s.value<{ avatar: { media: string } }>(`char/${id}`);
+    const read = async () => (await pictures.with({ passing: new Map() }, async () => avatar, (stored) => stored))!.picture;
+    const given: ExportRecord[] = [];
+    const give = async (line: ExportRecord) => void given.push(line);
+    const reads = () => count(w, "get", /^media\//);
+    w.calls.length = 0;
+    pictures.leave(await read());
+    const again = await read();
+    expect([reads(), again.line]).toEqual([2, pictureLine("Vane")]);
+    await pictures.give(again, give);
+    // In the file by then, it stays there for whoever comes after.
+    pictures.leave(await read());
+    await pictures.give(await read(), give);
+    expect([reads(), given]).toEqual([2, [pictureLine("Vane")]]);
+  });
+
   test("a picture's base64 is padded and has nothing in between, however it is kept, and one that is so is not encoded again", async () => {
     const { w, card: id } = await scene();
     const line = pictureLine("Vanes"); // thirteen bytes, whose base64 is padded

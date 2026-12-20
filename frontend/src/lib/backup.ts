@@ -72,8 +72,15 @@ async function read(source: BackupSource): Promise<void> {
   }
 }
 
-/** How many of the files were never asked for. */
-export const neverAsked = ({ files, asked }: Extract<Backup, { step: "ready" }>) => files.parts.length - asked.length;
+/** What is asked before the files are let go, as the wait for them may have been long: the key of its
+ *  sentence (`settings.export.*`), and what that counts. Those never asked for are lost. A download that
+ *  was asked for may have brought nothing, which this page is never told: the person is the one to look. */
+export function askedBefore({ files, asked }: Extract<Backup, { step: "ready" }>): { key: "lost" | "lostFile" | "look"; count: number } {
+  const parts = files.parts.length;
+  const never = parts - asked.length;
+  if (never === 0) return { key: "look", count: parts };
+  return { key: parts === 1 ? "lostFile" : "lost", count: never };
+}
 
 export function stopBackup(): void {
   if (current.step !== "reading") return;

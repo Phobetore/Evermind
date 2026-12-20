@@ -4,7 +4,7 @@ import { useI18n } from "@/i18n/I18nProvider";
 import type { Translate } from "@/i18n/I18nProvider";
 import { useT } from "@/i18n/useT";
 import {
-  downloadPart, dropBackup, neverAsked, prepareBackup, stopBackup, useBackup, type Backup, type BackupSource,
+  askedBefore, downloadPart, dropBackup, prepareBackup, stopBackup, useBackup, type Backup, type BackupSource,
 } from "@/lib/backup";
 import { describeError } from "@/lib/errors";
 import { clockTime, fileSize } from "@/lib/utils";
@@ -21,14 +21,10 @@ export function ExportSection({ backup }: { backup: BackupSource }) {
   const state = useBackup();
   const { next, keepFocus, panel } = useTransfer(state.step);
 
-  /** Asks first: the wait for them may have been long. A download that was asked for may have brought
-   *  nothing, which this page is never told: the person is the one to look. */
+  /** Does it once the person agreed to have the files no more. */
   async function without(ready: Extract<Backup, { step: "ready" }>, action: string, act: () => void) {
-    const parts = ready.files.parts.length;
-    const never = neverAsked(ready);
-    const told = never === 0 ? t("settings.export.look", { count: parts })
-      : parts === 1 ? t("settings.export.lostFile") : t("settings.export.lost", { count: never });
-    if (!await confirm(told, { action, danger: true })) return;
+    const { key, count } = askedBefore(ready);
+    if (!await confirm(t(`settings.export.${key}`, { count }), { action, danger: true })) return;
     keepFocus();
     act();
   }

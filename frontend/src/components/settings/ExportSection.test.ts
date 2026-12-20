@@ -203,6 +203,23 @@ describe("the export of everything, in Settings", () => {
     }
   });
 
+  test("what is asked before its files are let go counts what it speaks of", () => {
+    const said = (locale: Locale, key: string, count: number) => translate(locale, `settings.export.${key}`, { count });
+    expect([1, 2].map((n) => said("fr", "lost", n))).toEqual([
+      "1 partie n'a pas encore été téléchargée, et ne sera plus là. Vos histoires, elles, ne changent pas.",
+      "2 parties n'ont pas encore été téléchargées, et ne seront plus là. Vos histoires, elles, ne changent pas.",
+    ]);
+    expect([1, 3].map((n) => said("en", "look", n))).toEqual([
+      "This file will be gone. First check that it is in your downloads: if it is not, you will have to prepare everything again.",
+      "These 3 files will be gone. First check that they are all in your downloads: if one is missing, you will have to prepare everything again.",
+    ]);
+    for (const locale of LOCALES) {
+      // One file has no parts, and is none of several.
+      expect(said(locale, "lostFile", 1)).not.toMatch(/\d|settings\./);
+      for (const key of ["lost", "look"]) expect([2, 14].map((n) => said(locale, key, n).includes(String(n)))).toEqual([true, true]);
+    }
+  });
+
   test("a failure is said in its place in the interface's own words, with the way to start again", async () => {
     prepareBackup({ prepare: () => Promise.reject(new TypeError("x is not a function")) });
     await settled();
