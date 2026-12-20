@@ -300,6 +300,10 @@ export async function telling(id: string, runId: string, last: TurnRoot["last"])
   return ok;
 }
 
+/** What became of a turn as its page let it go: its root still named it (`ours`); it named it no more, so that another
+ *  page has had it since (`another's`); or nobody can tell (`unsure`). */
+export type LetGo = "ours" | "another's" | "unsure";
+
 /** Ends the turn `runId` in the root, with how it ended. False when the root no longer names it; null when it is
  *  gone, with its conversation. */
 export async function release(id: string, runId: string, last: TurnRoot["last"]): Promise<boolean | null> {

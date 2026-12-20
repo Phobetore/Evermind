@@ -11,12 +11,12 @@ import { priceOf, type Listed } from "./catalog";
 import { now } from "./host";
 import * as kv from "./kv";
 import type { ModelRow } from "./learning";
-import { count, neverHad, NO_USAGE, STOPPED_FOR_LENGTH, type ModelEvent } from "./model";
+import { codeOf, count, hadBy, hadRun, NO_USAGE, STOPPED_FOR_LENGTH, type Had, type ModelEvent } from "./model";
 import type { TurnInputs } from "./prompt";
 import { ENERGY, type Line, type Purpose } from "./spendLines";
 import { begin, end, LANDED_SOON_MS, nowHere } from "./spendStore";
 import { callBegins, callEnds, onItsWay } from "./spentHere";
-import type { Asked, TurnRecord, TurnRoot } from "./turnRoot";
+import type { Asked, LetGo, TurnRecord, TurnRoot } from "./turnRoot";
 
 /** What a call serves, copied onto its line as it begins. */
 export type Who = Pick<Line,
@@ -54,8 +54,8 @@ export const asCounted = (tokens: number, learned: ModelRow | null): number =>
 /** How long a line waits for what it asks of the host: as its call begins, to be there while it runs; and once
  *  it is over, when nothing else hangs on it. Past it, the line does without. */
 const ASKING_MS = { begins: 2_000, ended: 10_000 };
-/** How long the line of a turn taken over waits for its root to let the turn go, when nothing was heard of its call:
- *  the end of the turn is written in the story first. */
+/** How long the line of a turn taken over waits to know whether this page still had the turn as it let it go, when the
+ *  host could not say whether it had the call: the end of the turn is written in the story first. */
 const LETTING_GO_MS = 60_000;
 const listed = (model: string, within: number): Promise<Listed | null> => kv.asked(() => priceOf(model), { within }).catch(() => null);
 
@@ -67,9 +67,8 @@ function pricesOf(entry: Listed | null): Pick<Line, "model_name" | "price_in" | 
 /** How a call ended, for what its reader knows better than its events. `wrote`: whether anything of it is
  *  used, where that takes more than words having come. `cut`: it did not end on its own, being closed where it
  *  was seen to repeat itself. `error`: what was thrown in place of its end. `unheard`: the host was not read to
- *  its end, and what is said here comes from elsewhere. `ours`: of a turn taken over, whether its root still named it
- *  as this page let it go, or went with its conversation. */
-type How = { stopped?: boolean; wrote?: boolean; cut?: boolean; discarded?: boolean; error?: unknown; unheard?: boolean; ours?: Promise<boolean> };
+ *  its end, and what is said here comes from elsewhere. `turn`: what became of its turn as this page let it go. */
+type How = { stopped?: boolean; wrote?: boolean; cut?: boolean; discarded?: boolean; error?: unknown; unheard?: boolean; turn?: Promise<LetGo> };
 
 /** The line of one call, as its reader tells it. */
 export type Recording = {
@@ -91,11 +90,20 @@ type Taken = { session: string | null; text: string; named: boolean };
 /** The end of a call the host says it never had. */
 const NEVER_HAD: CallEnd = { type: "failed", error: new DataError("The host never had this call.", { cause: { code: "not_found" } }) };
 
-/** Whether the host says it never had a run; no, when it does not say so in time. */
-const unknownToHost = (session: string, run: string): Promise<boolean> =>
-  kv.asked((gone) => neverHad(session, run, gone), { within: ASKING_MS.ended }).catch(() => false);
+/** Whether the host had a run, as it says when it is asked; nothing, when it does not say in time. */
+const askedOf = (session: string, run: string): Promise<Had> =>
+  kv.asked((gone) => hadRun(session, run, gone), { within: ASKING_MS.ended }).catch(() => "nothing");
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Whether another page has seen to the line of a call taken over, when the host does not say that it had it: one that
+ *  had the turn since ended that line, or was told that there is no call to have one. Where the root cannot tell, a
+ *  session that is closed does: it is so once a page has ended its turn. */
+async function elsewhere(had: Had, turn: Promise<LetGo> | undefined): Promise<boolean> {
+  if (turn === undefined) return false;
+  const its = await kv.asked(() => turn, { within: LETTING_GO_MS }).catch(() => "unsure" as const);
+  return its === "another's" || (its === "unsure" && had === "closed");
+}
 
 function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, taken: Taken | null): Recording {
   let text = taken?.text ?? "";
@@ -122,10 +130,18 @@ function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, tak
   // is on its way.
   const begun = taken ? null : pause(0).then(() => running(model, ASKING_MS.begins)).then((line) => kv.later(() => begin(line)));
 
-  async function whole(how: How): Promise<{ line: Line; heard: boolean; sent: boolean; silent: boolean }> {
+  /** Whether the host had a call taken over, which may never have left the page that is gone: a word of it, or its
+   *  name, says so; the end that was read may; and the host is asked when it was not read back, as one stopped. */
+  async function hadIt({ session }: Taken): Promise<Had> {
+    if (named || text !== "" || last?.type === "done") return "had";
+    if (last !== null) return hadBy(codeOf(last.error.cause));
+    return session === null ? "nothing" : askedOf(session, id);
+  }
+
+  async function whole(how: How): Promise<{ line: Line; heard: boolean; had: Had }> {
     const ended_at = nowHere().at;
-    // Taken over and not read back, as one stopped is, it may never have left the page that is gone.
-    const lost = taken !== null && last === null && !named && text === "" && taken.session !== null && await unknownToHost(taken.session, id);
+    const had = taken === null ? "had" : await hadIt(taken);
+    const lost = last === null && had === "never";
     const said = { text, named, end: lost ? NEVER_HAD : last ?? (how.error === undefined ? null : thrown(asError(how.error))) };
     const figures = figuresOf(said);
     told();
@@ -141,7 +157,7 @@ function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, tak
         cost, cost_source, cut: figures.cut || how.cut === true, usage_raw: last?.usage?.said ?? null,
       },
       heard: !how.unheard && outcome !== "refused" && (tokens.source === "server" || cost_source === "reported"),
-      sent: figures.sent, silent: !named && text === "",
+      had,
     };
   }
 
@@ -162,11 +178,8 @@ function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, tak
       over = true;
       const ending = whole(how);
       const kept = (async () => {
-        const { line, heard, sent, silent } = await ending;
-        // Nothing was heard of it, and another page took the turn since: it has ended the line, or was told by the
-        // host that there is no call to have one.
-        const elsewhere = taken !== null && silent && how.ours !== undefined
-          && !(await kv.asked(() => how.ours!, { within: LETTING_GO_MS }).catch(() => true));
+        const { line, heard, had } = await ending;
+        const none = had === "never" || (had !== "had" && (await elsewhere(had, how.turn)));
         // Its own page ends a line where it put it down, when that was soon after the call began: another
         // looks for it only after that, be it another tab of the same window, which need not wait for a turn
         // to look dead. One on another device did, whatever their two clocks say. The whole of it each time:
@@ -175,9 +188,9 @@ function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, tak
         if (since >= 0 && since < LANDED_SOON_MS) await pause(LANDED_SOON_MS);
         await begun;
         // An estimate never takes the place of an end, which may say what the host did. And a call the host
-        // never had, from a page that is gone, has a line only if that page put one down.
+        // never had, or that another page saw to, has a line only if one was put down.
         const said = thrownAway ? { ...line, outcome: "discarded" as const } : line;
-        const standing = end(said, { over: taken !== null, first: !heard, begun: taken !== null && (!sent || elsewhere) });
+        const standing = end(said, { over: taken !== null, first: !heard, begun: none });
         written = standing.then(() => said);
         return standing;
       })();

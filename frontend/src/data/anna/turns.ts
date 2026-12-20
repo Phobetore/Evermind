@@ -203,9 +203,12 @@ const led = (id: string, rec: TurnRecord, known: Partial<Leading> = {}): Leading
 
 /** The turns this page leads, by conversation. */
 const leading = new Map<string, Leading>();
+/** The release of a turn whose end is written. `lost`: a try of it had no answer, and may have landed; `became`: what it
+ *  found of the turn. */
+type Owed = { run_id: string; last: TurnRoot["last"]; attempt: Promise<void> | null; lost: boolean; became: root.LetGo; unhold: () => void };
 /** Turns whose end is written and whose root still names them: their release, made again until it
  *  lands. Until then, `state` tells their end from here. */
-const ending = new Map<string, { run_id: string; last: TurnRoot["last"]; attempt: Promise<boolean | null> | null; unhold: () => void }>();
+const ending = new Map<string, Owed>();
 /** Conversations whose turn this page saw end, and what their next turn would read then, worked out
  *  by the first look at how the turn stands after it: carried with that end while the story is the
  *  one it was worked out on, as the server carries it, so that the page asks nothing more for it. */
@@ -443,7 +446,7 @@ async function beating(T: Leading): Promise<void> {
       const session = T.session;
       const orphan = out !== "lost";
       leave(T);
-      if (orphan) T.call?.ended({ stopped: true, ours: Promise.resolve(out === "gone") });
+      if (orphan) T.call?.ended({ stopped: true, turn: Promise.resolve(out === "gone" ? "unsure" : "another's") });
       if (orphan && T.sent && session) await cancelRun(session, T.rec.run_id);
       if (out === "gone") endSession(session, T.call);
       return;
@@ -461,20 +464,21 @@ async function beating(T: Leading): Promise<void> {
 }
 
 /** One release of the root for the end written; the one already on its way is shared. */
-function releaseOnce(id: string): Promise<boolean | null> {
+function releaseOnce(id: string): Promise<void> {
   const owed = ending.get(id);
-  if (!owed) return Promise.resolve(true);
+  if (!owed) return Promise.resolve();
   if (owed.attempt) return owed.attempt;
   const attempt = root.release(id, owed.run_id, owed.last).then(
     (ok) => {
-      if (ending.get(id) === owed) {
-        ending.delete(id);
-        owed.unhold();
-      }
-      return ok;
+      // Found free after a try that had no answer, it may be that one which freed it; gone, it says nothing.
+      owed.became = ok ? "ours" : ok === null || owed.lost ? "unsure" : "another's";
+      if (ending.get(id) !== owed) return;
+      ending.delete(id);
+      owed.unhold();
     },
     (error: unknown) => {
       owed.attempt = null;
+      if (kindOf(error) === "network") owed.lost = true;
       throw error;
     },
   );
@@ -482,23 +486,24 @@ function releaseOnce(id: string): Promise<boolean | null> {
   return attempt;
 }
 
-/** The root released, made again every END_RETRY_MS while it is refused for a passing reason. False when it named
- *  this turn no more: another page took it over, and ended it. */
-async function releaseUntil(id: string, runId: string, last: TurnRoot["last"]): Promise<boolean> {
-  const owed = { run_id: runId, last, attempt: null, unhold: root.hold(id, { release: runId }) };
+/** The root released, made again every END_RETRY_MS while it is refused for a passing reason, and what became of the
+ *  turn by then. */
+async function releaseUntil(id: string, runId: string, last: TurnRoot["last"]): Promise<root.LetGo> {
+  const owed: Owed = { run_id: runId, last, attempt: null, lost: false, became: "unsure", unhold: root.hold(id, { release: runId }) };
   ending.get(id)?.unhold();
   ending.set(id, owed);
   for (;;) {
-    if (ending.get(id) !== owed) return true;
+    if (ending.get(id) !== owed) return owed.became;
     try {
-      return (await releaseOnce(id)) !== false;
+      await releaseOnce(id);
+      return owed.became;
     } catch (error) {
       if (!passing(error)) {
         if (ending.get(id) === owed) {
           ending.delete(id);
           owed.unhold();
         }
-        return true;
+        return "unsure";
       }
       await pause(END_RETRY_MS);
     }
@@ -523,9 +528,9 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   const said = T.repeat !== null || pyStrip(trimReply(words, T.rec.names.char, T.rec.names.user)) !== "";
   const error = result.kind === "error" ? result.error : null;
   // Its line heard how it failed, but for an error of this page's own as it read the reply.
-  let letGo: (ours: boolean) => void = () => {};
-  const ours = new Promise<boolean>((resolve) => (letGo = resolve));
-  T.call?.ended({ stopped: result.kind === "stopped", wrote: body !== "", cut: T.repeat !== null, error: error ?? undefined, ours });
+  let letGo: (how: root.LetGo) => void = () => {};
+  const turn = new Promise<root.LetGo>((resolve) => (letGo = resolve));
+  T.call?.ended({ stopped: result.kind === "stopped", wrote: body !== "", cut: T.repeat !== null, error: error ?? undefined, turn });
   const stop = result.kind === "done" ? result.stop : null;
   const continues = T.rec.mode === "continue";
   // Words the host's filter withheld the rest of: kept, cut short, and why told, as a failure in
@@ -907,8 +912,8 @@ async function takeBack(id: string, seen: TurnRecord, stopped: boolean, began: n
   if (!rec) return;
   // `stopped`: its call is ended there and then, whatever came of it.
   const done = (last: TurnRoot["last"] = null, call: Recording | null = null, stopped = false) => {
-    const ours = releaseUntil(id, rec.run_id, last);
-    if (stopped) call?.ended({ stopped, ours });
+    const turn = releaseUntil(id, rec.run_id, last);
+    if (stopped) call?.ended({ stopped, turn });
     endSession(rec.session, call);
   };
   // Nothing says what the reply is written on until the session is kept: the page went before it

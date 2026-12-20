@@ -1046,7 +1046,7 @@ describe("a turn whose window closed", () => {
     expect(await onceEach(store)).toMatchObject([{ outcome: "stopped", conversation_id: id, conversation_title: "Hello.", tokens_out: estimateTokens(partial) }]);
   });
 
-  test("whose conversation is deleted, its turn with it, before anything says that its call left, is stopped all the same: the host had it", async () => {
+  test.each([["the host had it", false], ["nothing says that it did not", true]])("whose conversation is deleted, its turn with it, before anything says that its call left, is stopped all the same: %s", async (_, mute) => {
     const { store, a, id } = await scene();
     a.host.afterCall = (call) => {
       if (call === "run") a.host.halt();
@@ -1057,9 +1057,11 @@ describe("a turn whose window closed", () => {
     await vi.advanceTimersByTimeAsync(70 * SECOND);
     const b = await windowOn(store);
     await b.clock.serverTime();
+    let there = true;
     b.before = async (call, key) => {
-      if (call === "list" && key === `f/${id}`) {
-        b.before = null;
+      if (mute && call === "runStatus") b.host.failNext("runStatus", "transport");
+      if (there && call === "list" && key === `f/${id}`) {
+        there = false;
         for (const gone of [`c/${id}`, `t/${id}`]) await new FakeHost(store).storage.delete({ key: gone });
       }
     };
@@ -1153,7 +1155,7 @@ describe("a turn whose window closed", () => {
     expect(await onceEach(store)).toEqual([]);
   });
 
-  test.each([["at once", 0], ["slowly", 4 * SECOND]])("taken over by a window that falls asleep, then by another, a call that never left its page has no line when the first wakes, its storage answering %s", async (_, ms) => {
+  test.each([["", 0, false], [", its storage slow", 4 * SECOND, false], [", the host saying nothing", 0, true]])("taken over by a window that falls asleep, then by another, a call that never left its page has no line when the first wakes%s", async (_, ms, mute) => {
     const { store, a, id } = await scene();
     a.before = (call) => {
       if (call === "run") a.host.halt();
@@ -1176,7 +1178,10 @@ describe("a turn whose window closed", () => {
     await quiet();
     expect(await onceEach(store)).toEqual([]);
     b.host.afterCall = null;
-    if (ms) b.before = (call) => (["get", "set", "list"].includes(call) ? new Promise((resolve) => setTimeout(resolve, ms)) : undefined);
+    b.before = (call) => {
+      if (mute && call === "runStatus") b.host.failNext("runStatus", "transport");
+      return ms && ["get", "set", "list"].includes(call) ? new Promise((resolve) => setTimeout(resolve, ms)) : undefined;
+    };
     b.host.wake();
     await vi.advanceTimersByTimeAsync(5 * MINUTE);
     expect(await onceEach(store)).toEqual([]);
@@ -1354,6 +1359,115 @@ describe("a turn whose window closed", () => {
     back();
     await vi.advanceTimersByTimeAsync(MINUTE);
     expect(await onceEach(store)).toEqual(whole);
+  });
+});
+
+describe("the line of a turn taken over, beside the root that lets the turn go", () => {
+  const next = async (store: FakeStore) => {
+    const w = await windowOn(store);
+    await w.clock.serverTime();
+    return w;
+  };
+  /** A conversation whose window went as it sent its call, which the host has or never had, or once its first words had
+   *  come; and the window that comes a minute later. */
+  async function left(when: "before its call left" | "as the host had it" | "with words come") {
+    const { store, a, id } = await scene();
+    a.before = (call) => {
+      if (call === "run" && when === "before its call left") a.host.halt();
+    };
+    a.host.afterCall = (call, key) => {
+      if (when === "with words come" ? key === `t/${id}` && rootOf(store, id).turn?.partial : call === "run") a.host.halt();
+    };
+    store.model.queue("run", { pieces: words(60), every: 500, usage: COUNTED });
+    void send(a, id);
+    await until(() => (when === "with words come" ? !!rootOf(store, id).turn?.partial : a.calls.some(({ call }) => call === "run")));
+    await vi.advanceTimersByTimeAsync(70 * SECOND);
+    return { store, id, b: await next(store) };
+  }
+  /** Has a window lose each answer of the host about a run. */
+  const deaf = (w: Win, call: Call) => {
+    if (call === "runStatus") w.host.failNext("runStatus", "transport");
+  };
+
+  test.each([2, 4, 8, 30].flatMap((seconds) => [[seconds, "had it", false], [seconds, "says nothing of it", true]] as const))("is kept when the answer of its release is lost, the link down %i s, and the host %s", async (seconds, _, mute) => {
+    const { store, id, b } = await left("as the host had it");
+    let [taken, lost] = [false, 0];
+    b.host.afterCall = (call, key) => {
+      if (call !== "set" || key !== `t/${id}`) return;
+      if (!taken) taken = true;
+      else if (!lost && rootOf(store, id).turn === null) {
+        lost = Date.now();
+        throw new Error("The answer was lost.");
+      }
+    };
+    b.before = (call) => {
+      if (mute) deaf(b, call);
+      if (lost && Date.now() - lost < seconds * SECOND) b.host.failNext(call, "transport");
+    };
+    void b.data.turns.stop(id).catch(() => {});
+    await vi.advanceTimersByTimeAsync(2 * MINUTE);
+    expect(lost).toBeGreaterThan(0);
+    // Whatever its window could not write goes with its next reply.
+    await reply(store, b, id);
+    await quiet();
+    expect((await onceEach(store)).map(({ outcome }) => outcome)).toEqual(["stopped", "whole"]);
+  });
+
+  test.each(["as the host had it", "with words come"] as const)("is written without a look at that root, whose release hangs, for a call whose window went %s", async (when) => {
+    const { store, id, b } = await left(when);
+    let taken = false;
+    b.host.afterCall = (call, key) => {
+      if (call === "set" && key === `t/${id}`) taken = true;
+    };
+    b.before = (call, key) => {
+      // Nothing is asked of the host about a call it was heard of.
+      if (when === "with words come") deaf(b, call);
+      return taken && call === "set" && key === `t/${id}` ? new Promise(() => {}) : undefined;
+    };
+    void b.data.turns.stop(id).catch(() => {});
+    await vi.advanceTimersByTimeAsync(2 * SECOND);
+    expect(rootOf(store, id).turn).not.toBeNull();
+    expect((await onceEach(store)).map(({ outcome }) => outcome)).toEqual(["stopped"]);
+    // And whoever opens Spending waits for nothing.
+    const from = Date.now();
+    expect(await settled(b.data.spending!.summary({}))).toMatchObject({ calls: 1 });
+    expect(Date.now() - from).toBeLessThan(SECOND);
+  });
+
+  test("is there as soon as Spending is opened after a stop, on a storage that takes two seconds a call", async () => {
+    const { store, id, b } = await left("as the host had it");
+    b.before = (call) => (["get", "set", "delete", "list"].includes(call) ? new Promise((resolve) => setTimeout(resolve, 2 * SECOND)) : undefined);
+    void b.data.turns.stop(id).catch(() => {});
+    await until(ended(store, id));
+    const from = Date.now();
+    expect(await settled(b.data.spending!.summary({}))).toMatchObject({ calls: 1 });
+    expect(Date.now() - from).toBeLessThanOrEqual(8 * SECOND);
+  });
+
+  test.each([["stop", "its conversation went"], ["state", "its conversation went"], ["stop", "its link comes back late"]] as const)("is none for a call that never left its window, when the one that took the turn over, by a %s, wakes after another ended it and %s", async (how, then) => {
+    const offline = then === "its link comes back late";
+    const { store, id, b } = await left("before its call left");
+    const { page } = rootOf(store, id).turn!;
+    b.host.afterCall = (call, key) => {
+      if (call === "set" && key === `t/${id}`) b.host.sleep();
+    };
+    void b.data.turns[how](id).catch(() => {});
+    await until(() => rootOf(store, id).turn!.page !== page);
+    await vi.advanceTimersByTimeAsync(70 * SECOND);
+    const c = await next(store);
+    await settled(c.data.turns.stop(id));
+    await quiet();
+    if (!offline) await settled(c.data.conversations.remove(id));
+    await quiet();
+    expect(await onceEach(store)).toEqual([]);
+    b.host.afterCall = null;
+    const woke = Date.now();
+    b.before = (call, key) => {
+      if (offline && key === `t/${id}` && Date.now() - woke < 6 * SECOND) b.host.failNext(call, "transport");
+    };
+    b.host.wake();
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    expect(await onceEach(store)).toEqual([]);
   });
 });
 

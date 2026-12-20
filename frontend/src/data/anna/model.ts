@@ -589,18 +589,25 @@ async function* fromHistory(host: AnnaHost, session: string, after: string, sign
 /** Between two asks of how a run stands, when the first was not answered. */
 const ASK_AGAIN_MS = 1_000;
 
-/** Whether the host says that it never had a run: asked again while its answer is lost, until `gone` says that
- *  nobody waits for it. False too when it cannot tell. Never fails. */
-export async function neverHad(session: string, runId: string, gone: () => boolean): Promise<boolean> {
+/** What is known of whether the host had a run: it `had` it, it `never` had it, its session is `closed`, as a page
+ *  that ends its turn closes it, or `nothing`. */
+export type Had = "had" | "never" | "closed" | "nothing";
+
+/** What the host says of it with a refusal, by its code. */
+export const hadBy = (code: string | null): Had => (code === "not_found" ? "never" : code === "session_revoked" ? "closed" : "nothing");
+
+/** Asks the host whether it had a run: again while its answer is lost, until `gone` says that nobody waits for it.
+ *  Never fails. */
+export async function hadRun(session: string, runId: string, gone: () => boolean): Promise<Had> {
   for (;;) {
     try {
       await (await connect()).agent.runStatus({ app_session_uuid: session, run_id: runId });
-      return false;
+      return "had";
     } catch (error) {
-      if (!passing(error)) return codeOf(error) === "not_found";
+      if (!passing(error)) return hadBy(codeOf(error));
     }
     await new Promise((resolve) => setTimeout(resolve, ASK_AGAIN_MS));
-    if (gone()) return false;
+    if (gone()) return "nothing";
   }
 }
 
