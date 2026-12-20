@@ -1,12 +1,13 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { translate } from "@/i18n/translate";
 import {
-  amountText, daysOf, decimalOfDevice, duringText, keepPeriod, keptPeriod, localDate, measuredText, moneyText, pagesOf, rangeOf,
+  amountText, daysOf, decimalOfDevice, duringText, keepPeriod, keptByThePage, keptPeriod, localDate, measuredText, moneyText, pagesOf, rangeOf,
   servicesOf, spendingShown, zoneOfDevice,
 } from "./spending";
 import { per100 } from "./money";
 import { dayMonth } from "./utils";
 import { ENERGY } from "@/data/anna/spendLines";
+import { data as http } from "@/data/http";
 
 // Every day here is a day in Paris, set before anything reads a date: the clocks go back there on
 // 25 October 2026, and a call at 23:30 is the next day in UTC.
@@ -253,6 +254,14 @@ describe("the period kept on this device", () => {
     broken = true;
     expect(() => keepPeriod("7")).not.toThrow();
     expect(keptPeriod()).toBe("30");
+  });
+});
+
+describe("where what was spent is kept", () => {
+  test("by the server, in the self-hosted edition, whose screens wait for nothing more; by the page in the browser's", () => {
+    expect(http.edition).toBe("http");
+    expect(keptByThePage(http)).toBe(false);
+    expect(keptByThePage({ edition: "anna" })).toBe(true);
   });
 });
 
