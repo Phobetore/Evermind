@@ -90,7 +90,7 @@ describe("the sample export", () => {
   test("no line has more bytes than it is told it may, told without writing it", () => {
     const lines = [
       ...PARTS.flat().map((json) => JSON.parse(json) as unknown), -1.2345678901234567e-300, [[], {}, null, true, false, "", -0.5],
-      { "\u0001\u{1f30a}\"": "\u0000\\\"\ud83d€é" },
+      { "\u0001\u{1f30a}\"": "\u0000\\\"\ud83d€é" }, { ["\u0000".repeat(50)]: 1 },
     ];
     for (const held of lines) {
       const json = JSON.stringify(held);
