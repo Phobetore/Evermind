@@ -31,8 +31,9 @@ export function importFailure(error: unknown, t: Translate, locale: string, file
   if (params.more && kind === "import_parts_missing") return t("errors.import.partsMissingMore", params);
   if (files.length === 1 && kind === "import_part_cut") return t("errors.import.fileCut");
   if (typeof params.to_free === "number" && kind === "import_no_room") {
-    // Rounded up, as that much is the least.
-    return t("errors.import.noRoomSize", { size: fileSize(Math.ceil(params.to_free / 100_000) * 100_000, locale) });
+    // Rounded up, as that much is the least: to a tenth of the unit it is told in.
+    const tenth = params.to_free > 1_000_000_000 ? 100_000_000 : 100_000;
+    return t("errors.import.noRoomSize", { size: fileSize(Math.ceil(params.to_free / tenth) * tenth, locale) });
   }
   if (id && kind === "import_running") return t("errors.import.running");
   if (kind === "import_damaged") {

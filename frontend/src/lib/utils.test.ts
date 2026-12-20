@@ -134,6 +134,12 @@ describe("a file given to the person", () => {
     // Never "0", nor a thousand of the smaller unit.
     expect(fileSize(120, "en")).toBe("1\u00a0kB");
     expect(fileSize(999_900, "en")).toBe("1\u00a0MB");
+    // Nor a thousand of the one after.
+    expect(fileSize(999_900_000, "en")).toBe("999.9\u00a0MB");
+    expect(fileSize(999_950_000, "en")).toBe("1\u00a0GB");
+    expect(fileSize(1_834_000_000, "fr")).toBe("1,8\u202fGo");
+    expect(fileSize(1_834_000_000, "de")).toBe("1,8\u00a0GB");
+    expect(fileSize(12_340_000_000, "es")).toBe("12,3\u00a0GB");
   });
 });
 

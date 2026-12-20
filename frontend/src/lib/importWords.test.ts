@@ -101,6 +101,11 @@ describe("what is said of an import that was refused, or that failed", () => {
   test("the room to free is told in the thousands a disk is counted in, and never less than it takes", () => {
     expect(said("import_no_room", { to_free: 1_240_000 })).toMatch(/Free at least 1\.3 MB, then try again\.$/);
     expect(said("import_no_room", { to_free: 1_240_000 }, [], "fr")).toMatch(/Libérez au moins 1,3 Mo, puis recommencez\.$/);
+    expect(said("import_no_room", { to_free: 1_834_000_000 })).toMatch(/Free at least 1\.9 GB, then try again\.$/);
+    expect(said("import_no_room", { to_free: 1_834_000_000 }, [], "fr")).toMatch(/Libérez au moins 1,9 Go, puis recommencez\.$/);
+    expect(said("import_no_room", { to_free: 1_000_000_001 })).toMatch(/Free at least 1\.1 GB/);
+    expect(said("import_no_room", { to_free: 999_950_000 })).toMatch(/Free at least 1 GB/);
+    expect(said("import_no_room", { to_free: 999_850_000 })).toMatch(/Free at least 999\.9 MB/);
     expect(said("import_no_room")).toMatch(/Free some, then try again\.$/);
   });
 
