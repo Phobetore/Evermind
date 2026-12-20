@@ -140,8 +140,8 @@ past that. It closes a connection that leaves it waiting more than 20 seconds,
 for the rest of a request's line and headers or for a body sent after its
 answer; uploads and replies are not timed, but for the files of an import, which
 are given up after a minute without a byte: only one import is taken at a time.
-Those files are written to the data folder as they come, and refused while 128 MB
-of the disk are still free. A request whose body turns out
+Those files are written to the data folder as they come, and refused when they
+would leave less than 128 MB free on the disk. A request whose body turns out
 malformed once Evermind has started answering it, after the `401` of a locked
 route for instance, has its connection closed at once.
 
