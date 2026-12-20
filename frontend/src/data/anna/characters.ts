@@ -839,9 +839,7 @@ async function create(input: Parameters<DataSource["characters"]["create"]>[0]):
   );
   if (jobs.length) {
     // What writing her cost counts under her name from now on: at best, as she is made already.
-    const claiming = claim(jobs, id, base.name, fields.kind as Kind);
-    onItsWay(claiming);
-    kv.later(() => claiming);
+    onItsWay(claim(jobs, id, base.name, fields.kind as Kind));
   }
   return written(id, made.after ?? base, plan);
 }

@@ -1051,7 +1051,27 @@ describe("what a conversation has cost, at the end of a turn", () => {
     expect(await truth(store, id)).toMatchObject({ calls: 1 });
   });
 
-  test("a turn taken over whose end is only guessed is not added: what its page wrote of it may stand", async () => {
+  test("a turn taken over by a window with no list of prices counts at the price its line began with", async () => {
+    const { store, a, id } = await scene();
+    await reply(store, a, id);
+    await quiet();
+    store.model.queue("run", words(40));
+    await send(a, id);
+    await until(() => (rootOf(store, id).turn?.partial ?? "").length > 10);
+    a.host.halt();
+    const b = await windowOn(store, { window: a.host.id });
+    b.before = (call) => {
+      if (call === "catalog") b.host.failNext("catalog", "transport");
+    };
+    await Promise.all([settled(b.data.turns.state(id)), ask(b, id)]);
+    await until(ended(store, id));
+    await quiet();
+    const spent = await carried(b, id);
+    expect(spent).toMatchObject({ calls: 2, total: 2 * PAID, unpriced_calls: 0 });
+    expect(await truth(store, id)).toEqual(spent);
+  });
+
+  test("a turn taken over whose end is only guessed counts as what is kept of it, once that is written", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", words(40));
     await send(a, id);
@@ -1061,9 +1081,26 @@ describe("what a conversation has cost, at the end of a turn", () => {
     await Promise.all([settled(b.data.turns.state(id)), ask(b, id)]);
     await settled(b.data.turns.stop(id));
     expect(await carried(b, id)).toBeNull();
-    await ask(b, id);
-    await reply(store, b, id);
-    expect(await carried(b, id)).toEqual(await truth(store, id));
+    await quiet();
+    const spent = await carried(b, id);
+    expect(spent).toMatchObject({ calls: 1 });
+    expect(await truth(store, id)).toEqual(spent);
+  });
+
+  test("a call taken over counts as the end that stands, and one that stands nowhere takes the total with it", async () => {
+    const { a, id } = await scene();
+    const { callEnds, holding, spentOn } = await import("./spentHere");
+    void a;
+    const none = { total: 0, currency: "energy", calls: 0, unpriced_calls: 0, free: false };
+    const guess = call(TODAY, { conversation_id: id, cost: 9 });
+    const held = () => settled(holding(id, async () => ({ total: none, running: ["theirs"], left: [] })));
+    const ends = (kept: Line | null) => callEnds({ id: "theirs", conversation: id, taken: true }, Promise.resolve({ line: guess, heard: false }), Promise.resolve(kept));
+    await held();
+    ends({ ...guess, cost: 1 });
+    expect(await settled(spentOn(id))).toMatchObject({ calls: 1, total: 1 });
+    await held();
+    ends(null);
+    expect(await settled(spentOn(id))).toBeNull();
   });
 
   test("a call an hour asleep, counted as stopped meanwhile, is not counted again as it ends", async () => {

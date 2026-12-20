@@ -33,7 +33,7 @@ export async function written(): Promise<void> {
 type Held = { total: SpentTotal; elsewhere: Set<string>; left: ReadonlySet<string>; coming: Set<Promise<void>> };
 
 const held = new Map<string, Held>();
-/** The calls this page has under way. */
+/** The calls this page made. */
 const here = new Set<string>();
 /** Counts what can make a total wrong: one read while it moved may count it or not. */
 let moves = 0;
@@ -57,11 +57,11 @@ kv.onWrittenElsewhere((key) => {
 export const callBegins = (id: string): void => void here.add(id);
 
 /** A call is over. `taken`: another page made it. `ending`: its line, once worked out, and whether the host was
- *  heard to its end. `kept`: settled once that is written. */
+ *  heard to its end. `kept`: the line as it stands once that is written, or null when nobody can tell. */
 export function callEnds(
-  { id, conversation, taken }: { id: string; conversation: string | null; taken: boolean }, ending: Promise<{ line: Line; heard: boolean }>, kept: Promise<unknown>,
+  { id, conversation, taken }: { id: string; conversation: string | null; taken: boolean }, ending: Promise<{ line: Line; heard: boolean }>,
+  kept: Promise<Line | null>,
 ): void {
-  here.delete(id);
   onItsWay(kept);
   if (conversation === null) return;
   moves++;
@@ -69,14 +69,13 @@ export function callEnds(
   if (!its) return;
   // One taken over is known not to be counted only when the total was read while it was under way.
   if (its.left.has(id) || (taken && !its.elsewhere.delete(id))) return letGo(conversation);
-  const unsure = () => {
-    if (held.get(conversation) === its) letGo(conversation);
-  };
-  const added: Promise<void> = ending.then(({ line, heard }) => {
-    // An estimate leaves the end its own page may have written, which says otherwise.
-    if (taken && !heard) unsure();
-    else its.total = addLine(its.total, line);
-  }).catch(unsure).finally(() => its.coming.delete(added));
+  const added: Promise<void> = ending.then(async ({ line, heard }) => {
+    // An estimate leaves the end its own page may have written, and the price its line began with stands where
+    // this page has none.
+    const standing = taken && (!heard || line.cost_source === "none") ? await kept : line;
+    if (standing) its.total = addLine(its.total, standing);
+    else letGo(conversation);
+  }).finally(() => its.coming.delete(added));
   its.coming.add(added);
 }
 
@@ -90,7 +89,7 @@ export async function holding(
     const before = moves;
     const { total, running, left } = await read();
     const still = moves === before;
-    if (still && !owes(conversation)) {
+    if (still && !owes()) {
       held.set(conversation, { total, elsewhere: new Set(running.filter((id) => !here.has(id))), left: new Set(left), coming: new Set() });
     }
     if (still || !again) return total;

@@ -164,19 +164,17 @@ function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, tak
         // An estimate never takes the place of an end, which may say what the host did. And a call the host
         // never had, from a page that is gone, has a line only if that page put one down.
         const said = thrownAway ? { ...line, outcome: "discarded" as const } : line;
-        written = end(said, { over: taken !== null, first: !heard, begun: taken !== null && !sent }).then(() => said);
-        await written;
+        const standing = end(said, { over: taken !== null, first: !heard, begun: taken !== null && !sent });
+        written = standing.then(() => said);
+        return standing;
       })();
-      kv.later(() => kept);
       callEnds({ id, conversation: who.conversation_id, taken: taken !== null }, ending, kept);
     },
     discarded() {
       thrownAway = true;
       // Said again only once its end is written: before, that end says it.
       if (!written) return;
-      const again = written.then((line) => end({ ...line, outcome: "discarded" }));
-      onItsWay(again);
-      kv.later(() => again);
+      onItsWay(written.then((line) => end({ ...line, outcome: "discarded" })));
     },
   };
 }

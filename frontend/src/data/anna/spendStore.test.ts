@@ -400,6 +400,34 @@ describe("the end of a call", () => {
     expect((await kept(store)).map(({ root }) => [root.day, root.lines.a1.outcome, root.lines.a1.day])).toEqual([[day, "whole", day]]);
   });
 
+  test("an end says the line it leaves: its own, the one that stood before it, or none", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const [a, b] = [await openPage(store), await openPage(store)];
+    const [whole, left, gone] = [begun("whole"), begun("left"), begun("gone")];
+    for (const line of [whole, left, gone]) await a.spend.begin(line);
+    // With what its beginning had that its end does not know.
+    expect(await a.spend.end(over(whole, { price_in: null, price_out: null, price_source: null, cost: null, cost_source: "none" })))
+      .toMatchObject({ id: "whole", outcome: "whole", price_in: 250, cost: 0.3 });
+    expect(await b.spend.end(over(whole, { cost: 9 }), { over: true, first: true })).toMatchObject({ id: "whole", cost: 0.3 });
+    expect(await b.spend.end(over(left, { cost: 9 }), { over: true, first: true })).toMatchObject({ id: "left", cost: 9 });
+    // Found nowhere, and written here.
+    expect(await b.spend.end(over(begun("late")))).toMatchObject({ id: "late", cost: 0.25 });
+    expect(await b.spend.end(over(begun("never")), { over: true, begun: true })).toBeNull();
+    await b.spend.clear(null);
+    expect(await a.spend.end(over(whole))).toBeNull();
+  });
+
+  test("an end the storage does not take leaves none that its page can tell", async () => {
+    fakeClock();
+    hurried();
+    const page = await openPage(new FakeStore());
+    page.before = (call, key) => {
+      if (call === "set" && key.startsWith("spend/")) page.host.failNext("set", "quota_exceeded");
+    };
+    expect(await page.spend.end(over(begun("a1")))).toBeNull();
+  });
+
   test("a line of weeks ago is found by a page that takes its call over today", async () => {
     fakeClock(START - 40 * 24 * HOUR);
     const store = new FakeStore();
@@ -574,7 +602,7 @@ describe("answers lost and a storage that fails", () => {
     page.before = (call) => {
       if (down) page.host.failNext(call, "transport");
     };
-    await expect(page.spend.end(over(one))).resolves.toBeUndefined();
+    await expect(page.spend.end(over(one))).resolves.toBeNull();
     await expect(page.spend.begin(begun("a3"))).resolves.toBeUndefined();
     expect(lineIn(await kept(store), "a1")[0].outcome).toBe("running");
     down = false;
@@ -1211,7 +1239,7 @@ describe("what a clear, a forget and a claim write", () => {
     const { storage } = page.host;
     const list = storage.list;
     const line = begun("a1");
-    let ending: Promise<void> | undefined;
+    let ending: Promise<unknown> | undefined;
     // Between what is listed and what is rewritten.
     storage.list = async (a) => {
       const got = await list(a);

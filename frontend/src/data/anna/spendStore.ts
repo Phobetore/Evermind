@@ -252,23 +252,29 @@ const atMost = (work: Promise<unknown> | undefined, ms: number): Promise<unknown
  *  twenty minutes, and what it says would be in the memory of this page alone. */
 const TURN_MS = 30_000;
 
-/** Writes a line under this page's key of its day, and says which. An end that finds it there ends it in
- *  its place, as its beginning may land after it was looked for, and another page end it meanwhile; one that
- *  does not adds it, and names it taken. A beginning that comes after its end changes nothing there; under
- *  another key it is a copy left running, which counts nowhere. */
-async function put(line: Line, as: "begun" | "ended", how: Ending = {}): Promise<string> {
+/** A line as an end leaves it, and the key it is under. */
+type Standing = { key: string; line: Line };
+
+/** Writes a line under this page's key of its day. An end that finds it there ends it in its place, as its
+ *  beginning may land after it was looked for, and another page end it meanwhile; one that does not adds it,
+ *  and names it taken. A beginning that comes after its end changes nothing there; under another key it is a
+ *  copy left running, which counts nowhere. */
+async function put(line: Line, as: "begun" | "ended", how: Ending = {}): Promise<Standing> {
   for (;;) {
     const again = as === "ended" ? tried.get(line.id) : undefined;
     const mine = again ?? ownOf(line.day);
     let [refused, full] = [false, false];
+    let standing = line;
     try {
       await kv.update<DayRoot>(mine.key, (root) => {
         const { lines, taken }: Pick<DayRoot, "lines" | "taken"> = root ?? { lines: {}, taken: [] };
         const kept = lines[line.id];
         refused = !kept && !again && mine.left;
+        if (kept) standing = kept;
         if (refused || (kept && (as === "begun" || stands(kept, how)))) return undefined;
+        standing = kept ? endOf(kept, line) : asToday(line);
         const next: DayRoot = {
-          day: line.day, w: mine.w, lines: { ...lines, [line.id]: kept ? endOf(kept, line) : asToday(line) },
+          day: line.day, w: mine.w, lines: { ...lines, [line.id]: standing },
           taken: kept || as === "begun" ? taken : [...taken, line.id],
         };
         // Settled now for the next line: found out by it, it would cost a reading of the whole key.
@@ -286,20 +292,20 @@ async function put(line: Line, as: "begun" | "ended", how: Ending = {}): Promise
       }
     }
     if (refused || full) mine.left = true;
-    if (!refused) return mine.key;
+    if (!refused) return { key: mine.key, line: standing };
   }
 }
 
 /** Ends a line in its place under a key, its own or another page's. `absent`: it is not there; `busy`: an
  *  earlier write of this page still holds the key, and nothing was sent. `patient`: it waits for its turn
  *  whatever that takes. */
-async function endUnder(key: string, line: Line, how: Ending, patient: boolean): Promise<"ended" | "absent" | "busy"> {
-  let there = false;
+async function endUnder(key: string, line: Line, how: Ending, patient: boolean): Promise<Standing | "absent" | "busy"> {
+  let standing = null as Line | null;
   try {
     await orNone(kv.update<DayRoot>(key, (root) => {
       const kept = root?.lines[line.id];
-      there = kept !== undefined;
-      return root && kept && !stands(kept, how) ? { ...root, lines: { ...root.lines, [line.id]: endOf(kept, line) } } : undefined;
+      standing = kept === undefined ? null : stands(kept, how) ? kept : endOf(kept, line);
+      return root && standing && standing !== kept ? { ...root, lines: { ...root.lines, [line.id]: standing } } : undefined;
     }, { meta: sumsOf, turn: patient ? undefined : TURN_MS }), null);
   } catch (error) {
     if (!(error instanceof kv.NotSent)) {
@@ -309,7 +315,7 @@ async function endUnder(key: string, line: Line, how: Ending, patient: boolean):
     for (const mine of own.values()) if (mine.key === key) mine.left = true;
     return "busy";
   }
-  return there ? "ended" : "absent";
+  return standing ? { key, line: standing } : "absent";
 }
 
 /** The key that holds a call's line, looked for from the day before it began to tomorrow: another device
@@ -357,11 +363,11 @@ async function wasCleared({ id, started_at, day }: Line, { over }: Ending): Prom
   return (all !== undefined && started_at < all) || (part !== undefined && day < part.before && started_at < part.at);
 }
 
-/** Ends a line in its place, and says under which key; null when it is nowhere, or when an earlier write of
+/** Ends a line in its place; null when it is nowhere, or when an earlier write of
  *  this page has held that key for too long. It waits whatever that takes where the line may be ended there
  *  otherwise, or it would be ended twice: another page did, as the line says; an end this page sent is not
  *  answered yet; or the call is another page's, which ends it in its place without a look. */
-async function inPlace(line: Line, how: Ending): Promise<string | null> {
+async function inPlace(line: Line, how: Ending): Promise<Standing | null> {
   const first = tried.has(line.id) ? undefined : landed.get(line.id);
   const tries = new Map<string, "absent" | "busy">();
   for (let at = first === undefined ? await keyOf(line) : { key: first, running: true }; at; at = await keyOf(line)) {
@@ -369,7 +375,7 @@ async function inPlace(line: Line, how: Ending): Promise<string | null> {
     // Absent again, the sums of its key say what its lines do not.
     if (before === "absent" || (before === "busy" && at.running)) return null;
     const found = await endUnder(at.key, line, how, how.over || sent.has(line.id) || before === "busy");
-    if (found === "ended") return at.key;
+    if (typeof found === "object") return found;
     tries.set(at.key, found);
   }
   return null;
@@ -377,31 +383,33 @@ async function inPlace(line: Line, how: Ending): Promise<string | null> {
 
 /** Writes the end owed for a call in the place of its beginning, or under a key of this page when that one is
  *  held, the beginning being then a copy that counts nowhere, or when it is nowhere, was not cleared and is
- *  wanted all the same. */
-async function settled(id: string): Promise<void> {
+ *  wanted all the same. Gives the line it leaves, or null when it leaves none. */
+async function settled(id: string): Promise<Line | null> {
   const end = owed.get(id);
-  if (!end) return;
+  if (!end) return null;
   const { line, how } = end;
-  const key = await inPlace(line, how);
-  const left = key === null && (how.begun || (await wasCleared(line, how)));
-  if (left) landed.delete(id);
-  else landed.set(id, key ?? (await put(line, "ended", how)));
+  let standing = await inPlace(line, how);
+  const left = standing === null && (how.begun || (await wasCleared(line, how)));
+  if (!left) standing ??= await put(line, "ended", how);
+  if (standing) landed.set(id, standing.key);
+  else landed.delete(id);
   // One left for want of its beginning may still be ended, once that has landed.
   if (!left || !how.begun) ended.add(id);
   tried.delete(id);
   sent.delete(id);
   // Another end may have been asked for meanwhile: that one is still to be written.
   if (owed.get(id) === end) owed.delete(id);
+  return standing && standing.line;
 }
 
-/** Whether an end of a call of this conversation is still to be written. */
-export const owes = (conversation: string): boolean => [...owed.values()].some(({ line }) => line.conversation_id === conversation);
+/** Whether the end of a call is still to be written. */
+export const owes = (): boolean => owed.size > 0;
 
-const settling = new Map<string, Promise<void>>();
+const settling = new Map<string, Promise<unknown>>();
 
 /** One end of a call at a time: two that looked for its line together would each write it. */
-function settle(id: string): Promise<void> {
-  const before = settling.get(id) ?? Promise.resolve();
+function settle(id: string): Promise<Line | null> {
+  const before: Promise<unknown> = settling.get(id) ?? Promise.resolve();
   const mine = before.catch(() => {}).then(() => settled(id));
   settling.set(id, mine);
   const over = () => {
@@ -446,7 +454,7 @@ export function begin(line: Line): Promise<void> {
       const server_at = time === null ? line.server_at : serverStamp(time);
       // Its end came first: what it would leave is a copy, and a later end would go there.
       if (ended.has(line.id)) return;
-      const key = await put({ ...line, server_at }, "begun");
+      const { key } = await put({ ...line, server_at }, "begun");
       // A device asleep can stop one clock, and one that is set moves the other.
       if (Math.max(Math.abs(now() - Date.parse(line.started_at)), mono() - from) <= LANDED_SOON_MS) landed.set(line.id, key);
       noteSince(line.started_at);
@@ -467,22 +475,24 @@ const END_TRIES = 3;
 const BEGIN_MS = 60_000;
 
 /** Ends a call's line, wherever it is; a second end replaces the first, unless told otherwise. Never rejects:
- *  one that cannot be written stays in this page, and goes with its next write. */
-export async function end(line: Line, how: Ending = {}): Promise<void> {
+ *  one that cannot be written stays in this page, and goes with its next write. Gives the line it leaves,
+ *  which may be another's end, or the price this one did not know; null when it left none that is known. */
+export async function end(line: Line, how: Ending = {}): Promise<Line | null> {
   // This page ended it already, or is about to.
-  if (how.first && (ended.has(line.id) || owed.has(line.id))) return;
+  if (how.first && (ended.has(line.id) || owed.has(line.id))) return null;
   owed.set(line.id, { line, how });
   await atMost(begins.get(line.id), BEGIN_MS);
   for (let attempt = 1; attempt <= END_TRIES; attempt++) {
     try {
-      await settle(line.id);
+      const standing = await settle(line.id);
       noteSince(line.started_at);
       settleOwed();
-      return;
+      return standing;
     } catch {
       if (attempt < END_TRIES) await pause(1_000 * attempt);
     }
   }
+  return null;
 }
 
 /** Rewrites every line of `keys` that names one of these things, and those this page writes later of calls
