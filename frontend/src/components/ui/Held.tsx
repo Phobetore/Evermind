@@ -10,5 +10,5 @@ export const held = (working: boolean) => ({ "aria-disabled": working || undefin
 /** Its spinner, in the button's own margin: the button stays as wide as it was, and what is beside it
  *  where it was. */
 export function Working() {
-  return <Loader2 className="absolute top-1/2 left-[3px] size-[13px] -translate-y-1/2 animate-spin" aria-hidden />;
+  return <Loader2 className="absolute top-1/2 left-[3px] size-[11px] -translate-y-1/2 animate-spin" aria-hidden />;
 }

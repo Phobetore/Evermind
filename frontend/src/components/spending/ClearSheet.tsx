@@ -130,7 +130,7 @@ export function ClearSheet({ onClose, onCleared }: { onClose(): void; onCleared(
   }
 
   return (
-    <Sheet title={t("spending.clear.title")} onClose={close} held={working} alert={alert || null}>
+    <Sheet title={t("spending.clear.title")} onClose={close} held={working} alert={here ? null : alert || null}>
       <fieldset inert={working} className="flex flex-col gap-3">
         <legend className="sr-only">{t("spending.clear.title")}</legend>
         <label className="flex min-h-11 items-center gap-3 text-sm">
@@ -172,6 +172,11 @@ export function ClearSheet({ onClose, onCleared }: { onClose(): void; onCleared(
             {counting ? <span className="text-mist animate-pulse-soft">{t("common.loading")}</span> : said}
           </p>
         )}
+      {/* Within what scrolls, not at the foot: two sentences there would leave the buttons no room under the
+          largest text. */}
+      {here && alert && (
+        <p role="alert" className="mt-4 rounded-lg border border-blood/40 bg-blood/10 px-3 py-2 text-sm text-blood break-words hyphens-auto [hyphenate-limit-chars:10]">{alert}</p>
+      )}
       <div className="mt-4 flex flex-wrap justify-end gap-3">
         <button type="button" className={clsx("btn btn-ghost", working && HELD)} aria-disabled={working || undefined} onClick={close}>{t("common.cancel")}</button>
         <button

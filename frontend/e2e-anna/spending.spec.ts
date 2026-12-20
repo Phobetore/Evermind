@@ -479,6 +479,15 @@ test("a clear refused part-way says so, counts what is left, and has the page re
   await expect(sheet.getByRole("alert")).toHaveText(/^The history was not cleared entirely\. Your storage is full\./);
   await expect(sheet).toContainText("12 calls, from");
   await expect(clear).toBeEnabled();
+  // All it says leaves its buttons within reach, under the largest text on a small phone too.
+  const size = page.viewportSize()!;
+  const root = (font: string) => page.evaluate((font) => (document.documentElement.style.fontSize = font), font);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await root("32px");
+  await clear.scrollIntoViewIfNeeded();
+  await expect(clear).toBeInViewport({ ratio: 1 });
+  await root("");
+  await page.setViewportSize(size);
   // Another choice starts anew.
   await sheet.getByRole("radio", { name: "Before" }).click();
   await expect(sheet.getByRole("alert")).toHaveCount(0);
