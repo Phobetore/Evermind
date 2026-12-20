@@ -1262,16 +1262,17 @@ describe("the reading", () => {
     expect(at.ms).toBeLessThan(60_000);
   });
 
-  /** Calls left without any answer for `hang` ms, from the first that begins by `start` on, on a page that
-   *  takes thirty seconds to work out each print; the waits that were told, as the time each began or ended
-   *  after that first call. */
-  async function silent(w: Win, start: string, hang: number, work = (tell: (at: ExportProgress) => void) =>
+  /** Calls left without any answer for `hang` ms, from the first that begins by `start` on, those that begin
+   *  so `alone` or all of them, on a page that takes thirty seconds to work out each print; the waits that
+   *  were told, as the time each began or ended after that first call. */
+  async function silent(w: Win, start: string, hang: number, alone = false, work = (tell: (at: ExportProgress) => void) =>
     w.exporter.collect(() => {}, tell) as Promise<unknown>) {
     const at = { ms: 0 };
     let since = Infinity;
     w.hook = (call, key) => {
-      if (since === Infinity && `${call} ${key}`.startsWith(start)) since = at.ms;
-      if (at.ms < since || at.ms - since >= hang) return;
+      const one = `${call} ${key}`.startsWith(start);
+      if (since === Infinity && one) since = at.ms;
+      if (at.ms < since || at.ms - since >= hang || (alone && !one)) return;
       return new Promise((resolve) => setTimeout(resolve, hang - (at.ms - since)));
     };
     const digest = crypto.subtle.digest.bind(crypto.subtle);
@@ -1310,24 +1311,26 @@ describe("the reading", () => {
         await page.data.settings.get();
         return page;
       };
-      const { waits, steps } = await silent(await open(), start, 60_000);
-      expect(waits.map(([on]) => on), JSON.stringify(waits)).toEqual([true, false]);
-      const [[, begun], [, over]] = waits;
-      expect(begun).toBeGreaterThan(19_000);
-      expect(begun).toBeLessThan(23_000);
-      expect(over).toBeGreaterThan(59_000);
-      expect(over).toBeLessThan(62_000);
-      // Nothing is counted before all there is was listed, and then nothing of it changes.
-      expect(steps.filter((s) => s.stage === "listing").every((s) => s.done === 0 && s.total === 0)).toBe(true);
-      expect(new Set(steps.filter((s) => s.stage !== "listing").map((s) => s.total)).size).toBe(1);
-      expect(steps.at(-1)).toEqual({ done: steps.at(-1)!.total, total: steps.at(-1)!.total, stage: "conversations" });
+      for (const alone of [false, true]) {
+        const { waits, steps } = await silent(await open(), start, 60_000, alone);
+        expect(waits.map(([on]) => on), JSON.stringify([alone, waits])).toEqual([true, false]);
+        const [[, begun], [, over]] = waits;
+        expect(begun).toBeGreaterThan(19_000);
+        expect(begun).toBeLessThan(23_000);
+        expect(over).toBeGreaterThan(59_000);
+        expect(over).toBeLessThan(62_000);
+        // Nothing is counted before all there is was listed, and then nothing of it changes.
+        expect(steps.filter((s) => s.stage === "listing").every((s) => s.done === 0 && s.total === 0)).toBe(true);
+        expect(new Set(steps.filter((s) => s.stage !== "listing").map((s) => s.total)).size).toBe(1);
+        expect(steps.at(-1)).toEqual({ done: steps.at(-1)!.total, total: steps.at(-1)!.total, stage: "conversations" });
+      }
       expect((await silent(await open(), start, 15_000)).waits).toEqual([]);
     });
 
   test("one that says nothing before the first line is told too", async () => {
     const { w, card: id } = await scene();
     await w.data.characters.uploadAvatar(id, picture("Vane"));
-    const { waits, steps } = await silent(w, "set set/app", 60_000, (tell) => w.data.backup!.prepare(tell, new AbortController().signal));
+    const { waits, steps } = await silent(w, "set set/app", 60_000, false, (tell) => w.data.backup!.prepare(tell, new AbortController().signal));
     expect(waits.map(([on]) => on)).toEqual([true, false]);
     expect(steps.slice(0, 2)).toEqual([{ done: 0, total: 0, stage: "listing", waiting: true }, { done: 0, total: 0, stage: "listing" }]);
   });
