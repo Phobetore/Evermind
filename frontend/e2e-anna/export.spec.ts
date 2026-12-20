@@ -31,10 +31,11 @@ type Held = { heldCalls: { calls: string[]; letGo: () => void } };
 const letGo = (page: Page) => page.evaluate(() => (window as unknown as Held).heldCalls.letGo());
 const calls = (page: Page) => page.evaluate(() => (window as unknown as Held).heldCalls.calls);
 
-/** Presses a control that hears nothing in the first moments of its step. */
+/** Presses a control that hears nothing in the first moments of its step, and that may be gone by the time
+ *  it is pressed again. */
 async function press(page: Page, key: string, after: () => Promise<unknown>, locale = "en"): Promise<void> {
   await expect(async () => {
-    if (await button(page, key, locale).isVisible()) await button(page, key, locale).click();
+    if (await button(page, key, locale).isVisible()) await button(page, key, locale).click({ timeout: 1_000 });
     await after();
   }).toPass({ intervals: [100, 250, 250] });
 }

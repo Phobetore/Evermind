@@ -5,8 +5,9 @@ import { nothingFocused } from "@/lib/utils";
 import { clsx } from "clsx";
 import { useCallback, useId, useLayoutEffect, useRef } from "react";
 
-/** At the largest text the icon goes above, and the words keep whole. */
-export const BUTTON = "btn max-w-full flex-wrap whitespace-normal break-words hyphens-auto !px-[min(1.1rem,17.6px)]";
+/** At the largest text the icon goes above, and the words keep whole: only one too long for a line of its
+ *  own is cut, which none of so few letters is. */
+export const BUTTON = "btn max-w-full flex-wrap whitespace-normal break-words hyphens-auto [hyphenate-limit-chars:10] !px-[min(1.1rem,17.6px)]";
 
 /** How far it is: a share of its bar, and the words of it. */
 export interface Figures { done: number; total: number; text: string }

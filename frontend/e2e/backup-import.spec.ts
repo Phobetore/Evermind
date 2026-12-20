@@ -29,10 +29,11 @@ const pressedAtOnce = (page: Page, words: string) => page.evaluate((words) => ne
   look();
 }), words);
 
-/** Presses a control that hears nothing in the first moments of its step. */
+/** Presses a control that hears nothing in the first moments of its step, and that may be gone by the time
+ *  it is pressed again. */
 async function press(control: Locator, after: () => Promise<unknown>): Promise<void> {
   await expect(async () => {
-    if (await control.isVisible()) await control.click();
+    if (await control.isVisible()) await control.click({ timeout: 1_000 });
     await after();
   }).toPass({ intervals: [100, 250, 250] });
 }
