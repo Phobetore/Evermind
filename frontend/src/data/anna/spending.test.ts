@@ -928,6 +928,55 @@ describe("what a conversation has cost, at the end of a turn", () => {
     expect(await ask(a, id)).toMatchObject({ calls: 1 });
   });
 
+  test("a call that ends while the panel waits for the line of another is waited for too", async () => {
+    const { store, a, id } = await scene();
+    a.before = (call, key) => (call === "set" && key.startsWith("spend/") ? new Promise((resolve) => setTimeout(resolve, 2 * SECOND)) : undefined);
+    await reply(store, a, id);
+    const asking = a.spending.total({ conversation: id, days: "all" });
+    await vi.advanceTimersByTimeAsync(SECOND);
+    store.model.queue("stream", { pieces: ["I wave."], usage: COUNTED, credits: 0.31 });
+    await settled(a.data.turns.impersonate(id));
+    expect(await settled(asking)).toMatchObject({ calls: 2 });
+    await reply(store, a, id);
+    expect(await carried(a, id)).toMatchObject({ calls: 3 });
+  });
+
+  test("a total read while this page still works out what a call cost is said, and not held", async () => {
+    const { id } = await scene();
+    const { callEnds, holding, spentOn } = await import("./spentHere");
+    const none = { total: 0, currency: "energy", calls: 0, unpriced_calls: 0, free: false };
+    const line = call(TODAY, { conversation_id: id });
+    const late = new Promise<{ line: Line; heard: boolean }>((resolve) => setTimeout(() => resolve({ line, heard: true }), 15 * SECOND));
+    callEnds({ id: "mine", conversation: id, taken: false }, late, late.then(() => line));
+    const { got, ms } = await timed(holding(id, async () => ({ total: none, running: [], left: [] })));
+    expect(got).toBe(none);
+    expect(ms).toBeLessThan(11 * SECOND);
+    await quiet();
+    expect(await settled(spentOn(id))).toBeNull();
+  });
+
+  test("a reading that cannot be held takes away the total held before it, which may be short of what it says", async () => {
+    const { store, a, id } = await scene();
+    await reply(store, a, id);
+    await quiet();
+    expect(await ask(a, id)).toMatchObject({ calls: 1 });
+    // Nothing tells this window of it.
+    const b = await windowOn(store);
+    store.model.queue("stream", { pieces: ["I wave."], usage: COUNTED, credits: 0.31 });
+    await settled(b.data.turns.impersonate(id));
+    await quiet();
+    a.before = (call, key) => {
+      if (call === "set" && key.startsWith("spend/")) a.host.failNext("set", "quota_exceeded");
+    };
+    await reply(store, a, id);
+    await quiet();
+    expect(await ask(a, id)).toMatchObject({ calls: 2 });
+    a.before = null;
+    await reply(store, a, id);
+    expect(await carried(a, id)).toBeNull();
+    expect(await truth(store, id)).toMatchObject({ calls: 4 });
+  });
+
   test("and is not said when one ended during each of two readings, which may have counted it or not", async () => {
     const { store, a, id } = await scene();
     a.host.afterCall = async (call, key) => {

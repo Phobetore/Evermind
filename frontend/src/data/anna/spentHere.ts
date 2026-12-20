@@ -25,10 +25,13 @@ export function onItsWay(work: Promise<unknown>): void {
   work.then(over, over);
 }
 
-/** Settled once what this page was writing of its calls is kept, or WRITING_MS later: an end refused, or not
- *  answered, waits in the page for its next write, and no reading waits with it. */
+/** Settled once all this page is writing of its calls is kept, what comes meanwhile with the rest, or WRITING_MS
+ *  later: an end refused, or not answered, waits in the page for its next write, and no reading waits with it. */
 export async function written(): Promise<void> {
-  await kv.asked(() => Promise.allSettled(writing), { within: WRITING_MS }).catch(() => {});
+  const all = async (gone: () => boolean) => {
+    while (writing.size && !gone()) await Promise.allSettled(writing);
+  };
+  await kv.asked(all, { within: WRITING_MS }).catch(() => {});
 }
 
 /** A total read. `elsewhere`: the calls another page had under way as it was, which it does not count; `left`:
@@ -84,7 +87,8 @@ export function callEnds(
 }
 
 /** The total of a conversation as `read` gives it, held from then on when it is sure to count each call of this
- *  page that is over, and no other. Read once more when one ended meanwhile. */
+ *  page that is over, and no other; when it is not, the one held before goes too, as this one may say more.
+ *  Read once more when a call ended meanwhile. */
 export async function holding(
   conversation: string, read: () => Promise<{ total: SpentTotal; running: string[]; left: string[] }>,
 ): Promise<SpentTotal> {
@@ -93,10 +97,11 @@ export async function holding(
     const before = moves;
     const { total, running, left } = await read();
     const still = moves === before;
-    if (still && !owes()) {
+    if (!still && again) continue;
+    if (still && writing.size === 0 && !owes()) {
       held.set(conversation, { total, elsewhere: new Set(running.filter((id) => !here.has(id))), left: new Set(left), coming: new Set() });
-    }
-    if (still || !again) return total;
+    } else held.delete(conversation);
+    return total;
   }
 }
 
