@@ -35,14 +35,15 @@ export async function written(): Promise<void> {
   await kv.asked(all, { within: WRITING_MS }).catch(() => {});
 }
 
-/** A total read. `elsewhere`: the calls another page had under way as it was, which it does not count; `left`:
- *  those it counts as stopped, under way for too long. `coming`: calls that ended since, while what they cost
- *  is worked out. */
-type Held = { total: SpentTotal; elsewhere: Set<string>; left: ReadonlySet<string>; coming: Set<Promise<void>> };
+/** A total read. `elsewhere`: the calls another page had under way as it was, which it does not count; `counted`:
+ *  those of this page it may count already, though they are not over here: left under way for too long, or ended by
+ *  another page as this one slept. `coming`: calls that ended since, while what they cost is worked out. */
+type Held = { total: SpentTotal; elsewhere: Set<string>; counted: ReadonlySet<string>; coming: Set<Promise<void>> };
 
 const held = new Map<string, Held>();
-/** The calls this page made. */
+/** The calls this page made, and those of them that it has not ended. */
 const here = new Set<string>();
+const notEnded = new Set<string>();
 /** Counts what can make a total wrong: one read while it moved may count it or not. */
 let moves = 0;
 
@@ -62,7 +63,10 @@ kv.onWrittenElsewhere((key) => {
 });
 
 /** A call of this page leaves. */
-export const callBegins = (id: string): void => void here.add(id);
+export function callBegins(id: string): void {
+  here.add(id);
+  notEnded.add(id);
+}
 
 /** A call is over. `taken`: another page made it. `ending`: its line, once worked out, and whether the host was
  *  heard to its end. `kept`: the line as it stands once that is written, or null when nobody can tell. */
@@ -71,12 +75,13 @@ export function callEnds(
   kept: Promise<Line | null>,
 ): void {
   onItsWay(kept);
+  notEnded.delete(id);
   if (conversation === null) return;
   moves++;
   const its = held.get(conversation);
   if (!its) return;
   // One taken over is known not to be counted only when the total was read while it was under way.
-  if (its.left.has(id) || (taken && !its.elsewhere.delete(id))) return letGo(conversation);
+  if (its.counted.has(id) || (taken && !its.elsewhere.delete(id))) return letGo(conversation);
   const added: Promise<void> = ending.then(async ({ line, heard }) => {
     // An estimate leaves the end its own page may have written, and the price its line began with stands where
     // this page has none.
@@ -91,16 +96,18 @@ export function callEnds(
  *  page that is over, and no other; when it is not, the one held before goes too, as this one may say more.
  *  Read once more when a call ended meanwhile. */
 export async function holding(
-  conversation: string, read: () => Promise<{ total: SpentTotal; running: string[]; left: string[] }>,
+  conversation: string, read: () => Promise<{ total: SpentTotal; running: string[] }>,
 ): Promise<SpentTotal> {
   for (let again = true; ; again = false) {
     await written();
     const before = moves;
-    const { total, running, left } = await read();
+    const ours = [...notEnded];
+    const { total, running } = await read();
     const still = moves === before;
     if (!still && again) continue;
     if (still && writing.size === 0 && !owes()) {
-      held.set(conversation, { total, elsewhere: new Set(running.filter((id) => !here.has(id))), left: new Set(left), coming: new Set() });
+      const counted = new Set(ours.filter((id) => !running.includes(id)));
+      held.set(conversation, { total, elsewhere: new Set(running.filter((id) => !here.has(id))), counted, coming: new Set() });
     } else held.delete(conversation);
     return total;
   }

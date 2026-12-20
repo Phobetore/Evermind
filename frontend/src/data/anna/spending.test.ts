@@ -971,11 +971,37 @@ describe("what a conversation has cost, at the end of a turn", () => {
     const line = call(TODAY, { conversation_id: id });
     const late = new Promise<{ line: Line; heard: boolean }>((resolve) => setTimeout(() => resolve({ line, heard: true }), 15 * SECOND));
     callEnds({ id: "mine", conversation: id, taken: false }, late, late.then(() => line));
-    const { got, ms } = await timed(holding(id, async () => ({ total: none, running: [], left: [] })));
+    const { got, ms } = await timed(holding(id, async () => ({ total: none, running: [] })));
     expect(got).toBe(none);
     expect(ms).toBeLessThan(11 * SECOND);
     await quiet();
     expect(await settled(spentOn(id))).toBeNull();
+  });
+
+  test.each<[string, { before?: boolean; during?: boolean; running: string[] }, number | null]>([
+    // Another page took its turn over while this one slept, and ended it: its line is in the total already.
+    ["is in it already, as another page ended it, holds it no more", { before: true, running: [] }, null],
+    ["was under way as it was read is added to it", { before: true, running: ["mine"] }, 2],
+    ["had not begun as its reading did is added to it", { during: true, running: [] }, 2],
+    ["had not begun as it was read is added to it", { running: [] }, 2],
+  ])("a call of this page that ends after the total was read, and %s", async (_, { before, during, running }, calls) => {
+    const { id } = await scene();
+    const { callBegins, callEnds, holding, spentOn } = await import("./spentHere");
+    const line = call(TODAY, { conversation_id: id });
+    if (before) callBegins("mine");
+    await settled(holding(id, async () => {
+      if (during) callBegins("mine");
+      return { total: { total: 1, currency: "energy", calls: 1, unpriced_calls: 0, free: false }, running };
+    }));
+    if (!before && !during) callBegins("mine");
+    callEnds({ id: "mine", conversation: id, taken: false }, Promise.resolve({ line, heard: true }), Promise.resolve(line));
+    await quiet();
+    expect((await settled(spentOn(id)))?.calls ?? null).toBe(calls);
+    // It is over: one read since has it, and is held.
+    await settled(holding(id, async () => ({ total: { total: 2, currency: "energy", calls: 2, unpriced_calls: 0, free: false }, running: [] })));
+    callBegins("next");
+    callEnds({ id: "next", conversation: id, taken: false }, Promise.resolve({ line, heard: true }), Promise.resolve(line));
+    expect((await settled(spentOn(id)))?.calls).toBe(3);
   });
 
   test("a reading that cannot be held takes away the total held before it, which may be short of what it says", async () => {
@@ -1291,7 +1317,7 @@ describe("what a conversation has cost, at the end of a turn", () => {
     const { id } = await scene();
     const { callEnds, holding, letGo, spentOn } = await import("./spentHere");
     const none = { total: 0, currency: "energy", calls: 0, unpriced_calls: 0, free: false };
-    await settled(holding(id, async () => ({ total: none, running: [], left: [] })));
+    await settled(holding(id, async () => ({ total: none, running: [] })));
     const line = call(TODAY, { conversation_id: id });
     const late = new Promise<{ line: Line; heard: boolean }>((resolve) => setTimeout(() => resolve({ line, heard: true }), SECOND));
     callEnds({ id: "mine", conversation: id, taken: false }, late, Promise.resolve(line));
@@ -1307,7 +1333,7 @@ describe("what a conversation has cost, at the end of a turn", () => {
     void a;
     const none = { total: 0, currency: "energy", calls: 0, unpriced_calls: 0, free: false };
     const guess = call(TODAY, { conversation_id: id, cost: 9 });
-    const held = () => settled(holding(id, async () => ({ total: none, running: ["theirs"], left: [] })));
+    const held = () => settled(holding(id, async () => ({ total: none, running: ["theirs"] })));
     const ends = (kept: Line | null) => callEnds({ id: "theirs", conversation: id, taken: true }, Promise.resolve({ line: guess, heard: false }), Promise.resolve(kept));
     await held();
     ends({ ...guess, cost: 1 });

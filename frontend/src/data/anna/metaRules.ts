@@ -118,14 +118,12 @@ export function sinceFromMeta(metas: readonly DayMeta[], noted: string | null, n
 export const repliesIn = ({ ids, g }: DayMeta, model: string): number =>
   g.reduce((all, group) => (group[IN_GROUP.measured] && ids[group[IN_GROUP.model]] === model ? all + group[IN_GROUP.calls] : all), 0);
 
-/** The calls of a conversation these keys have under way, and those left so for too long, which a total counts as
+/** The calls of a conversation these keys have under way, without those left so for too long, which a total counts as
  *  stopped. */
-export function underWay(metas: readonly DayMeta[], conversation: string, clocks: Clocks): { running: string[]; left: string[] } {
+export function underWay(metas: readonly DayMeta[], conversation: string, clocks: Clocks): string[] {
   const ended = endedOf(metas);
   const its = metas.flatMap(({ ids, running }) => running.filter((call) => ids[call[IN_RUNNING.conversation]] === conversation && !ended.has(call[0])));
-  const [running, left] = [false, true].map((old) =>
-    its.filter(([, started_at, server_at]) => isLeft({ started_at, server_at }, clocks.server, clocks.device) === old).map(([id]) => id));
-  return { running, left };
+  return its.filter(([, started_at, server_at]) => !isLeft({ started_at, server_at }, clocks.server, clocks.device)).map(([id]) => id);
 }
 
 /** What a clear would take: the calls made before the day `before`, or all of them, as clearOf counts them. */

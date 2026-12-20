@@ -160,7 +160,7 @@ export const spending: Source = {
         // them, the total is said, and not held.
         const heard = Promise.all([keys.turn(conversation), keys.memory(conversation)].map((key) => kv.readListed(key)));
         const { metas, clocks, total } = await read(heard.catch(() => letGo(conversation)));
-        return { total, ...underWay(metas, conversation, clocks) };
+        return { total, running: underWay(metas, conversation, clocks) };
       });
     }
     await written();
