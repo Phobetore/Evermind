@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { ImportPreview, ImportState } from "../src/data/types";
 import { API } from "../playwright.config";
-import { inLocale, misfits, openPanel, rootAt, settled, stamp, t, wordPieces } from "./fixtures";
+import { inLocale, misfits, namesHold, openPanel, rootAt, settled, stamp, t, wordPieces } from "./fixtures";
 
 /** What a person prepared in the browser edition comes into their own Evermind, from the bottom of Settings. */
 
@@ -348,6 +348,7 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
         await settled(page, true);
         const where = `${step}, at ${width}px ${root}`;
         expect.soft(await misfits(page, "[data-import]", { words: !folded, syllables: !folded }), where).toEqual([]);
+        if (!folded) expect.soft(await namesHold(page, "[data-import]"), where).toEqual([]);
         for (const one of await section(page, locale).locator("button, a.btn").all()) {
           expect.soft((await one.boundingBox())!.height, `${await one.innerText()}, ${where}`).toBeGreaterThanOrEqual(44);
         }

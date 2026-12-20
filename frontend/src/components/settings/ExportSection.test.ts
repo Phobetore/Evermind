@@ -271,17 +271,17 @@ describe("what an export says of what is not whole", () => {
     expect(words(html)).toContain("3 conversations could not be read in full: the export holds what could be read of them.");
     expect(names(html)).toEqual(["Evening 1 · Vane", "Untitled", "Untitled · Ilse"]);
     // Whatever way a name is written, it leaves what is beside it where it is: each is in a box of its own,
-    // and a title of several words in two, but for one that goes from right to left.
-    const boxes = async (title: string, character: string) => {
+    // whole. The point is held to the title by a space that does not break, and goes to the next line with it.
+    const written = async (title: string, character: string) => {
       dropBackup();
       const drawing = await ready(whole(1, { writing: [{ id: "c1", title, character }] }));
-      return [...drawing.split("data-shortfall")[1].matchAll(/<bdi>(.*?)<\/bdi>/gs)].map(([, held]) => held);
+      return /<li[^>]*>(.*?)<\/li>/s.exec(drawing.split("data-shortfall")[1])![1];
     };
-    expect(await boxes("The night of the storm", "Vane")).toEqual(["The night of the ", "storm", "Vane"]);
-    expect(await boxes("", "Vane")).toEqual(["Untitled", "Vane"]);
-    expect(await boxes("The night", "")).toEqual(["The night"]);
-    expect(await boxes("לילה של סערה", "Vane")).toEqual(["לילה של סערה", "Vane"]);
-    expect(await boxes("Two\nlines ", "Vane")).toEqual(["Two\n", "lines", "Vane"]);
+    expect(await written("The night of the storm", "Vane"))
+      .toBe('<bdi>The night of the storm</bdi><span class="text-mist">\u00a0· <bdi>Vane</bdi></span>');
+    expect(await written("לילה של סערה", "Vane")).toBe('<bdi>לילה של סערה</bdi><span class="text-mist">\u00a0· <bdi>Vane</bdi></span>');
+    expect(await written("", "Vane")).toBe('<bdi>Untitled</bdi><span class="text-mist">\u00a0· <bdi>Vane</bdi></span>');
+    expect(await written("The night", "")).toBe("<bdi>The night</bdi>");
   });
 
   test("names are in the order a person looks for one, its numbers as numbers, whatever the order they came in", async () => {
