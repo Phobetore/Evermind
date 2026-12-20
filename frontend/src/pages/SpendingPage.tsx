@@ -5,6 +5,7 @@ import { LargeAmount } from "@/components/spending/LargeAmount";
 import { LineDetail, Sources } from "@/components/spending/LineDetail";
 import { choiceClass, Periods } from "@/components/spending/Periods";
 import { Said } from "@/components/spending/Said";
+import { held, HELD, Working } from "@/components/ui/Held";
 import { LoadFailure } from "@/components/ui/LoadFailure";
 import { data, type Cut, type SpendingQuery } from "@/data";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -15,7 +16,7 @@ import {
 import { dayMonth, downloadBlob, isolated } from "@/lib/utils";
 import type { Spending } from "@/types";
 import { clsx } from "clsx";
-import { ArrowLeft, ChevronRight, Loader2 } from "lucide-react";
+import { ArrowLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router";
 
@@ -265,6 +266,7 @@ function SpendingView() {
   }
 
   async function exportFile() {
+    if (filing) return;
     const here = keptByThePage();
     if (here) {
       setFiling(true);
@@ -453,8 +455,8 @@ function SpendingView() {
       </details>
 
       <div className="flex flex-wrap gap-3">
-        <button type="button" className="btn btn-ghost max-w-full whitespace-normal" disabled={filing} aria-busy={filing || undefined} onClick={exportFile}>
-          {filing && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+        <button type="button" className={clsx("btn btn-ghost max-w-full whitespace-normal", filing && HELD)} {...held(filing)} onClick={exportFile}>
+          {filing && <Working />}
           {t("spending.export")}
         </button>
         <button type="button" className="btn btn-ghost max-w-full whitespace-normal" onClick={() => setClearing(true)}>{t("spending.clear.open")}</button>

@@ -1,3 +1,4 @@
+import { held, HELD, Working } from "@/components/ui/Held";
 import { LoadFailure } from "@/components/ui/LoadFailure";
 import { Sheet, SheetWait } from "@/components/ui/Sheet";
 import { data, DataError, type AiSaved, type Cut, type ModelUpdate, type SpendingQuery } from "@/data";
@@ -10,7 +11,8 @@ import type {
   Ai, SpendingDetail, SpendingDetailOfCard, SpendingDetailOfConversation, SpendingDetailOfModel, SpendingDetailOfUse,
   SpendingModelLine, SpendingSources,
 } from "@/types";
-import { Loader2, X } from "lucide-react";
+import { clsx } from "clsx";
+import { X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cardName, conversationName, type Opened } from "./CutList";
 import { LargeAmount } from "./LargeAmount";
@@ -88,8 +90,10 @@ export function LineDetail({ line, range, per, since, currency, beside, reread, 
     </Part>
   );
 
+  // Taken away by the page itself, a name is a write for each day it is on.
+  const going = forgetting && keptByThePage();
   async function forget() {
-    if (line.cut !== "card" && line.cut !== "conversation") return;
+    if (forgetting || (line.cut !== "card" && line.cut !== "conversation")) return;
     setForgetting(true);
     setForgetError(null);
     try {
@@ -167,8 +171,8 @@ export function LineDetail({ line, range, per, since, currency, beside, reread, 
         {line.cut === "use" && models((detail as SpendingDetailOfUse).models)}
         {line.cut !== "model" && line.cut !== "use" && line.key !== "" && (detail as SpendingDetailOfCard).deleted && named && (
           <div className="flex flex-col items-start gap-1">
-            <button type="button" className="btn btn-ghost max-w-full whitespace-normal !py-1.5 text-sm" disabled={forgetting} onClick={forget}>
-              {forgetting && keptByThePage() && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+            <button type="button" className={clsx("btn btn-ghost max-w-full whitespace-normal !py-1.5 text-sm", going && HELD)} disabled={forgetting && !going} {...held(going)} onClick={forget}>
+              {going && <Working />}
               {t("spending.forget")}
             </button>
             {forgetError && <p role="alert" className="text-sm text-blood">{forgetError}</p>}

@@ -1,9 +1,9 @@
+import { held, HELD, Working } from "@/components/ui/Held";
 import { Modal } from "@/components/ui/Modal";
 import { useT } from "@/i18n/useT";
 import { describeError } from "@/lib/errors";
 import { oneQuestion, type Asked as AskedOf } from "@/lib/question";
 import { clsx } from "clsx";
-import { Loader2 } from "lucide-react";
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router";
 
@@ -20,9 +20,6 @@ type Asked = AskedOf<Options>;
  *  pointer, and on some screens that button comes up where the one that opened it was: the second
  *  press of a double tap or a double click would be a yes to a question nobody has read. */
 const DEAF_MS = 500;
-
-/** A button of the box while its yes is being done, as a disabled one is drawn. */
-const HELD = "cursor-not-allowed opacity-45";
 
 const ConfirmContext = createContext<{ ask: Ask; drop: () => void } | null>(null);
 
@@ -131,7 +128,6 @@ function ConfirmBox({ question, action, danger, details, cancel: no, work, settl
       {/* The word for what is confirmed can be a sentence, wider than a phone in some languages:
           the buttons go one under the other, then their words break, before either leaves the box. */}
       <div className="flex flex-wrap justify-end gap-2">
-        {/* Held, not disabled: the button pressed keeps the focus, for what failed to be asked again from it. */}
         <button
           ref={cancel}
           className={clsx("btn btn-ghost min-w-0 whitespace-normal break-words", working && HELD)}
@@ -142,8 +138,7 @@ function ConfirmBox({ question, action, danger, details, cancel: no, work, settl
         </button>
         <button
           className={clsx("btn min-w-0 whitespace-normal break-words", danger ? "btn-danger" : "btn-primary", working && HELD)}
-          aria-disabled={working || undefined}
-          aria-busy={working || undefined}
+          {...held(working)}
           // Only the yes waits: Cancel, Escape, the cross and a click outside are heard at once. The
           // press's own time, not the time it is handled: on a busy page a press made inside the
           // half second is handled after it. A click no pointer made (detail 0: Enter or Space, or a
@@ -152,7 +147,7 @@ function ConfirmBox({ question, action, danger, details, cancel: no, work, settl
           // button takes a move made after the box is there.
           onClick={(event) => (event.detail === 0 || event.timeStamp - drawn.current >= DEAF_MS) && accept()}
         >
-          {working && <Loader2 className="size-[16px] shrink-0 animate-spin" aria-hidden />}
+          {working && <Working />}
           {action}
         </button>
       </div>

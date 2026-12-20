@@ -146,6 +146,8 @@ test("a conversation deleted without its name shows that it goes for as long as 
   await yes.click();
   await expect(yes).toHaveAttribute("aria-busy", "true");
   await expect(yes.locator("svg")).toBeVisible();
+  await expect(yes).toBeFocused();
+  await expect(box.getByRole("button", { name: "Close" })).toHaveAttribute("aria-disabled", "true");
   await expect.poll(() => asked(page)).toContain("list spend/");
   const once = await asked(page);
   // Neither the yes again, the no, the tick, the cross, Escape nor a press beside it.
@@ -183,9 +185,14 @@ for (const what of ["conversation", "card"] as const) {
     await yes.click();
     await expect(box.getByRole("alert")).toContainText("Your storage is full.");
     await expect(yes).not.toHaveAttribute("aria-busy", "true");
+    await expect(yes).toBeFocused();
     expect(await storedUnder(page, `c/${convo.id}`)).not.toEqual([]);
     await answer(page, false);
-    if (what === "conversation") await expect(row).toBeVisible();
+    if (what === "conversation") {
+      await expect(row).toContainText("Renamed elsewhere");
+      // Its window said it: its row does not.
+      await expect(row.getByRole("alert")).toHaveCount(0);
+    }
     else await expect(page).toHaveURL(/\/edit$/);
     await open(page, `/chat/${convo.id}`);
     await expect(page.locator("[data-message-id]")).toHaveCount(1);
@@ -211,10 +218,19 @@ test("the file shows that it is being made, says what refuses it until it is ask
   await open(page, "/spending");
   await expect(page.locator("[data-total]")).toContainText("Energy");
   const file = page.getByRole("button", { name: "Export (CSV)" });
+  /** How wide the two buttons are, and how far apart, wherever the page has scrolled to. */
+  const places = async () => {
+    const [a, b] = await Promise.all([file, page.getByRole("button", { name: "Clear the history…" })].map((button) => button.boundingBox()));
+    return [a!.width, b!.width, b!.x - a!.x, b!.y - a!.y];
+  };
+  const before = await places();
   await storage(page, "waits");
   await file.click();
   await expect(file).toHaveAttribute("aria-busy", "true");
   await expect(file.locator("svg")).toBeVisible();
+  // Its spinner moves nothing, and the focus stays.
+  expect(await places()).toEqual(before);
+  await expect(file).toBeFocused();
   // Asked once, however often it is pressed.
   const files: string[] = [];
   page.on("download", (download) => files.push(download.suggestedFilename()));
@@ -301,10 +317,13 @@ test("the name a deleted conversation left shows that it goes, and says what kee
   await storage(page, "isFull");
   await forget.click();
   await expect(page.locator("[data-line-detail]").getByRole("alert")).toContainText("Your storage is full.");
+  const wide = (await forget.boundingBox())!.width;
   await storage(page, "waits");
   await forget.click();
-  await expect(forget).toBeDisabled();
+  await expect(forget).toHaveAttribute("aria-busy", "true");
   await expect(forget.locator("svg")).toBeVisible();
+  expect((await forget.boundingBox())!.width).toBe(wide);
+  await expect(forget).toBeFocused();
   await released(page);
   await expect(forget).toHaveCount(0);
   await expect(page.locator("[data-cut-list]")).not.toContainText("Long gone");
