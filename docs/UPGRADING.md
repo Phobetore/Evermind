@@ -75,6 +75,11 @@ database does not change. Read it to know what changes.
   price.
 - **In a line opened in Spending, the number of calls goes to a line of its own**
   when the amount is long, as on a phone.
+- **In Spending, "How it is counted" says the estimated share as part of the one
+  before it** ("of which estimated"), which it is: it is not added to the others.
+- **The panel of a conversation reads what the conversation has cost again** when
+  a reply ends without saying it, where it went on showing the amount from before
+  that reply.
 - **To go back to 3.13.0, start it on the same database and reload your pages**:
   it does not read what was learned of the cache, and leaves it there.
 - **For a program that calls the API:** what each AI carries, in `GET

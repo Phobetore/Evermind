@@ -213,8 +213,10 @@ storage, at most 262,144 bytes per value. It has no server of its own, and no
 services, keys, access password or update check: the platform brings its own
 models and accounts, and updates the app itself. Which edition a build is gets
 chosen once, in `vite.config.ts`, and the other one's code never reaches
-the bundle. Its sentences do: the language files are shared, so the self-hosted
-bundle carries the browser edition's `@anna` sentences too, about 14 kB.
+the bundle. The language files are shared: the browser edition's bundle has them
+whole, and the self-hosted build leaves out, as it reads them, the sentences that
+edition says in its own words (`@anna`, about 22 kB; `withoutAnnaWords` in
+`vite.config.ts`).
 
 ```bash
 cd frontend && npm run build:anna               # into frontend/dist-anna
@@ -372,13 +374,22 @@ hold their window while they go, half a minute at most, and say in it what refus
 before their end they go on, and what refused them is said by the page that shows what they
 were to take (`keptByThePage` in `src/lib/spending.ts`, `src/lib/taking.ts`).
 
-Spending can show more than it should in three cases, and nothing is paid twice in any of them.
+Spending can show more than it should in four cases, and nothing is paid twice in any of them.
 A page frozen just after it sent its turn, and that wakes exactly as another takes the turn
 over, can leave two lines for one reply. A page that closes, or a phone that falls asleep,
 between telling the root that it is about to send and sending, leaves a line for a call that
 never was, estimated, when nobody takes the turn over before its session ends: the host can no
-longer say that it never had it. And a reply stopped from another window while its own page
-slept, then cleared from Spending, may come back there when that page wakes.
+longer say that it never had it. A reply stopped from another window while its own page
+slept, then cleared from Spending, may come back there when that page wakes. And a copy left
+`running` of a call whose end was cleared counts, an hour on, as a call stopped.
+
+It shows less than was taken while the end of a call is not written: its line, `running`,
+counts for nothing until an hour has gone by. Its page tries an end the storage refused again
+every twenty seconds, at once when it is back on the network or on the screen, and before it
+reads Spending. A page closed before that leaves the line `running`, as does one closed within
+about five seconds of its call's end; an hour on, it counts as stopped: its prompt as it was
+estimated, and nothing of what was written. A link where each call of the storage takes some
+half a minute keeps no line.
 
 A conversation in sight that nobody touches asks the platform nothing on a timer, where
 the self-hosted page glances at its server every five seconds: each glance would be a
@@ -1052,9 +1063,10 @@ those copied names; only "Clear the history" removes rows.
 - **The page asks for little**: one request to open Spending, one to change
   period, one for a line's detail, and `/api/spending/total` for the lines under
   My AIs, an AI's page and a character's page. The panel of a conversation reads
-  its sum each time it opens, and again when a memory operation it shows ends;
-  in between it follows the `spent` that the end of each turn carries, and a read
-  sent before the last end it was given loses to it (`SpentLine`). The end
+  its sum each time it opens, again when a memory operation it shows ends, and
+  when a turn it saw ends without saying it; in between it follows the `spent`
+  that the end of each turn carries, and a read sent before the last end it was
+  given loses to it (`SpentLine`). The end
   of a turn (`services/turns.py`) also carries `glance`, so that a reply costs the
   page one request less than in 3.8.0. Both are `null` once the revision moved, a
   write went through the API (`app/writes.py`), or a memory operation ended
@@ -1273,8 +1285,9 @@ translation untouched.
 
 A sentence that is not true in the browser edition has that edition's own beside it,
 under `<key>@anna`, in the four languages: it is read there in place of the common one
-(`variantOf`), and never in the self-hosted edition. One is kept only for a sentence
-the browser edition shows (`src/i18n/browserEdition.test.ts` names those it never does).
+(`variantOf`), and never in the self-hosted edition, whose build leaves it out. One is
+kept only for a sentence the browser edition shows (`src/i18n/browserEdition.test.ts`
+names those it never does).
 That of a count has the forms of the common sentence, under `<key>_one@anna`.
 
 A sentence given a number as `{count}` can have a form for each plural category
