@@ -272,7 +272,7 @@ character from `name` to `card_rules`, its `lore_entries`, and its `kind`, `char
 
 | Field | Type | Default | Goes to |
 |---|---|---|---|
-| `id` | id | — | `conversations.id`, a new one |
+| `id` | id | — | `conversations.id`, a new one, and `conversations.drawn_as` as it is |
 | `character` | id of a character | — | `conversations.character_id` |
 | `persona` | id of a persona, or `null` | `null` | `conversations.persona_id` |
 | `title` | text | `""` | `conversations.title` |
@@ -449,7 +449,9 @@ line of version 1 does not name is refused, and does not travel without a new ve
 
 An id is a name inside the file and nothing more. A reader never writes one as it is: it gives
 each character, persona, conversation, message, fact and way an id of its own, and every field
-that names one follows.
+that names one follows. That of a conversation is also kept beside its new one, where nothing is
+looked up by it: the random choices of its card (`{{random::…}}`, `{{pick::…}}`, `{{roll::…}}`) are
+drawn by it, so that its character goes on as the story tells of them.
 
 No two lines of one kind have the same id, nor two ways, nor two messages or two summaries of a
 conversation the same position, and there is one line of `settings`. A line that names a

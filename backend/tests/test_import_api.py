@@ -20,7 +20,8 @@ import uvicorn
 from app import errors, server
 from app.config import data_dir
 from app.main import create_app, lifespan
-from app.prompting import embeddings, ways
+from app.prompting import embeddings, payloads, ways
+from app.prompting.macros import expand_macros
 from app.services import (
     disk_room,
     import_receiving,
@@ -1022,6 +1023,53 @@ async def test_a_story_that_came_is_played_like_any_other(client, monkeypatch):
         assert await send(client, story) is None
         after = await messages_of(client, story)
         assert len(after) == len(before) + 2 and after[-1]["content"] == "*She nods.*"
+
+
+async def test_what_a_card_drew_for_a_story_stays_drawn_once_it_came(client, monkeypatch):
+    """The {{random}}, {{pick}} and {{roll}} of a card are drawn by the id of the conversation. Drawn by
+    the new one, its character would have other eyes than those the story tells of."""
+    from app.providers.base import ProviderEvent
+    from app.services import chat_service, outlook
+
+    read = []
+    for module in (chat_service, outlook, payloads):
+        build = module.build_chat_payload
+        monkeypatch.setattr(module, "build_chat_payload", lambda build=build, **given: (
+            read.append(built := build(**given)) or built))
+    monkeypatch.setattr(chat_service, "get_provider", FakeProvider)
+    FakeProvider.script = [ProviderEvent(type="delta", text="*She nods.*"), ProviderEvent(type="done")]
+    await no_memory_pass(client)
+    of_here = await setup_conversation(client)
+    nights = "Open for {{roll::90000}} nights."
+    lines = changed("character", personality=nights)
+    await imported(client, whole(lines))
+    drawn = {"id-9": expand_macros(nights, "", "", "id-9"), "id-24": expand_macros(nights, "", "", "id-24")}
+    assert drawn["id-9"] != drawn["id-24"]
+
+    async def said_everywhere(story: str, words: str) -> bool:
+        """The next turn, what it is told to read beforehand and the pen: one and the same card."""
+        read.clear()
+        assert await send(client, story) is None
+        for asked in (client.get(f"/api/conversations/{story}/outlook"),
+                      client.post(f"/api/conversations/{story}/impersonate")):
+            assert (await asked).status_code == 200
+        return len(read) > 2 and all(words in payload.system for payload in read)
+
+    for source, words in drawn.items():
+        assert await said_everywhere(local_ids("conversation")[source], words)
+    # Sent again once it has changed there, the copy is of the same character, and so is the first one.
+    first = local_ids("conversation")["id-9"]
+    await imported(client, whole(changed("conversation", title="The storm", lines=lines)))
+    for story in (first, local_ids("conversation")["id-9"]):
+        assert await said_everywhere(story, drawn["id-9"])
+    # A branch is another story, here as there; and so is one begun here.
+    [*_, last] = await messages_of(client, first)
+    branch = (await client.post(f"/api/messages/{last['id']}/branch")).json()
+    assert await said_everywhere(branch["id"], expand_macros(nights, "", "", branch["id"]))
+    assert await said_everywhere(of_here["id"], "You are Serana")
+    told = [(await client.get(f"/api/conversations/{first}")).json(), branch,
+            *(await client.get("/api/conversations")).json()]
+    assert not any("drawn_as" in story for story in told)
 
 
 # --- What the page is written from.

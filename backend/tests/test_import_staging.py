@@ -235,6 +235,7 @@ def test_each_field_of_a_conversation_is_in_its_column():
         kept(line, "`conversation`", row, "id", "character", "persona", "forked_from", "wallpaper", "play_style")
         kept(line["memory"], "The `memory` of a conversation", row)
         assert (row["model_id"], row["model_lost"], row["connection_id"], row["revision"]) == (None, None, None, 0)
+        assert row["drawn_as"] == line["id"] != row["id"]
         assert bool(row["wallpaper_path"]) == bool(line["wallpaper"])
 
 

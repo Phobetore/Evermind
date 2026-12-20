@@ -59,8 +59,10 @@ when Evermind starts, and a copy of it is kept first, as
   stay in the `media` folder, where nothing shows them any more. Imported again,
   the file brings everything anew.
 - **To go back to 3.13.x, start it on the same database and reload your pages.**
-  What you imported stays, and plays there. When you come back to 3.14.0, it
-  still knows what came: what has not changed does not come twice.
+  What you imported stays, and plays there; only a card that draws lots, with
+  `{{random}}`, `{{pick}}` or `{{roll}}`, may draw others in a conversation that
+  came. When you come back to 3.14.0, it still knows what came: what has not
+  changed does not come twice.
 - **No request sent to an AI changes.**
 - **For a program that calls the API:** `POST /api/imports` takes the files and
   answers the id of their import, `GET /api/imports/{id}` says where it is and

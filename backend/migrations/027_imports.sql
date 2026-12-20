@@ -21,3 +21,6 @@ CREATE TABLE imported_ids (
     print TEXT NOT NULL,
     PRIMARY KEY (store_id, kind, source_id)
 );
+-- The id a conversation had where it came from, NULL for one begun here: its card's random choices
+-- ({{random}}, {{pick}}, {{roll}}) are drawn by it, and by the new one its character would be another.
+ALTER TABLE conversations ADD COLUMN drawn_as TEXT;

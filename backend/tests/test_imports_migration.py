@@ -1,5 +1,6 @@
-"""The update that remembers what each import of an export brought: two tables that name nothing of
-the rest of the database, and a database the release before still runs on."""
+"""The update that remembers what each import of an export brought, and the id a conversation that came
+had there: two tables that name nothing of the rest of the database, one column, and a database the
+release before still runs on."""
 
 import shutil
 import sqlite3
@@ -77,6 +78,11 @@ async def test_nothing_else_changes(start):
                               "sqlite_autoindex_imported_ids_1"))
     assert after["schema_migrations"] == before["schema_migrations"] + [(MIGRATION,)]
     after["schema_migrations"] = before["schema_migrations"]
+    # The stories there were begun here: each card's choices are drawn by the story's own id, as before.
+    assert after.pop("conversations") == [(*story, None) for story in before.pop("conversations")]
+    assert columns("conversations").popitem() == ("drawn_as", ("TEXT", 0, 0))
+    for told in (before, after):
+        told["schema"] = [entry for entry in told["schema"] if entry[:2] != ("table", "conversations")]
     assert after == before
 
 

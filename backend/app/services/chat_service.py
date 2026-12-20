@@ -456,10 +456,12 @@ async def _resolve(db: aiosqlite.Connection, convo_id: str):
 
 async def prepare(db: aiosqlite.Connection, convo: dict) -> dict:
     """What a turn reads of a conversation to build its prompt, and what an outlook reads to
-    build the same one ahead of it: the character, the persona, the messages, the facts, the
-    lorebook and the settings. No AI: an outlook counts one that has none."""
+    build the same one ahead of it: the conversation as its card's choices are drawn, the character,
+    the persona, the messages, the facts, the lorebook and the settings. No AI: an outlook counts
+    one that has none."""
     character = await _character(db, convo)
     return {
+        "conversation": await convo_repo.as_drawn(db, convo),
         "character": character,
         "persona": await personas_repo.for_conversation(db, convo),
         "settings": await settings_repo.get_all(db),
@@ -664,7 +666,7 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
 
     def _build(passages=None, fold_leading_assistant=False):
         return build_chat_payload(
-            character=character, persona=persona, conversation=convo,
+            character=character, persona=persona, conversation=story["conversation"],
             messages=history, connection=for_engine(call),
             global_instructions=settings.get("global_instructions") or "",
             memories=memories, lore_entries=lore_entries,
@@ -1091,7 +1093,7 @@ async def impersonate(db: aiosqlite.Connection, convo_id: str, draft: str = "") 
         raise AppError("Nothing to write: the conversation is empty.", kind="conversation_empty")
 
     payload = build_impersonate_payload(
-        character, persona, convo, messages, for_engine(call),
+        character, persona, await convo_repo.as_drawn(db, convo), messages, for_engine(call),
         history_limit=ways.way_for(convo, settings)["history_limit"], draft=draft)
     # The budget and the story are those of a reply; what the pen may write is its own room.
     room = pen_ceiling(call)

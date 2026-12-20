@@ -63,7 +63,7 @@ FILLED: dict[str, tuple[str, ...]] = {
     "conversations": (
         "id", "character_id", "persona_id", "title", "author_note", "forked_from", "wallpaper_path",
         "wallpaper_opacity", "backdrop", "backdrop_strength", "play_style", "play_overrides",
-        "memory_position", "summary", "summary_own", "created_at", "updated_at"),
+        "memory_position", "summary", "summary_own", "created_at", "updated_at", "drawn_as"),
     "messages": ("id", "conversation_id", "role", "position", "variants", "active_index", "meta",
                  "created_at"),
     "memories": (
@@ -397,7 +397,7 @@ class _Staging:
             "wallpaper_opacity": line.wallpaper_opacity, "backdrop": line.backdrop,
             "backdrop_strength": line.backdrop_strength, "memory_position": line.memory.position,
             "summary": line.memory.summary, "summary_own": line.memory.summary_own,
-            "created_at": line.created_at, "updated_at": line.updated_at})
+            "created_at": line.created_at, "updated_at": line.updated_at, "drawn_as": line.id})
 
     def _message(self, line: ex.MessageLine, held: dict) -> None:
         story = self._story(line.conversation)
