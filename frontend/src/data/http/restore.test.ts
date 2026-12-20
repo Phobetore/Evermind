@@ -144,6 +144,16 @@ describe("the files of an import on their way", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  test("that never start to go are given up on too", async () => {
+    vi.useFakeTimers();
+    const { request, end } = sending();
+    vi.advanceTimersByTime(SILENCE_MS - 1);
+    expect(request.aborted).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(request.aborted).toBe(true);
+    expect(await end).toMatchObject({ kind: "network" });
+  });
+
   test("once answered, leave no clock running", async () => {
     vi.useFakeTimers();
     const { request, end } = sending();

@@ -151,7 +151,7 @@ export function downloadBlob(blob: Blob, filename: string) {
  *  one line, its unit never alone on the next. */
 export function fileSize(bytes: number, locale: string): string {
   const thousands = Math.max(1, Math.round(bytes / 1000));
-  // A tenth short of the next unit is told in it, and not as a thousand of this one.
+  // What would be written as a thousand of a unit is told in the next one.
   const [value, unit] = thousands < 1000 ? [thousands, "kilobyte"]
     : Math.round(bytes / 100_000) < 10_000 ? [bytes / 1_000_000, "megabyte"] : [bytes / 1_000_000_000, "gigabyte"];
   return new Intl.NumberFormat(locale, { style: "unit", unit, maximumFractionDigits: 1 }).format(value).replace(" ", "\u00a0");

@@ -243,6 +243,20 @@ describe("the files on their way", () => {
     expect(asked).toEqual(["place 8"]);
   });
 
+  // A browser may tell of bytes that left after the stop.
+  test("stopped, nothing more is heard of them", async () => {
+    const { page, source, sent } = await sending();
+    page.stopRestore(source);
+    sent[0].tell(6, 8);
+    expect(page.getRestore()).toEqual({ step: "cancelled" });
+    page.sendRestore(source, files, {});
+    await pass();
+    sent[0].tell(7, 8);
+    sent[0].fail(unanswered());
+    await pass();
+    expect(page.getRestore()).toEqual({ step: "sending", at: null, behind: false });
+  });
+
   test("stopped before they leave, they do not", async () => {
     let free = () => {};
     const { page, source, asked } = await sending({ place: [() => new Promise<void>((resolve) => (free = resolve))] });
@@ -279,6 +293,15 @@ describe("the files on their way", () => {
     expect(asked.at(-1)).toBe("state other");
     expect(page.getRestore()).toMatchObject({ step: "ready" });
     expect(storage.getItem(KEY)).toBe("other");
+  });
+
+  // "The second file" would be one of this page's, that nothing is wrong with.
+  test("and when that one fails, it is not told by the names of the files of this page", async () => {
+    const wrong = at("failed", { error: { error: "No export.", kind: "import_not_evermind", params: { file: 2 } } });
+    const { page } = await sending({ place: [running("other")], state: [wrong] });
+    page.showOther();
+    await pass();
+    expect(page.getRestore()).toMatchObject({ step: "failed", error: { kind: "import_not_evermind" }, files: [] });
   });
 
   test("with no answer before they leave, nothing is tried again by itself", async () => {
@@ -747,6 +770,28 @@ describe("an import found again", () => {
     await pass();
     expect(page.getRestore()).toEqual({ step: "start" });
     expect(storage.getItem(KEY)).toBe(kept);
+  });
+
+  test("that another tab began is shown at the start, and not by the names of the files of this one", async () => {
+    const { page, close, source, answers } = await under({ state: [at("ready", { preview: nothing })] });
+    page.closeRestore();
+    close();
+    storage.setItem(KEY, "i2");
+    answers.state = [at("failed", { error: { error: "No export.", kind: "import_not_evermind", params: { file: 2 } } })];
+    opened(page, source);
+    await pass();
+    expect(page.getRestore()).toMatchObject({ step: "failed", files: [] });
+  });
+
+  test("that another tab began does not take the place of what this one still shows", async () => {
+    const { page, close, source, asked } = await under({ state: [at("done", { done: imported })] });
+    close();
+    storage.setItem(KEY, "i2");
+    const before = asked.length;
+    opened(page, source);
+    await pass(60_000);
+    expect(page.getRestore()).toEqual({ step: "done", done: imported });
+    expect(asked).toHaveLength(before);
   });
 
   test("with nothing remembered, nothing is asked", async () => {

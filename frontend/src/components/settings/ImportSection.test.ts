@@ -177,6 +177,11 @@ describe("the import of what the browser edition exported, in Settings", () => {
     expect(spoken(html)).toBe("Adding to your data…");
     expect(words(html)).toContain("A message you send now may wait a few seconds.");
     expect(buttons(html)).toEqual([]);
+    // Something moves, with no figure to give; and nothing does while Evermind does not answer.
+    expect(html).toMatch(/role="progressbar"[^>]*animate-pulse-soft/);
+    expect(html).toContain("width:100%");
+    expect(attribute(html, "aria-valuenow")).toBeUndefined();
+    expect(drawn({ step: "writing", waiting: true })).not.toContain("progressbar");
   });
 
   test("done, says what came, and the way to it", () => {

@@ -159,6 +159,9 @@ test("a file that cannot be taken is refused in words that say what to do", asyn
 });
 
 test("a page loaded again finds its import wherever it is", async ({ page }) => {
+  // The day of the last one is for who begins another: it is read at the start alone.
+  let listed = 0;
+  page.on("requestfinished", (request) => { if (request.method() === "GET" && /\/api\/imports$/.test(request.url())) listed++; });
   await page.goto("/#/settings");
   // Its files on their way: they go with the page.
   const sent = /\/api\/imports$/;
@@ -180,8 +183,11 @@ test("a page loaded again finds its import wherever it is", async ({ page }) => 
   await page.unrouteAll();
   // Waiting for a yes.
   await expect(spoken(page)).toHaveText(t("settings.import.ready"));
+  listed = 0;
   await page.reload();
   await expect(spoken(page)).toHaveText(t("settings.import.ready"));
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 300)));
+  expect(listed).toBe(0);
   // Written.
   let written = false;
   await page.route(itsState, (route) => (written ? route.fulfill({ json: state({ state: "writing" }) }) : route.continue()));
@@ -196,6 +202,7 @@ test("a page loaded again finds its import wherever it is", async ({ page }) => 
   // Its end was shown: the next time, what there is to say is the day.
   await page.reload();
   await expect(section(page)).toContainText(/Last import: \w+ \d+\./);
+  expect(listed).toBe(1);
 });
 
 test("an import the server no longer knows did not happen, unless it is in its list", async ({ page }) => {

@@ -211,9 +211,8 @@ export function watchRestore(source: RestoreSource): () => void {
   };
 }
 
-/** Asks from now on, when there is something to ask: an answer to what was asked before is not heard. */
+/** Asks from now on, when there is something to ask. */
 function look(): void {
-  asking?.abort();
   if (!watching || !["finding", "checking", "ready", "writing"].includes(current.step)) return;
   asking = new AbortController();
   void (id ? askAfter(watching, id, asking.signal) : askWhatBecame(watching, asking.signal));
