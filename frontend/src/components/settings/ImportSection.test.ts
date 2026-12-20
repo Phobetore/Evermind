@@ -234,7 +234,7 @@ describe("the import of what the browser edition exported, in Settings", () => {
 describe("what an import brings, before anything is added", () => {
   test("where all of it is new, is told in two lines, and nothing of what there is none of", () => {
     const html = drawn(ready(brings()));
-    expect(spoken(html)).toBe("Nothing is added yet: here is what your export holds.");
+    expect(spoken(html)).toBe("Here is what your export holds. Nothing is added without your agreement.");
     expect(words(html)).toContain("New: 3 characters, 2 personas, and 18 conversations. With 4,210 messages, 390 facts in memory, and 40 pictures. Import Don't import");
     expect(words(html)).not.toMatch(/(?<![\d,])0 /);
     expect(html).not.toContain("data-shortfall");

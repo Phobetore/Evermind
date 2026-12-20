@@ -196,7 +196,7 @@
       "meanwhile": "You can keep playing in the meantime.",
       "unanswered": "Evermind is not answering. As soon as it does, you will see here where the import is.",
       "unheard": "Evermind did not get your request. Try again.",
-      "ready": "Nothing is added yet: here is what your export holds.",
+      "ready": "Here is what your export holds. Nothing is added without your agreement.",
       "nothing": "There is nothing to add.",
       "new": "New: {what}.",
       "copies": "Changed on Anna since your last import: {what}. This is added as a copy, beside what you have here.",

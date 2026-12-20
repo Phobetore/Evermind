@@ -196,7 +196,7 @@
       "meanwhile": "Sie können in der Zwischenzeit weiterspielen.",
       "unanswered": "Evermind antwortet nicht. Sobald es wieder antwortet, sehen Sie hier, wie weit der Import ist.",
       "unheard": "Evermind hat Ihre Anfrage nicht erhalten. Versuchen Sie es noch einmal.",
-      "ready": "Noch ist nichts hinzugefügt: Das enthält Ihr Export.",
+      "ready": "Das enthält Ihr Export. Ohne Ihre Zustimmung wird nichts hinzugefügt.",
       "nothing": "Es gibt nichts hinzuzufügen.",
       "new": "Neu: {what}.",
       "copies": "Seit Ihrem letzten Import in Anna geändert: {what}. Das kommt als Kopie hinzu, neben dem, was Sie hier haben.",
