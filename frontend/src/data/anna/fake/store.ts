@@ -301,7 +301,7 @@ export class FakeStore {
     };
   }
 
-  private total(): number {
+  total(): number {
     let sum = 0;
     for (const entry of this.entries.values()) sum += entry.size;
     return sum;

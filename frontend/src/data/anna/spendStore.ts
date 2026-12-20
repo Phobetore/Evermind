@@ -498,13 +498,14 @@ export async function end(line: Line, how: Ending = {}): Promise<Line | null> {
 
 /** Rewrites every line of `keys` that names one of these things, and those this page writes later of calls
  *  that had begun; nothing more of them if it fails. Says how many were kept and changed. A line this page is
- *  still putting down is waited for: it would come with the name after it was taken away. */
-async function rename(ids: ReadonlySet<string>, change: Change, keys = () => listPeriod(null, "")): Promise<number> {
+ *  still putting down is waited for: it would come with the name after it was taken away. `lighter`: as for an
+ *  update. */
+async function rename(ids: ReadonlySet<string>, change: Change, { keys = () => listPeriod(null, ""), lighter = false } = {}): Promise<number> {
   const said = { at: nowHere().at, change };
   renamed.push(said);
   try {
     await atMost(Promise.all(begins.values()), NAMING_MS);
-    return await rewrite((await keys()).filter(({ meta }) => meta.ids.some((id) => ids.has(id))), change);
+    return await rewrite((await keys()).filter(({ meta }) => meta.ids.some((id) => ids.has(id))), change, lighter);
   } catch (error) {
     renamed.splice(renamed.indexOf(said), 1);
     throw error;
@@ -512,14 +513,14 @@ async function rename(ids: ReadonlySet<string>, change: Change, keys = () => lis
 }
 
 /** Rewrites the lines of some keys, and says how many `change` touched. */
-async function rewrite(days: readonly DayKey[], change: Change): Promise<number> {
+async function rewrite(days: readonly DayKey[], change: Change, lighter: boolean): Promise<number> {
   const counts = await kv.inBatches(days.map(({ key }) => async () => {
     let count = 0;
     await orNone(kv.update<DayRoot>(key, (root) => {
       const { changed, lines } = change(Object.values(root?.lines ?? {}));
       count = changed;
       return root && changed ? { ...root, lines: Object.fromEntries(lines.map((line) => [line.id, fitted(line)])) } : undefined;
-    }, { meta: sumsOf, passing: true, turn: TURN_MS }), null);
+    }, { meta: sumsOf, passing: true, turn: TURN_MS, lighter }), null);
     return count;
   }));
   return counts.reduce((all, count) => all + count, 0);
@@ -529,21 +530,22 @@ async function rewrite(days: readonly DayKey[], change: Change): Promise<number>
 const NAMING_MS = 10_000;
 
 /** Takes away the name a conversation or a card left on its calls, and a card's on those of the
- *  conversations that are hers today. Says how many calls it was on. */
+ *  conversations that are hers today. Says how many calls it was on. It asks for no room: it goes with a
+ *  deletion, which is what a full storage tells the person to do. */
 export async function forget(cut: "conversation" | "card", key: string, things: Pick<Things, "conversations">): Promise<number> {
   const hers = cut === "card" ? [...things.conversations].filter(([, { character_id }]) => character_id === key).map(([id]) => id) : [];
-  return rename(new Set([key, ...hers]), (lines) => forgetOf(lines, things, cut, key));
+  return rename(new Set([key, ...hers]), (lines) => forgetOf(lines, things, cut, key), { lighter: true });
 }
 
 /** The calls that wrote a card not saved yet, now that it is: they count under its name. They are looked for
  *  in the latest two months, and in all there is only when one of the jobs has none there. */
 export async function claim(job_ids: readonly string[], card_id: string, name: string, kind: Kind): Promise<number> {
-  return rename(new Set(job_ids), (lines) => claimOf(lines, job_ids, card_id, name, kind), async () => {
+  return rename(new Set(job_ids), (lines) => claimOf(lines, job_ids, card_id, name, kind), { keys: async () => {
     const { day } = nowHere();
     const recent = await listPeriod(daysAfter(`${day.slice(0, 7)}-01`, -1), daysAfter(day, 1));
     const drafted = new Set(recent.flatMap(({ meta }) => meta.jobs.map((job) => meta.ids[job])));
     return job_ids.every((job) => drafted.has(job)) ? recent : listPeriod(null, "");
-  });
+  } });
 }
 
 /** What a clear takes of one key: the whole key, only as it was listed, or every call that is over when
@@ -575,22 +577,45 @@ async function clearLines(key: string, ended: ReadonlySet<string>, { server, dev
   return calls;
 }
 
+/** Whether a clear of everything, or of the days before one, takes the calls of a key. */
+const goesWith = (before: string | null) => ({ key }: { key: string }): boolean => before === null || key.split("/")[1] < before;
+
+/** Makes room on a full storage for what a clear notes first: takes one of the keys it takes whole. One with
+ *  no call under way owes nothing to the note, as no page can take over what it holds; and one with the end of
+ *  a call left running elsewhere is not taken, as that copy would count again. Says how many calls went, null
+ *  when there is no such key. */
+async function makeRoom(before: string | null): Promise<number | null> {
+  const days = await foundUnder("spend/");
+  const running = new Set(days.flatMap(({ meta }) => meta?.running.map(([id]) => id) ?? []));
+  for (const day of days.filter(goesWith(before))) {
+    const whole = day.meta !== null && day.meta.running.length === 0 && !day.meta.taken.some((id) => running.has(id));
+    if (whole && await kv.remove(day.key, { ifMatch: day.etag, turn: TURN_MS })) return day.meta!.g.reduce((all, group) => all + group[IN_GROUP.calls], 0);
+  }
+  return null;
+}
+
 /** Takes away the calls that are over, those of the days before one or all of them, and counts from now
  *  on. Says how many went. */
 export async function clear(before: string | null): Promise<number> {
-  // Said first: a page that takes over a call cleared meanwhile knows it by this.
   const since = nowHere().at;
-  await kv.update<Noted>(keys.spending, (noted) => {
+  const note = () => kv.update<Noted>(keys.spending, (noted) => {
     const part = before !== null && before >= (noted?.part?.before ?? "") ? { at: since, before } : noted?.part;
     return { ...noted, since, ...(before === null ? { all: since } : {}), ...(part ? { part } : {}) };
   }, { create: true });
+  const gone: number[] = [];
+  // Said first: a page that takes over a call cleared meanwhile knows it by this.
+  await note().catch(async (error: unknown) => {
+    const freed = error instanceof DataError && error.kind === "storage_full" ? await makeRoom(before) : null;
+    if (freed === null) throw error;
+    gone.push(freed);
+    await note();
+  });
   const [at, days] = await Promise.all([clocks(), foundUnder("spend/")]);
   const ended = endedOf(days.flatMap(({ meta }) => meta ?? []));
-  const going = days.filter(({ key }) => before === null || key.split("/")[1] < before);
+  const going = days.filter(goesWith(before));
   // First the keys that hold a copy of a call ended elsewhere: were one refused once the other is gone,
   // nothing would say any more that it is a copy.
   const copies = ({ meta }: Found) => meta?.running.some(([id]) => ended.has(id)) ?? false;
-  const gone: number[] = [];
   for (const some of [going.filter(copies), going.filter((day) => !copies(day))]) {
     gone.push(...await kv.inBatches(some.map((day) => () => clearKey(day, ended, at))));
   }

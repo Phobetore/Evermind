@@ -2,8 +2,8 @@
  *  storage, drawn from a seed, with no screen and no model. Pages freeze and come back, or close between
  *  a beginning and its end; another takes their calls over; answers are lost after the write landed, or
  *  the write lands up to a minute after it was given up; a page is cut from the storage for a while; one
- *  call hangs until nobody waits for it; and somebody clears, forgets a name or saves a new card in the
- *  middle. What must hold is checked as each write lands, then once everything has settled, by a page
+ *  call hangs until nobody waits for it; and somebody clears, at times a storage too full to note it,
+ *  forgets a name or saves a new card in the middle. What must hold is checked as each write lands, then once everything has settled, by a page
  *  that opens hours later. The same seed always plays the same storm.
  *
  *  I1: no call is lost. Each one begun is under a key, and each one ended is ended there, but for what a
@@ -85,7 +85,7 @@ const covers = ({ all, part }: Cleared, { started_at, day }: Began) =>
 type Look = { prefix: string; seq: number; at: number; noted?: Cleared };
 /** One operation of a page, for what it looks at and the calls it ends. `clears`: what vanishes by a write of
  *  it was cleared. */
-type Doing = { looks: Look[]; ends: Set<string>; clears: boolean };
+type Doing = { looks: Look[]; ends: Set<string>; clears: boolean; full?: boolean };
 /** A call as it left its page, with what its operation had looked at by then: one that hangs lands long
  *  after its page has looked again. */
 type Sent = { call: string; key: string; args: Record<string, unknown>; doing: Doing | undefined; looks: Look[]; fault?: Fault };
@@ -93,9 +93,10 @@ type Sent = { call: string; key: string; args: Record<string, unknown>; doing: D
  *  `alone`: for this call only. */
 type Landing = { key: string; page: Actor; seq: number; at: number; looks: Look[]; alone: () => boolean };
 
-/** What a storm came to: what it broke, and how much of what it is for it played. `late`: writes that landed
- *  after they were given up; `hung`: those that did once their page had waited twenty minutes. */
-export type Told = { violations: string[]; calls: number; takeovers: number; doubles: number; cleared: number; keys: number; late: number; hung: number };
+/** What a storm came to: what it broke, and how much of what it is for it played. `full`: clears that found no
+ *  room to be noted; `late`: writes that landed after they were given up; `hung`: those that did once their
+ *  page had waited twenty minutes. */
+export type Told = { violations: string[]; calls: number; takeovers: number; doubles: number; cleared: number; full: number; keys: number; late: number; hung: number };
 
 /** The operation a call of the storage is made by. One for every storm: each of these slows down every
  *  promise made after it. */
@@ -114,6 +115,8 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: START });
   const rng = prng(seed);
   const ids = prng(seed ^ 0x5bd1e995);
+  // Drawn apart: a storage found full changes nothing of the storm before it.
+  const fulls = prng(seed ^ 0x2545f491);
   vi.spyOn(crypto, "getRandomValues").mockImplementation(<T extends ArrayBufferView | null>(array: T): T => {
     const bytes = array as unknown as Uint8Array;
     for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(ids() * 256);
@@ -126,7 +129,7 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
   const store = new FakeStore();
   // In some storms a key is full after two or three lines, as one is after some seventy.
   const full = chance(0.3) ? 10_240 : undefined;
-  const told: Told = { violations: [], calls: 0, takeovers: 0, doubles: 0, cleared: 0, keys: 0, late: 0, hung: 0 };
+  const told: Told = { violations: [], calls: 0, takeovers: 0, doubles: 0, cleared: 0, full: 0, keys: 0, late: 0, hung: 0 };
   const wrong = (what: string) => {
     trace(`!! ${what}`);
     told.violations.push(what);
@@ -475,6 +478,12 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
       const { args } = sent.get(page)!.find((each) => each.call === call && each.key === key)!;
       hung = { page, call, key, until: Date.now() + between(21, 30) * MINUTE, ends: endsIn(key, args) };
       for (const id of hung.ends) unanswered.add(`${page.name} ${id}`);
+      return;
+    }
+    if (call === "set" && key === "meta/spending" && sent.get(page)!.some((each) => each.key === key && each.doing?.clears) && fulls() < 0.4) {
+      const { doing: by } = land(next, { code: "quota_exceeded" });
+      if (by && !by.full) told.full++;
+      if (by) by.full = true;
       return;
     }
     const x = rng();

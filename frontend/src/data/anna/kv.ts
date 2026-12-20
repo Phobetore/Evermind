@@ -54,8 +54,11 @@ export type Leaf = (key: string, value: unknown) => Promise<void>;
 type Change<T> = (current: T | null, leaf: Leaf) => T | undefined | Promise<T | undefined>;
 /** `passing`: the root is not kept in memory, but for one this page holds already: for what rewrites
  *  many it will not read again. `turn`: how long, in ms, it waits behind this page's earlier writes of the
- *  key, of which one that nobody answers takes twenty minutes; past it, it is `NotSent`. */
-type Options<T> = { create?: boolean; meta?: (value: T) => Meta; passing?: boolean; turn?: number };
+ *  key, of which one that nobody answers takes twenty minutes; past it, it is `NotSent`. `lighter`: the write
+ *  takes something away, and must go through on a full storage, which refuses what makes a value grow: the list
+ *  of writes gives up its oldest names for its own, and for what the sums take more. Only where a change made
+ *  twice changes nothing: a list that gives up names no longer tells of an older write whose answer was lost. */
+type Options<T> = { create?: boolean; meta?: (value: T) => Meta; passing?: boolean; turn?: number; lighter?: boolean };
 type Updated<T> = { before: T | null; after: T | null; changed: boolean };
 
 /** Thrown by a `change` that does not find a leaf its root names: read fresh, it may be there. */
@@ -593,7 +596,14 @@ function weighed<T>(key: string, current: Kept | null, before: T | null, next: T
     throw new Misuse(`The change of ${key} gave back what is not an object.`);
   }
   if (sizeOf(next) > MAX_ROOT) throw failed("value_too_large", "Too large to be kept.");
-  const value: Stored = { ...(next as Stored), _ops: [...opsOf(current?.value), op].slice(-16) };
+  const ops = [...opsOf(current?.value), op].slice(-16);
+  const value: Stored = { ...(next as Stored), _ops: ops };
+  if (options.lighter && current && before !== null) {
+    const sums = options.meta ? sizeOf(options.meta(next)) - sizeOf(options.meta(before)) : 0;
+    let more = sizeOf(value) - sizeOf(current.value) + Math.max(0, sums);
+    // A name goes with its comma.
+    while (more > 0 && ops.length > 1) more -= sizeOf(ops.shift()) + 1;
+  }
   // Through JSON, as the storage keeps it: what it drops (a field left undefined) is not there to
   // be read again, and the page's next change must start from what is kept, not from what was given.
   const kept = JSON.parse(JSON.stringify(value)) as Stored;

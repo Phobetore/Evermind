@@ -1263,6 +1263,75 @@ describe("what a clear, a forget and a claim write", () => {
     expect(lineIn(await kept(store), "a1")[0].conversation_title).toBe("At the inn");
   });
 
+  test("a name is taken away from a storage with no byte to spare, however short it was", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    const days = Array.from({ length: 25 }, (_, n) => `2026-11-${String(n + 1).padStart(2, "0")}`);
+    for (const day of days) {
+      const line = begun(`of-${day}`, { day, conversation_title: "Bo", card_name: "X" });
+      await page.spend.begin(line);
+      await page.spend.end(over(line));
+    }
+    await page.kv.idle();
+    const weigh = async () => JSON.stringify(await metasOf(store)).length;
+    const [total, sums] = [store.total(), await weigh()];
+    store.quota = total;
+    // Each key weighs as much at most, its sums counted too.
+    expect(await page.spend.forget("conversation", "convo-1", NOBODY)).toBe(25);
+    expect(await page.spend.forget("card", "card-1", NOBODY)).toBe(25);
+    expect((await kept(store)).flatMap(({ root }) => Object.values(root.lines)).map(({ conversation_title, card_name }) => [conversation_title, card_name]))
+      .toEqual(days.map(() => [null, null]));
+    expect(store.total()).toBeLessThanOrEqual(total);
+    expect(store.total() + await weigh()).toBeLessThanOrEqual(total + sums);
+  });
+
+  test("a clear is not refused by a storage exactly full: a key it takes whole, with no call under way, goes before it is noted", async () => {
+    const { store, page, lines } = await twoDays();
+    store.quota = store.total();
+    vi.setSystemTime(START + 60_000);
+    page.calls.length = 0;
+    expect(await page.spend.clear(null)).toBe(2);
+    expect((await kept(store)).map(({ root }) => Object.keys(root.lines))).toEqual([["under"]]);
+    expect(store.peek("meta/spending")).toMatchObject({ since: instant(START + 60_000), all: instant(START + 60_000) });
+    // The old day first, whole; then the note; then the day that holds the call under way.
+    const did = page.calls.filter(({ call, key }) => call !== "get" && call !== "list" && key !== "meta/clock").map(({ call, key }) => `${call} ${key.split("/").slice(0, 2).join("/")}`);
+    expect(did).toEqual(["set meta/spending", "delete spend/2026-12-04", "set meta/spending", "set spend/2026-12-05"]);
+    await page.spend.end(over(lines.under));
+    expect(await counted(store)).toBe(1);
+  });
+
+  test("but is, with nothing gone, when each of its keys holds a call under way, or the end of one left running elsewhere", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const [a, b] = [await openPage(store), await openPage(store)];
+    // A call whose end went elsewhere than its beginning: alone, the copy would count again.
+    const [copy, ends] = [begun("copy"), over(begun("copy"))];
+    await a.spend.begin(copy);
+    const { storage } = new FakeHost(store);
+    const root: DayRoot = { day: copy.day, w: "end", lines: { copy: ends }, taken: ["copy"] };
+    await storage.set({ key: `spend/${copy.day}/end`, value: root, metadata: sumsOf(root) });
+    await a.kv.idle();
+    store.quota = store.total();
+    const before = await kept(store);
+    await expect(b.spend.clear(null)).rejects.toMatchObject({ kind: "storage_full" });
+    expect(await kept(store)).toEqual(before);
+    // Any other refusal stands at once.
+    store.quota = null;
+    b.before = (call, key) => {
+      if (call === "set" && key === "meta/spending") b.host.failNext("set", "invalid_value");
+    };
+    await b.spend.end(over(begun("whole", { day: "2026-12-04" })));
+    const withOne = await kept(store);
+    await expect(b.spend.clear(null)).rejects.toThrow();
+    expect(await kept(store)).toEqual(withOne);
+    // Nor is a day it leaves taken for it.
+    b.before = null;
+    store.quota = store.total();
+    await expect(b.spend.clear("2026-12-04")).rejects.toMatchObject({ kind: "storage_full" });
+    expect(await kept(store)).toEqual(withOne);
+  });
+
   test("a page keeps in memory none of the keys of others it took a name from", async () => {
     fakeClock();
     const store = new FakeStore();

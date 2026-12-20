@@ -435,6 +435,41 @@ describe("an unknown outcome", () => {
     expect((await server(store).value<{ _ops: string[] }>("doc/k"))._ops).toHaveLength(16);
   });
 
+  test("a write that takes something away can be told to weigh no more than what it replaces: the oldest names of the list make room for its own", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    type Named = { name: string | null; _ops?: string[] };
+    await a.kv.update<Named>("doc/k", () => ({ name: "Ana" }), { create: true });
+    for (const name of ["Ana II", "Bo"]) await a.kv.update<Named>("doc/k", () => ({ name }));
+    const before = await server(store).value<Named>("doc/k");
+    store.quota = store.total();
+    // It frees nothing to speak of, and its own name in the list would make it heavier.
+    expect(await failureOf(a.kv.update<Named>("doc/k", () => ({ name: null })))).toMatchObject({ kind: "storage_full" });
+    expect((await a.kv.update<Named>("doc/k", () => ({ name: null }), { lighter: true })).changed).toBe(true);
+    const after = await server(store).value<Named>("doc/k");
+    expect(after.name).toBeNull();
+    expect(after._ops).toHaveLength(3);
+    expect(after._ops!.slice(0, 2)).toEqual(before._ops!.slice(1));
+    expect(store.total()).toBeLessThanOrEqual(store.quota!);
+  });
+
+  test("it gives up as many as it takes, its own never, and what its sums weigh counts with it", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    type Doc2 = { n: string; _ops?: string[] };
+    await a.kv.update<Doc2>("doc/k", () => ({ n: "0" }), { create: true });
+    for (let n = 1; n < 6; n++) await a.kv.update<Doc2>("doc/k", () => ({ n: String(n) }));
+    const opsAfter = async (n: string, meta?: (value: Doc2) => { x: string }) => {
+      await a.kv.update<Doc2>("doc/k", () => ({ n }), { lighter: true, meta });
+      return (await server(store).value<Doc2>("doc/k"))._ops!.length;
+    };
+    // Twenty bytes more, and its own name: two names and a place less.
+    expect(await opsAfter("x".repeat(21))).toBe(4);
+    // As heavy as it was, but for its sums: one name for its own, another for them.
+    expect(await opsAfter("y".repeat(21), ({ n }) => ({ x: n.startsWith("y") ? "0123456789" : "" }))).toBe(3);
+    expect(await opsAfter("z".repeat(400))).toBe(1);
+  });
+
   test("after sixteen writes elsewhere the list of writes no longer tells: the change is not run again, and the call says network", async () => {
     const { store, runs, failure } = await lostThenWrittenElsewhere(16);
     expect(failure).toMatchObject({ name: "DataError", kind: "network" });
