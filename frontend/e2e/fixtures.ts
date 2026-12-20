@@ -314,7 +314,6 @@ export function rootAt(size: string) {
   else document.addEventListener("DOMContentLoaded", set);
 }
 
-/** The language of every page the tab opens from the next one: given before the first `goto`. */
 /** What is wrong with the names of a list under `within`, each beside its character after a point, as a person
  *  reads them: the bullet beside another line than the first, a line that begins with the point although
  *  the word before it would hold there, a title that holds on one line with its point cut all the same. */
@@ -367,6 +366,7 @@ export function namesHold(page: Page, within: string): Promise<string[]> {
   }));
 }
 
+/** The language of every page the tab opens from the next one: given before the first `goto`. */
 export async function inLocale(page: Page, locale: string): Promise<void> {
   await page.addInitScript((chosen) => localStorage.setItem("evermind:locale", chosen), locale);
 }
