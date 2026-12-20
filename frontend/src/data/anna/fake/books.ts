@@ -5,8 +5,7 @@
  *  S1: a call has one line. Each call the host had, and each one a page still open made, is under a key of the day
  *      it began on, and ended there; no line is of a call nobody made. Let through, each judged for the call at
  *      hand and counted (Excuse):
- *      - one a clear took, left running when its beginning lands only then, as of a page asleep since; or that
- *        another page took over, found nowhere and left so, as a clear since covers it;
+ *      - one a clear took, or that another page took over, found nowhere and left so, as a clear since covers it;
  *      - one of a page whose link takes more than five seconds for each call of the storage: it creates no key;
  *      - one whose page closed before a write that held its line, or its end, landed, when nobody else can write
  *        it: a pass, a pen or a card; a turn's whose root named it no more, as the page that led it last had let it
@@ -90,9 +89,8 @@ export type Called = {
   host: "had" | "refused" | null; sent: number;
   /** The writes that were to put its line down: how many left, and when the first landed. */
   left: number; landed: number | null;
-  /** The last clear that took it, when no line of it came since. `ended`: it took it as one that was. And whether its
-   *  beginning landed after that, as of a page that had been asleep: a copy of it, which nobody ends again. */
-  cleared: { by: Writer; ended: boolean; order: number } | null; late: boolean;
+  /** The last clear that took it, when no line of it came since. `ended`: it took it as one that was. */
+  cleared: { by: Writer; ended: boolean; order: number } | null;
 } & Ended;
 
 /** What each page does of the end of a call: one that took its turn over may do it all before the page that made it,
@@ -342,7 +340,7 @@ export class Books {
     const mark = markOf(who);
     const its: Called = {
       id, by, purpose: who.purpose, mark, conversation: who.conversation_id, attempt, day, made: ++this.order, host: null, sent: 0, left: 0,
-      landed: null, cleared: null, late: false, ...this.ending(id),
+      landed: null, cleared: null, ...this.ending(id),
     };
     this.trace?.(`  ${by.name} makes ${short(id)} ${who.purpose} ${attempt} under ${mark?.slice(0, 12)}\n`);
     if (this.calls.has(id)) this.wrong(`S6 ${short(id)} is made twice, the second time by ${by.name}`);
@@ -479,7 +477,6 @@ export class Books {
         const made = this.calls.get(id);
         if (made) {
           made.landed ??= this.order;
-          made.late = !isOver(line) && made.cleared?.ended === true;
           made.cleared = null;
         } else if (!this.perhapsNeverSent(writer, id)) this.wrong(`S1 ${writer.name} puts ${short(id)} under ${key}, a call nobody made`);
         const drew = this.drawnBy.get(key);
@@ -513,12 +510,14 @@ export class Books {
     return began !== null && this.store.now() - began < RUNNING_AT_MOST_MS - CLOCK_RTT_MAX_MS;
   }
 
-  /** The lines of a conversation that count at some time, as a total reads them from these keys. */
-  private counted(roots: ReadonlyMap<string, DayRoot>, conversation: string, server: number, device = server): Map<string, Line> {
+  /** The lines of a conversation that count at some time, as a total reads them from these keys: by call, as one ended
+   *  twice at once counts twice. */
+  private counted(roots: ReadonlyMap<string, DayRoot>, conversation: string, server: number, device = server): Map<string, Line[]> {
     const taken = new Set([...roots.values()].flatMap((root) => root.taken));
-    return new Map([...roots.values()].flatMap(({ lines }) => Object.values(lines))
+    const lines = [...roots.values()].flatMap((root) => Object.values(root.lines))
       .filter((line) => line.conversation_id === conversation && (isOver(line) || !taken.has(line.id)))
-      .map((line) => staleOf(line, server, device)).filter(isOver).map((line) => [line.id, line]));
+      .map((line) => staleOf(line, server, device)).filter(isOver);
+    return Map.groupBy(lines, ({ id }) => id);
   }
 
   /** Whether a call for this conversation is under a key. */
@@ -587,7 +586,7 @@ export class Books {
       const ended = its.filter(({ line }) => isOver(line));
       const running = its.filter(({ line }) => !isOver(line));
       if (!ended.length) {
-        const why = call.late ? "cleared" : this.whyUnwritten(call, false);
+        const why = this.whyUnwritten(call, false);
         if (why) excuse(`left running: ${why}`);
         else this.wrong(`S1 ${said} is never ended, under ${running.map(({ key }) => key).join(" and ")}: ${call.ends.length} ends, ${how(call)}`);
       }
@@ -671,30 +670,37 @@ export class Books {
     for (const call of this.calls.values()) {
       // She counts her own as it ended, and one she took over as it was kept.
       for (const { by, line, how, order, standing } of call.ends) {
-        if (by === writer && call.conversation === conversation && order > read.order) hers.set(call.id, (how.over ? standing : null) ?? line);
+        if (by === writer && call.conversation === conversation && order > read.order) hers.set(call.id, [(how.over ? standing : null) ?? line]);
       }
     }
     const near = (a: SpentTotal, b: SpentTotal, n: number) => a.calls === b.calls && a.unpriced_calls === b.unpriced_calls && Math.abs(a.total - b.total) <= 1e-6 * (n + 1);
-    const sum = totalOf([...hers.values()], { conversation, days: "all", today: "" });
+    const sum = totalOf([...hers.values()].flat(), { conversation, days: "all", today: "" });
     if (!near(sum, held, hers.size)) this.wrong(`${where}: the calls it saw make ${print(sum)}`);
     const why = new Set<Unheard>();
-    for (const [id, line] of there) {
+    // What she counts of each call, less the lines kept at the same cost: what is left of it is at another, or in excess.
+    const same = (id: string, { cost }: Line) => {
+      const at = hers.get(id)?.findIndex((line) => line.cost === cost) ?? -1;
+      if (at >= 0) hers.get(id)!.splice(at, 1);
+      return at >= 0;
+    };
+    const others = [...there].flatMap(([id, lines]) => lines.filter((line) => !same(id, line)).map((line) => ({ id, line, twice: lines.length > 1 })));
+    for (const { id, line, twice } of others) {
       // One of a run perhaps never sent is of the page that put it down.
       const { by, made } = this.calls.get(id) ?? { by: this.landings.get(id)![0].page, made: 0 };
-      const counted = hers.get(id);
+      const counted = hers.get(id)?.shift();
       const said = `${where}: ${short(id)} (${line.purpose} of ${(by as Writer).name})`;
+      // Of a call ended twice at once, this line is the one that was not there, whatever the other was.
+      const wasThere = [...read.seen.values()].filter(({ lines }) => id in lines).length >= (twice ? 2 : 1);
       if (counted) {
-        if (counted.cost === line.cost) continue;
         // Counted as stopped while it was under way, as her device's clock may be hours off: its end is what she never heard.
         const left = [...read.seen.values()].some(({ lines }) => lines[id]?.outcome === "running");
         if (left && by !== writer && line.purpose === "pen") why.add("a pen of another window");
         else this.wrong(`${said} counts for ${counted.cost}, and is kept at ${line.cost}`);
       } else if (by !== writer && line.purpose === "pen") why.add("a pen of another window");
-      else if (by !== writer && (this.turns.get(id)?.wrote ?? made) < read.order && ![...read.seen.values()].some(({ lines }) => id in lines)) why.add("a line not there yet");
+      else if (by !== writer && (this.turns.get(id)?.wrote ?? made) < read.order && !wasThere) why.add("a line not there yet");
       else this.wrong(`${said} is missing from it`);
     }
-    for (const [id, line] of hers) {
-      if (there.has(id)) continue;
+    for (const [id, line] of [...hers].flatMap(([id, lines]) => lines.map((line) => [id, line] as const))) {
       const { cleared = null, landed, by } = this.calls.get(id) ?? { landed: 0, by: null };
       const said = `${where}: ${short(id)} (${line.purpose}) is in excess in it`;
       // Refused her next write, as another cleared the key she writes under, she would have let it go.
