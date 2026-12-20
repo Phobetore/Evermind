@@ -391,6 +391,13 @@ function requestStop(T: Leading, keep = wordsOf(T)): void {
   if (T.sent && T.session) void cancelRun(T.session, T.rec.run_id);
 }
 
+/** Ends the session of a turn that is over, once the line of its call lets it. */
+function endSession(session: string | null, call: Recording | null): void {
+  if (!session) return;
+  if (!call) void closeSession(session);
+  else void call.closable().then((may) => (may ? closeSession(session) : undefined));
+}
+
 /** Leaves the turn to whoever now has it: this page writes nothing more of it. */
 function leave(T: Leading): void {
   T.dropped = true;
@@ -440,7 +447,7 @@ async function beating(T: Leading): Promise<void> {
       leave(T);
       if (orphan) T.call?.ended({ stopped: true });
       if (orphan && T.sent && session) await cancelRun(session, T.rec.run_id);
-      if (out === "gone" && session) void closeSession(session);
+      if (out === "gone") endSession(session, T.call);
       return;
     }
     await new Promise<void>((resolve) => {
@@ -685,7 +692,7 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   for (const reader of T.readers) reader({ end: true });
   T.readers.clear();
   await released;
-  if (T.session) void closeSession(T.session);
+  endSession(T.session, T.call);
   // A whole reply kept: the memory may be due a pass, from the page that wrote it, as the server
   // looks after every whole reply.
   if (end.saved === "whole" && reply !== null && failure === null && !gone && answered) scheduleIfDue(T.id);
@@ -898,9 +905,9 @@ function resume(id: string, seen: TurnRecord, updatedAt: string | null, stopped 
 async function takeBack(id: string, seen: TurnRecord, stopped: boolean, began: number | null): Promise<void> {
   const rec = await root.takeOver(id, seen);
   if (!rec) return;
-  const done = (last: TurnRoot["last"] = null) => {
+  const done = (last: TurnRoot["last"] = null, call: Recording | null = null) => {
     void releaseUntil(id, rec.run_id, last);
-    if (rec.session) void closeSession(rec.session);
+    endSession(rec.session, call);
   };
   // Nothing says what the reply is written on until the session is kept: the page went before it
   // sent anything, and the person's message, if it got in, still waits for its reply.
@@ -915,16 +922,18 @@ async function takeBack(id: string, seen: TurnRecord, stopped: boolean, began: n
     // Refused for good, as the end of the turn would be: nothing is added to the reply, and no more
     // is paid for it.
     if (rec.session) void cancelRun(rec.session, rec.run_id);
-    takenOver(forTurn(id, rec, null), rec)?.ended({ stopped: true });
-    return done(endOf(rec, refusedBy(error), false));
+    const call = takenOver(forTurn(id, rec, null), rec);
+    call?.ended({ stopped: true });
+    return done(endOf(rec, refusedBy(error), false), call);
   }
   let inputs: Awaited<ReturnType<typeof readInputs>> | null = null;
   try {
     inputs = await readInputs(id);
   } catch (error) {
     if (kindOf(error) === "not_found") {
-      takenOver(forTurn(id, rec, null), rec)?.ended({ stopped: true });
-      return done();
+      const call = takenOver(forTurn(id, rec, null), rec);
+      call?.ended({ stopped: true });
+      return done(null, call);
     }
     // Read back all the same: the end is written once whatever, by its key.
   }
@@ -936,7 +945,7 @@ async function takeBack(id: string, seen: TurnRecord, stopped: boolean, began: n
     const told = await root.read(id).catch(() => null);
     const last = told?.root.turn?.run_id === rec.run_id ? told.root.last : null;
     if (call) endedByStory(call, rec, inputs?.messages.find((m) => m.id === (rec.base.target ?? rec.reply_id)), last);
-    return done(last);
+    return done(last, call);
   }
   const T = led(id, { ...rec }, {
     raw: rec.partial, sent: true, wrote: rec.partial !== "", arrived: codePoints(rec.partial), thinking: thinks(rec), began,

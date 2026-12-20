@@ -75,6 +75,10 @@ export type Recording = {
   ended(how?: How): void;
   /** What it gave is thrown away after its end. */
   discarded(): void;
+  /** Whether its session may be closed, once it is over and its line asks the host nothing more: in a session that is
+   *  closed, the host no longer says that it never had a call. Not one it never had, which another page may have taken
+   *  over too, and ask about once its phone wakes. */
+  closable(): Promise<boolean>;
 };
 
 type Ask = { id: string; model: string; tokens_in: number | Promise<number> } & Pick<Asked, "at" | "day" | "attempt">;
@@ -86,7 +90,7 @@ const NEVER_HAD: CallEnd = { type: "failed", error: new DataError("The host neve
 
 /** Whether the host says it never had a run; no, when it does not say so in time. */
 const unknownToHost = (session: string, run: string): Promise<boolean> =>
-  kv.asked(() => neverHad(session, run), { within: ASKING_MS.ended }).catch(() => false);
+  kv.asked((gone) => neverHad(session, run, gone), { within: ASKING_MS.ended }).catch(() => false);
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -99,6 +103,8 @@ function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, tak
   let thrownAway = false;
   /** Its end, as it was written, once it goes to be. */
   let written: Promise<Line> | null = null;
+  let told: (closable: boolean) => void = () => {};
+  const closable = new Promise<boolean>((resolve) => (told = resolve));
 
   /** The line as its call begins, at the price of the model it is asked of, or of the one that served it. */
   const running = async (by: string, within: number): Promise<Line> => ({
@@ -115,11 +121,11 @@ function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, tak
 
   async function whole(how: How): Promise<{ line: Line; heard: boolean; sent: boolean }> {
     const ended_at = nowHere().at;
-    // Taken over and not read back, as one stopped is, it may never have left the page that is gone. The host
-    // is asked at once: its session is about to be closed.
+    // Taken over and not read back, as one stopped is, it may never have left the page that is gone.
     const lost = taken !== null && last === null && !named && text === "" && taken.session !== null && await unknownToHost(taken.session, id);
     const said = { text, named, end: lost ? NEVER_HAD : last ?? (how.error === undefined ? null : thrown(asError(how.error))) };
     const figures = figuresOf(said);
+    told(taken === null || figures.sent);
     const outcome = how.discarded ? "discarded"
       : outcomeOf(errorOf(said), figures, { stopped: !lost && how.stopped === true, wrote: how.wrote ?? pyStrip(text) !== "" });
     const line = await running(served ?? model, ASKING_MS.ended);
@@ -176,6 +182,7 @@ function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, tak
       if (!written) return;
       onItsWay(written.then((line) => end({ ...line, outcome: "discarded" })));
     },
+    closable: () => closable,
   };
 }
 

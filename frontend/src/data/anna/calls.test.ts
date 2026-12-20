@@ -1085,6 +1085,55 @@ describe("a turn whose window closed", () => {
     expect((await onceEach(store)).map(({ outcome }) => outcome)).toEqual(reached ? ["stopped"] : []);
   });
 
+  test.each<[string, (b: Win) => Hook]>([
+    ["takes a while to say so", () => (call) => (call === "runStatus" ? new Promise((resolve) => setTimeout(resolve, 3 * SECOND)) : undefined)],
+    ["is not heard the first time", (b) => (call) => {
+      if (call === "runStatus" && b.calls.filter((each) => each.call === "runStatus").length === 1) b.host.failNext("runStatus", "transport");
+    }],
+  ])("stopped by the window that takes it over, a call that never left its page has no line, though the host %s", async (_, hook) => {
+    const { store, a, id } = await scene();
+    a.before = (call) => {
+      if (call === "run") a.host.halt();
+    };
+    void send(a, id);
+    await until(() => a.calls.some(({ call }) => call === "run"));
+    await vi.advanceTimersByTimeAsync(70 * SECOND);
+    const b = await windowOn(store);
+    await b.clock.serverTime();
+    b.before = hook(b);
+    await settled(b.data.turns.stop(id));
+    await quiet();
+    expect(await onceEach(store)).toEqual([]);
+  });
+
+  test("taken over by a window that falls asleep, then by another, a call that never left its page has no line when the first wakes", async () => {
+    const { store, a, id } = await scene();
+    a.before = (call) => {
+      if (call === "run") a.host.halt();
+    };
+    void send(a, id);
+    await until(() => a.calls.some(({ call }) => call === "run"));
+    await vi.advanceTimersByTimeAsync(70 * SECOND);
+    const b = await windowOn(store);
+    await b.clock.serverTime();
+    const { page } = rootOf(store, id).turn!;
+    b.host.afterCall = (call, key) => {
+      if (call === "set" && key === `t/${id}`) b.host.sleep();
+    };
+    void b.data.turns.state(id).catch(() => {});
+    await until(() => rootOf(store, id).turn!.page !== page);
+    await vi.advanceTimersByTimeAsync(70 * SECOND);
+    const c = await windowOn(store);
+    await c.clock.serverTime();
+    await settled(c.data.turns.stop(id));
+    await quiet();
+    expect(await onceEach(store)).toEqual([]);
+    b.host.afterCall = null;
+    b.host.wake();
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(await onceEach(store)).toEqual([]);
+  });
+
   test("stopped by the window that takes it over while the host says nothing of whether it had the call, ends its line all the same", async () => {
     const { store, a, id } = await scene();
     // Its page goes as its call lands, its line down, its stream not named yet.

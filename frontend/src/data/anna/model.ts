@@ -586,13 +586,21 @@ async function* fromHistory(host: AnnaHost, session: string, after: string, sign
   }
 }
 
-/** Whether the host says that it never had a run; false too when it cannot tell. Never fails. */
-export async function neverHad(session: string, runId: string): Promise<boolean> {
-  try {
-    await (await connect()).agent.runStatus({ app_session_uuid: session, run_id: runId });
-    return false;
-  } catch (error) {
-    return codeOf(error) === "not_found";
+/** Between two asks of how a run stands, when the first was not answered. */
+const ASK_AGAIN_MS = 1_000;
+
+/** Whether the host says that it never had a run: asked again while its answer is lost, until `gone` says that
+ *  nobody waits for it. False too when it cannot tell. Never fails. */
+export async function neverHad(session: string, runId: string, gone: () => boolean): Promise<boolean> {
+  for (;;) {
+    try {
+      await (await connect()).agent.runStatus({ app_session_uuid: session, run_id: runId });
+      return false;
+    } catch (error) {
+      if (!passing(error)) return codeOf(error) === "not_found";
+    }
+    await new Promise((resolve) => setTimeout(resolve, ASK_AGAIN_MS));
+    if (gone()) return false;
   }
 }
 
