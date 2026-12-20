@@ -189,7 +189,7 @@
       "last": "Last import: {date}.",
       "choose": "Choose the file",
       "sending": "Sending…",
-      "behind": "Another file is still being sent: yours will start right after it.",
+      "behind": "Another file is still being sent: yours is waiting.",
       "keepOpen": "Keep Evermind open and the screen on until everything is sent.",
       "stop": "Stop",
       "checking": "Checking…",
@@ -229,7 +229,7 @@
       "came": "Added: {what}.",
       "see": "See your conversations",
       "another": "Import more files",
-      "cancelled": "Import given up: nothing was added.",
+      "cancelled": "Import cancelled: nothing was added.",
       "gone": "This import did not go through: nothing was added. Choose your file again.",
       "untouched": "Nothing was added.",
       "show": "Show it",
@@ -993,7 +993,7 @@
       "noMemory": "The computer Evermind runs on does not have enough memory (RAM) for this import. Close other programs on it, then try again.",
       "failed": "The import could not be finished. Try again.",
       "movedOn": "This import has moved on in the meantime.",
-      "expired": "This import waited more than 30 minutes for your answer, and was given up. Choose your file again.",
+      "expired": "This import waited more than 30 minutes for your answer, and was cancelled. Choose your file again.",
       "stale": "Something this import needed has changed or was deleted here. Choose your file again: the new import will take it into account.",
       "unsure": "Evermind could not check whether the import was saved. Restart Evermind, then see whether your conversations are there."
     }

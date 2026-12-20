@@ -131,7 +131,7 @@ describe("the import of what the browser edition exported, in Settings", () => {
 
   test("behind another sending, says that it waits for its turn", () => {
     const html = drawn({ step: "sending", at: null, behind: true });
-    expect(spoken(html)).toBe("Another file is still being sent: yours will start right after it.");
+    expect(spoken(html)).toBe("Another file is still being sent: yours is waiting.");
     expect(buttons(html)).toEqual(["Stop"]);
   });
 
@@ -197,7 +197,7 @@ describe("the import of what the browser edition exported, in Settings", () => {
 
   test("given up, or lost on the way, says that nothing was added", () => {
     const cancelled = drawn({ step: "cancelled" });
-    expect(spoken(cancelled)).toBe("Import given up: nothing was added.");
+    expect(spoken(cancelled)).toBe("Import cancelled: nothing was added.");
     expect(buttons(cancelled)).toEqual(["Choose the file"]);
     const gone = drawn({ step: "gone" });
     expect(spoken(gone)).toBe("This import did not go through: nothing was added. Choose your file again.");

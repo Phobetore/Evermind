@@ -189,7 +189,7 @@
       "last": "Letzter Import: {date}.",
       "choose": "Datei auswählen",
       "sending": "Wird gesendet…",
-      "behind": "Eine andere Datei wird noch gesendet: Ihre folgt gleich danach.",
+      "behind": "Eine andere Datei wird noch gesendet: Ihre wartet.",
       "keepOpen": "Lassen Sie Evermind offen und den Bildschirm an, bis alles gesendet ist.",
       "stop": "Stopp",
       "checking": "Wird geprüft…",

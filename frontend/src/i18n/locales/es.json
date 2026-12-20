@@ -189,7 +189,7 @@
       "last": "Última importación: {date}.",
       "choose": "Elegir el archivo",
       "sending": "Enviando…",
-      "behind": "Otro envío no ha terminado: el suyo empezará justo después.",
+      "behind": "Otro envío no ha terminado: el suyo está en espera.",
       "keepOpen": "Mantenga Evermind abierto y la pantalla encendida hasta que termine el envío.",
       "stop": "Detener",
       "checking": "Comprobando…",
