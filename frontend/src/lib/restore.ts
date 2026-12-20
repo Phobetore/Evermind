@@ -12,8 +12,9 @@ export type RestoreSource = NonNullable<DataSource["restore"]>;
 /** How far something is, in bytes. */
 interface HowFar { done: number; total: number }
 
-/** `waiting`: Evermind gives no answer for now, and is asked again. `answering`: a yes or a no is on its
- *  way. `unheard`: the last one got no answer, and the import still waits for it. */
+/** `waiting`: Evermind gives no answer for now, and is asked again. `answering`: a yes or a no was given,
+ *  and what became of it is not known yet. `unheard`: the last one did not reach the import, which still
+ *  waits for it. */
 interface OnServer { waiting: boolean; answering: boolean; unheard: boolean }
 
 export type Restore =
@@ -50,6 +51,8 @@ let names: readonly string[] = [];
 let sending: { abort: AbortController; left: boolean } | null = null;
 /** The giving up of files stopped on their way, which the next ones wait for. */
 let leaving: Promise<void> | null = null;
+/** A yes or a no got no answer: only where the import is, once asked, says whether it was heard. */
+let lost = false;
 /** Whom to ask while somebody looks, and the asking under way. */
 let watching: RestoreSource | null = null;
 let asking: AbortController | null = null;
@@ -65,6 +68,7 @@ export const getRestore = (): Restore => current;
 /** Its end, which nothing is left to ask about. */
 function over(end: Restore): void {
   id = null;
+  lost = false;
   data.device.remove(KEY);
   become(end);
 }
@@ -73,6 +77,11 @@ const fail = (error: unknown) => over({ step: "failed", error, names });
 const notReceived = () => fail(new DataError("The files did not all arrive.", { kind: "import_not_received" }));
 
 const kindOf = (error: unknown) => (error instanceof DataError ? error.kind : undefined);
+
+/** Evermind's own word of an import, or of a session that has ended. Anything else is no answer of its:
+ *  a proxy before it has one of its own while it is stopped. */
+const isItsWord = (error: unknown) =>
+  ["not_found", "locked"].includes(kindOf(error) ?? "") || !!kindOf(error)?.startsWith("import_");
 
 const QUIET: OnServer = { waiting: false, answering: false, unheard: false };
 
@@ -193,15 +202,14 @@ const onWaiting = (waiting: boolean) => {
   if ("waiting" in current && current.waiting !== waiting) become({ ...current, waiting });
 };
 
-/** A question asked only of a page in sight, for an end nobody saw is not one that was shown. Nothing but
- *  the two answers it waits for ends it: a proxy before Evermind has an answer of its own while
- *  Evermind is stopped. */
+/** A question asked only of a page in sight, for an end nobody saw is not one that was shown, and until
+ *  Evermind itself answers it. */
 const patiently = <T>(ask: (asking: Asking) => Promise<T>) => async (asking: Asking): Promise<T> => {
   await inSight(asking.signal);
   try {
     return await ask(asking);
   } catch (error) {
-    if (["not_found", "locked"].includes(kindOf(error) ?? "") || asking.signal?.aborted) throw error;
+    if (isItsWord(error) || asking.signal?.aborted) throw error;
     throw new DataError("No answer.", { kind: "network", cause: error });
   }
 };
@@ -256,7 +264,8 @@ async function askAfter(source: RestoreSource, its: string, signal: AbortSignal)
 const AGAIN: Partial<Record<ImportState["state"], number>> = { checking: POLL_MS, writing: POLL_MS, ready: READY_MS };
 
 function show({ state, read, total, preview, done, error }: ImportState): void {
-  const unheard = current.step === state && "unheard" in current && current.unheard;
+  const unheard = current.step === state && "unheard" in current && (lost || current.unheard);
+  lost = false;
   const here = { ...QUIET, unheard };
   if (state === "checking") become({ step: state, at: { done: read, total }, ...here });
   else if (state === "ready") become({ step: state, preview: preview!, ...here });
@@ -273,18 +282,17 @@ export async function answerRestore(source: RestoreSource, yes: boolean, { quiet
   asking?.abort();
   become({ ...current, answering: true });
   const given = { within: data.patience };
-  let unheard = false;
   try {
-    if (yes) show(await source.confirm(id, given));
+    if (yes) await source.confirm(id, given);
     else {
       await source.cancel(id, given);
       over({ step: quiet ? "start" : "cancelled" });
     }
   } catch (error) {
-    // Heard or not, where the import is says what became of the answer.
-    unheard = isUnanswered(error);
+    // A session that had ended did not let it through either.
+    lost = !isItsWord(error) || kindOf(error) === "locked";
   }
-  if ("answering" in current) become({ ...current, answering: false, unheard });
+  // Until it is known what became of it, the buttons stay as the answer left them.
   look();
 }
 

@@ -17,6 +17,8 @@ const unanswered = () => new DataError("No answer.", { kind: "network" });
 const running = (id?: string) => new DataError("Another.", { kind: "import_running", status: 409, id });
 const missing = () => new DataError("Not found.", { kind: "not_found", resource: "import", status: 404 });
 const locked = () => new DataError("Locked.", { kind: "locked", status: 401 });
+/** What a proxy in front of Evermind answers while it is stopped. */
+const proxy = () => new DataError("HTTP 502", { kind: "http_error", status: 502 });
 
 const preview = { messages: 3 } as ImportPreview;
 const imported: ImportDone = {
@@ -36,6 +38,8 @@ function server(answers: {
   cancel?: Answer<void>[]; done?: Answer<ImportDone[]>[];
 } = {}) {
   const asked: string[] = [];
+  /** In how long each question is given up on, by its name: the last one's. */
+  const within: Partial<Record<keyof typeof answers, number>> = {};
   const sent: {
     files: readonly File[]; labels: Record<string, string>; signal: AbortSignal;
     tell(sent: number, total: number): void; give(id: string): void; fail(error: unknown): void;
@@ -48,18 +52,18 @@ function server(answers: {
     return given === undefined ? fallback : given;
   };
   const source: RestoreSource = {
-    place: (size) => (asked.push(`place ${size}`), next("place", undefined)),
+    place: (size, asking) => (asked.push(`place ${size}`), within.place = asking?.within, next("place", undefined)),
     send: (files, labels, tell, signal) => new Promise((resolve, reject) => {
       asked.push("send");
       signal.addEventListener("abort", () => reject(signal.reason));
       sent.push({ files, labels, signal, tell, give: (id) => resolve({ id }), fail: reject });
     }),
-    state: (id) => (asked.push(`state ${id}`), next("state", checking())),
-    confirm: (id) => (asked.push(`confirm ${id}`), next("confirm", at("writing"))),
-    cancel: (id) => (asked.push(`cancel ${id}`), next("cancel", undefined)),
+    state: (id, asking) => (asked.push(`state ${id}`), within.state = asking?.within, next("state", checking())),
+    confirm: (id, asking) => (asked.push(`confirm ${id}`), within.confirm = asking?.within, next("confirm", at("writing"))),
+    cancel: (id, asking) => (asked.push(`cancel ${id}`), within.cancel = asking?.within, next("cancel", undefined)),
     done: () => (asked.push("done"), next("done", [])),
   };
-  return { source, asked, sent, answers };
+  return { source, asked, within, sent, answers };
 }
 
 let storage: MemoryStorage;
@@ -415,19 +419,40 @@ describe("an import on the server", () => {
     expect(page.getRestore()).toEqual({ step: "start" });
   });
 
-  test("a yes whose answer is lost is looked for on the server: heard, the import goes on", async () => {
-    const { page, source } = await under({ state: [ready(), at("writing")], confirm: [unanswered()] });
+  /** Every state shown from now on. */
+  const shownBy = (page: Page) => {
+    const shown: string[] = [];
+    leave.push(page.subscribeRestore(() => {
+      const now = page.getRestore();
+      shown.push(`${now.step}${"unheard" in now && now.unheard ? " unheard" : ""}`);
+    }));
+    return shown;
+  };
+
+  // Lost on its way back, the answer says nothing of the yes: the import may be done.
+  test.each([["no answer", unanswered], ["a proxy's answer", proxy]])("a yes that meets %s holds its buttons, and is looked for on the server: heard, the import goes on", async (_name, lost) => {
+    let say: (state: ImportState) => void = () => {};
+    const { page, source } = await under({
+      state: [ready(), () => new Promise<ImportState>((resolve) => (say = resolve)), at("done", { done: imported })], confirm: [lost()],
+    });
+    const shown = shownBy(page);
     void page.answerRestore(source, true);
     await pass();
+    expect(page.getRestore()).toEqual({ step: "ready", preview, waiting: false, answering: true, unheard: false });
+    say(at("writing"));
+    await pass();
     expect(page.getRestore()).toEqual({ step: "writing", waiting: false });
+    await pass(1000);
+    expect(page.getRestore()).toEqual({ step: "done", done: imported });
+    expect(shown.filter((step) => step.includes("unheard"))).toEqual([]);
   });
 
-  test("not heard, the page says so and asks for it again", async () => {
+  test("not heard, the page says so once the server has, and asks for it again", async () => {
     const { page, source, answers } = await under({ state: [ready()], confirm: [unanswered(), at("writing")] });
     answers.state = [unanswered(), ready()];
     void page.answerRestore(source, true);
     await pass();
-    expect(page.getRestore()).toEqual({ step: "ready", preview, waiting: true, answering: false, unheard: true });
+    expect(page.getRestore()).toEqual({ step: "ready", preview, waiting: true, answering: true, unheard: false });
     await pass(2000);
     expect(page.getRestore()).toEqual({ step: "ready", preview, waiting: false, answering: false, unheard: true });
     answers.state = [at("writing")];
@@ -436,8 +461,51 @@ describe("an import on the server", () => {
     expect(page.getRestore()).toMatchObject({ step: "writing" });
   });
 
+  test("a yes that reaches the server after it was asked is heard at the next question", async () => {
+    const { page, source } = await under({ state: [ready(), ready(), at("writing")], confirm: [unanswered()] });
+    void page.answerRestore(source, true);
+    await pass();
+    expect(page.getRestore()).toMatchObject({ step: "ready", unheard: true });
+    await pass(10_000);
+    expect(page.getRestore()).toEqual({ step: "writing", waiting: false });
+  });
+
+  test("a yes refused to a session that ended was not heard, and is asked for again once it is open", async () => {
+    const { page, close, source } = await under({ state: [ready(), locked(), ready()], confirm: [locked()] });
+    void page.answerRestore(source, true);
+    await pass();
+    close();
+    opened(page, source);
+    await pass();
+    expect(page.getRestore()).toMatchObject({ step: "ready", answering: false, unheard: true });
+  });
+
+  // It was heard, and refused: something else has had its way with the import, which the next word tells.
+  test("a yes that Evermind refuses is not said to be unheard", async () => {
+    const { page, source } = await under({ state: [ready()], confirm: [new DataError("Moved on.", { kind: "import_moved_on", status: 409 })] });
+    void page.answerRestore(source, true);
+    await pass();
+    expect(page.getRestore()).toEqual({ step: "ready", preview, waiting: false, answering: false, unheard: false });
+  });
+
+  test("a no whose answer is lost is looked for too, and is not said to be unheard when it was heard", async () => {
+    const { page, source } = await under({ state: [ready(), at("cancelled")], cancel: [unanswered()] });
+    const shown = shownBy(page);
+    page.stopRestore(source);
+    await pass();
+    expect(page.getRestore()).toEqual({ step: "cancelled" });
+    expect(shown.filter((step) => step.includes("unheard"))).toEqual([]);
+  });
+
+  test.each([["yes", true, "confirm"], ["no", false, "cancel"]] as const)("a %s is given up on in its time", async (_name, yes, asked) => {
+    const { page, source, within } = await under({ state: [ready()] });
+    void page.answerRestore(source, yes);
+    await pass();
+    expect(within[asked]).toBe(10_000);
+  });
+
   test("a stop that was not heard is said while it is checked, until it goes on", async () => {
-    const { page, source } = await under({ state: [checking(), checking(), checking(), ready()], cancel: [unanswered()] });
+    const { page, source } = await under({ state: [checking(), checking(), checking(), ready()], cancel: [proxy()] });
     page.stopRestore(source);
     await pass();
     expect(page.getRestore()).toMatchObject({ step: "checking", unheard: true, waiting: false });
@@ -467,7 +535,7 @@ describe("an import on the server", () => {
   });
 
   test("that gives no answer is asked after again, whatever stands in front of it says, and the page says that it waits", async () => {
-    const { page } = await under({ state: [checking(40), unanswered(), new DataError("HTTP 502", { kind: "http_error", status: 502 }), checking(50)] });
+    const { page } = await under({ state: [checking(40), unanswered(), proxy(), checking(50)] });
     await pass(1000);
     expect(page.getRestore()).toMatchObject({ step: "checking", at: { done: 40 }, waiting: true });
     await pass(2000);
