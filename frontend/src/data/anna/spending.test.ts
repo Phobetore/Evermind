@@ -631,6 +631,24 @@ describe("a new card", () => {
     expect(cards.map(([id, name, kind, cost]) => [id, name, kind, cost])).toEqual([[made.id, made.name, "scenario", 0.62], [null, null, null, 0.31]]);
   });
 
+  test("finds its drafts in the latest two months, and looks in all there is only when a job is named by none of them", async () => {
+    const draft = (day: string, job_id: string) =>
+      call(day, { purpose: "card", conversation_id: null, conversation_title: null, card_id: null, card_name: null, card_kind: null, job_id });
+    const { store, a } = await scene();
+    // A conversation may have the id of a job.
+    await seeded(store, [call("2026-12-03", { conversation_id: "old" }), draft("2026-08-03", "old"), draft("2026-11-01", "last"), draft("2026-12-04", "new"), draft("2026-12-04", "new"), draft("2026-12-04", "other")]);
+    const claimed = async (assist_jobs: string[]) => {
+      a.calls.length = 0;
+      const { id } = await settled(a.data.characters.create({ ...card, assist_jobs } as never));
+      await quiet();
+      return { lists: under(a, "spend/").filter((each) => each.startsWith("list")), days: (await linesOf(store)).filter(({ card_id }) => card_id === id).map(({ day }) => day).sort() };
+    };
+    expect(await claimed(["last", "new"])).toEqual({ lists: ["list spend/2026-11-", "list spend/2026-12-"], days: ["2026-11-01", "2026-12-04", "2026-12-04"] });
+    expect(await claimed(["other", "old"])).toEqual({ lists: ["list spend/2026-11-", "list spend/2026-12-", "list spend/"], days: ["2026-08-03", "2026-12-04"] });
+    // And one nobody has a call of, which its page could not write or another card has.
+    expect(await claimed(["never"])).toEqual({ lists: ["list spend/2026-11-", "list spend/2026-12-", "list spend/"], days: [] });
+  });
+
   test("is saved all the same, without waiting, when its drafts cannot be claimed", async () => {
     const { store, a } = await scene();
     await drafts(store);

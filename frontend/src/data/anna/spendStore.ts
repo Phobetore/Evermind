@@ -472,13 +472,15 @@ export async function end(line: Line, how: Ending = {}): Promise<void> {
   }
 }
 
-/** Rewrites every line kept of a call that names one of these things, and those this page writes later of
- *  calls that had begun; nothing more of them if it fails. Says how many were kept and changed. */
-async function rename(ids: ReadonlySet<string>, change: Change): Promise<number> {
+/** Rewrites every line of `keys` that names one of these things, and those this page writes later of calls
+ *  that had begun; nothing more of them if it fails. Says how many were kept and changed. A line this page is
+ *  still putting down is waited for: it would come with the name after it was taken away. */
+async function rename(ids: ReadonlySet<string>, change: Change, keys = () => listPeriod(null, "")): Promise<number> {
   const said = { at: nowHere().at, change };
   renamed.push(said);
   try {
-    return await rewrite(await naming(ids), change);
+    await atMost(Promise.all(begins.values()), NAMING_MS);
+    return await rewrite((await keys()).filter(({ meta }) => meta.ids.some((id) => ids.has(id))), change);
   } catch (error) {
     renamed.splice(renamed.indexOf(said), 1);
     throw error;
@@ -502,13 +504,6 @@ async function rewrite(days: readonly DayKey[], change: Change): Promise<number>
 /** How long a name waits, before it is taken away, for the lines this page is putting down. */
 const NAMING_MS = 10_000;
 
-/** Every key whose calls name one of these things. A line this page is still putting down is waited for:
- *  it would come with the name after it was taken away. */
-async function naming(ids: ReadonlySet<string>): Promise<DayKey[]> {
-  await atMost(Promise.all(begins.values()), NAMING_MS);
-  return (await listPeriod(null, "")).filter(({ meta }) => meta.ids.some((id) => ids.has(id)));
-}
-
 /** Takes away the name a conversation or a card left on its calls, and a card's on those of the
  *  conversations that are hers today. Says how many calls it was on. */
 export async function forget(cut: "conversation" | "card", key: string, things: Pick<Things, "conversations">): Promise<number> {
@@ -516,9 +511,15 @@ export async function forget(cut: "conversation" | "card", key: string, things: 
   return rename(new Set([key, ...hers]), (lines) => forgetOf(lines, things, cut, key));
 }
 
-/** The calls that wrote a card not saved yet, now that it is: they count under its name. */
+/** The calls that wrote a card not saved yet, now that it is: they count under its name. They are looked for
+ *  in the latest two months, and in all there is only when one of the jobs has none there. */
 export async function claim(job_ids: readonly string[], card_id: string, name: string, kind: Kind): Promise<number> {
-  return rename(new Set(job_ids), (lines) => claimOf(lines, job_ids, card_id, name, kind));
+  return rename(new Set(job_ids), (lines) => claimOf(lines, job_ids, card_id, name, kind), async () => {
+    const { day } = nowHere();
+    const recent = await listPeriod(daysAfter(`${day.slice(0, 7)}-01`, -1), daysAfter(day, 1));
+    const drafted = new Set(recent.flatMap(({ meta }) => meta.jobs.map((job) => meta.ids[job])));
+    return job_ids.every((job) => drafted.has(job)) ? recent : listPeriod(null, "");
+  });
 }
 
 /** What a clear takes of one key: the whole key, only as it was listed, or every call that is over when
