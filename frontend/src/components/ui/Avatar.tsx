@@ -9,6 +9,21 @@ const PALETTE = [
   ["#4a2839", "#dc8ab4"],
 ];
 
+/** Tells the characters of a name apart as a reader sees them, where the browser can. Made once:
+ *  a list draws hundreds of avatars. */
+const CHARACTERS = typeof Intl.Segmenter === "function" ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
+
+/** The first character of a name as a reader sees one: an emoji with what joins or tints it, a
+ *  flag, a letter with its accent, whatever number of code units it is written in. Its first code
+ *  point where the browser cannot tell characters apart. */
+function firstCharacter(name: string): string {
+  if (CHARACTERS) {
+    const [first] = CHARACTERS.segment(name);
+    return first?.segment ?? "";
+  }
+  return Array.from(name)[0] ?? "";
+}
+
 function hashName(name: string): number {
   let h = 0;
   for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) | 0;
@@ -65,7 +80,7 @@ export function Avatar({
       style={{ background: `linear-gradient(135deg, ${bg}, ${bg}cc)`, color: fg }}
     >
       <span className="font-display text-[0.9em] font-semibold">
-        {(name || "?").trim().charAt(0).toUpperCase()}
+        {firstCharacter((name || "?").trim() || "?").toUpperCase()}
       </span>
     </div>
   );
