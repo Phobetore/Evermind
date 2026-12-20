@@ -13,12 +13,14 @@
  *  do is checked.
  *
  *  And what the calls cost: windows open Spending and the total of a conversation, clear it, delete with and
- *  without the name, save a card after its drafts and press the pen; what each call leaves there is checked
- *  (books.ts). */
+ *  without the name, save a card after its drafts and press the pen; and each ends by opening a conversation with
+ *  its panel and calling a model there. What each call leaves is checked, and what each window says a conversation
+ *  has cost (books.ts). */
 import { createHash } from "node:crypto";
 import { vi } from "vitest";
 import { EXCERPT_RULE, cardExcerpt } from "@/engine/excerpt";
 import { holder } from "@/engine/messageSearch";
+import { consolidationGroups, MIN_FACTS_TO_CONSOLIDATE } from "@/engine/payloads";
 import { cutRepeat } from "@/engine/repeats";
 import { BUILT_IN, stylesOf } from "@/engine/ways";
 import type { Spending, TurnEvent } from "@/types";
@@ -27,6 +29,7 @@ import type { CharacterInput, Cut, LoreEntryInput, OriginalCard } from "../../ty
 import { CLOCK_JUMP_MS } from "../clock";
 import { sizeOf } from "../kv";
 import { cardsThere, linesIn, modelsServed, sinceFromMeta } from "../metaRules";
+import { inForce, type StoredFact } from "../memories";
 import { LEASE_MS } from "../pass";
 import { daysAfter, periodOf, summaryOf, totalOf } from "../spendingRules";
 import type { StoredMessage } from "../story";
@@ -72,6 +75,11 @@ const SLEEP = 1 / 700;
 const CLOCK_SET = 1 / 700;
 /** Three seeds in ten have two tabs of one window. */
 const TWO_TABS = 0.3;
+/** After which of its messages the memory of the second conversation read it, when it did: a condensation leaves the
+ *  facts of the two newest passes as they are. */
+const READ_AT = [10, 12, 14];
+/** The most windows that open a last conversation. */
+const PANELS = 6;
 /** Three clears and deletions in ten find the storage full, as full is why a person clears and deletes. */
 const FULL = 0.3;
 const START = Date.UTC(2026, 10, 10, 20);
@@ -82,7 +90,7 @@ type Kind =
   | "createPersona" | "markPersona" | "deletePersona" | "fact" | "summary" | "setting" | "pass" | "sweep"
   | "tiles" | "oldCard" | "way" | "backdrop"
   | "send" | "regenerate" | "continue" | "stop" | "open" | "choose" | "remember" | "condense" | "card"
-  | "spending" | "total" | "clear" | "draft" | "pen";
+  | "spending" | "total" | "clear" | "draft" | "pen" | "panel";
 
 /** How often each operation is drawn: sending most of all, as a conversation does. */
 const TABLE: [Kind, number][] = [
@@ -92,7 +100,7 @@ const TABLE: [Kind, number][] = [
   ["pass", 4], ["sweep", 3], ["tiles", 5], ["oldCard", 4], ["way", 4], ["backdrop", 5],
   ["send", 30], ["regenerate", 7], ["continue", 12], ["stop", 5], ["open", 6], ["choose", 4],
   ["remember", 3], ["condense", 2], ["card", 2],
-  ["spending", 3], ["total", 5], ["clear", 2], ["draft", 2], ["pen", 4],
+  ["spending", 3], ["total", 2], ["clear", 2], ["draft", 2], ["pen", 3],
 ];
 
 /** What takes things away, and is asked for on a full storage now and then. */
@@ -810,13 +818,15 @@ export type Checked = {
   spending: Told;
 };
 
-/** `calls`: those made; `excused`: those with no line, or with one left running, by why; `doubles`: those ended
- *  twice at once; `held`: the totals of a conversation the windows held, and those off by what they never heard
- *  of, by what that was; `full`: the writes of a clear or a deletion a full storage refused; `energy`: what it all
- *  came to. */
+/** `calls`: those made, and `lines`: those kept of them; `excused`: those with no line, or with one left running, by
+ *  why; `doubles`: those ended twice at once; `clears`: those made, and `cleared`: the calls they took; `full`: the
+ *  writes of a clear or a deletion a full storage refused; `condensed`: the condensations that reached a model. `held`:
+ *  the totals of a conversation the windows held, those `withCalls`, those the window `added` a call to since it read
+ *  them, one at an amount the host `reported`, and those off by what it never heard of, by what that was. `energy`:
+ *  what it all came to. */
 export type Told = {
-  calls: number; excused: Map<Lacks, number>; doubles: number; clears: number; cleared: number; full: number; held: number; unheard: Map<Unheard, number>;
-  energy: number;
+  calls: number; lines: number; excused: Map<Lacks, number>; doubles: number; clears: number; cleared: number; full: number; condensed: number;
+  held: number; withCalls: number; added: number; reported: number; unheard: Map<Unheard, number>; energy: number;
 };
 
 /** Plays `steps` operations on three windows of one FakeStore, in an order the seed decides. Gives
@@ -884,10 +894,14 @@ export async function storm(
 
   // The storage opened once, before the storm: two windows opening an empty storage at once is a
   // case this edition does not guard against. A card and two conversations of fourteen messages
-  // the memory has not read come with it: the first whole reply of each is due a pass. Made from a
-  // window of its own, on time and on a fast link: a link that slow cannot create a key at all.
+  // the memory has not read come with it: the first whole reply of each is due a pass. On two seeds in three
+  // the second was read, in three passes, the first of which left facts enough to condense. Made from a window
+  // of its own, on time and on a fast link: a link that slow cannot create a key at all.
   const first = await windowOn(store, "w0", { skew: 0, link: null, leafMs: 0 }, { id: "win_w0", watch });
   await drive(first.data.settings.get());
+  const read = asks() < 2 / 3;
+  // Half of those are asked for a condensation early on, before a cut or an edit takes these facts back.
+  const condenses = read && asks() < 0.5 ? Math.floor(asks() * 10) : -1;
   {
     const made = await drive(first.data.characters.create({ ...cardInput("Warm", "Hello."), lore_entries: [] }));
     for (let c = 0; c < 2; c++) {
@@ -899,12 +913,25 @@ export async function storm(
           meta: {}, created_at: new Date().toISOString().slice(0, 19) + "+00:00",
         }, id));
       }
+      if (read && c === 1) await drive(first.memories.changeMemory(conv.id, async (now) => {
+        // As three passes leave it: a fact of each line, a summary of the lines up to each.
+        const marks = Array.from({ length: 14 }, (_, n) => `[w1x${n + 1}.0]`);
+        let memory = { ...now, facts: marks.map((mark, n) => first.memories.newFact(`F:${mark}`, n + 1)) };
+        const texts: [number, string | { text: string; own: string }][] = [];
+        for (const top of READ_AT) {
+          const line = first.memories.remembered(memory, top, `S ${marks.slice(0, top).join(" ")}`);
+          memory = line.memory;
+          texts.push(...line.texts);
+        }
+        return { memory, texts: new Map(texts) };
+      }));
     }
     await rest();
   }
   store.hold = true;
 
-  type Slot = { w: Win; op: Op | null; haltNow: boolean };
+  /** `last`: the window that did its last operation there. */
+  type Slot = { w: Win; op: Op | null; haltNow: boolean; last?: Win };
   const slots: Slot[] = [];
   while (slots.length < 3) slots.push({ w: await newWindow(), op: null, haltNow: false });
   // Two tabs of one window: the third page shares the window of the first.
@@ -976,6 +1003,14 @@ export async function storm(
     if (period === "all") return {};
     if (period === "last") return { from: `${daysAfter(month, -1).slice(0, 7)}-01`, to: daysAfter(month, -1) };
     return { from: period === "month" ? month : daysAfter(today, period === "7" ? -6 : -29), to: today };
+  }
+
+  /** What a conversation has cost, as its panel reads it. */
+  async function total(w: Win, id: string): Promise<void> {
+    const its = books.reading(w.writer, id);
+    const asks = () => w.data.spending!.total({ conversation: id, days: "all" });
+    await reading(w, "a conversation's total", () => atWork.run({ writer: w.writer, work: its.work }, asks));
+    its.read();
   }
 
   const pass = (rec: Op) => {
@@ -1409,7 +1444,12 @@ export async function storm(
         return;
       }
       case "condense": {
-        const id = pick(raw.conversations());
+        // Most of the time one whose memory has facts enough: drawn from them all, none would reach the model.
+        const enough = raw.conversations().filter((conv) => {
+          const { facts = [], rows = [] } = raw.value<{ facts: StoredFact[]; rows: { p: number }[] }>(`f/${conv}`) ?? {};
+          return consolidationGroups(facts.filter(inForce), rows.map(({ p }) => p)).flatMap((group) => group.facts).length >= MIN_FACTS_TO_CONSOLIDATE;
+        });
+        const id = (rng() < 0.9 ? pick(enough) : undefined) ?? pick(raw.conversations());
         if (!id) return;
         rec.conv = id;
         await data.memories.consolidate(id);
@@ -1434,14 +1474,28 @@ export async function storm(
         return;
       }
       case "total": {
-        // As its panel does; four times in ten of a conversation this window was told of before.
+        // Four times in ten of a conversation this window was told of before.
         const known = raw.conversations().filter((conv) => w.writer.reads.has(conv));
         const id = (rng() < 0.4 ? pick(known) : undefined) ?? pick(raw.conversations());
         if (!id) return;
         rec.conv = id;
-        const its = books.reading(w.writer, id);
-        await reading(w, "a conversation's total", () => atWork.run({ writer: w.writer, work: its.work }, () => data.spending!.total({ conversation: id, days: "all" })));
-        its.read();
+        await total(w, id);
+        return;
+      }
+      case "panel": {
+        // The last thing a window does: it opens a conversation with its panel, most often one that has cost
+        // something, half the time the one another window has open, and calls a model there.
+        const open = slots.flatMap((s) => (s !== slot && s.op?.kind === "panel" && s.op.conv ? [s.op.conv] : []));
+        const id = (rng() < 0.5 ? pick(open) : undefined) ?? pick(raw.conversations().filter((conv) => books.hasLines(conv))) ?? pick(raw.conversations());
+        if (!id) return;
+        rec.conv = id;
+        await total(w, id);
+        const x = rng();
+        if (x < 0.6) {
+          w.writer.pens++;
+          await data.turns.impersonate(id);
+        } else if (x < 0.85) await data.memories.extract(id);
+        else await data.turns.start({ conversation_id: id, mode: "send", client_id: hex(16), content: `[u${rec.id}.0] ${letters(rng, 40)}` });
         return;
       }
       case "clear": {
@@ -1483,7 +1537,7 @@ export async function storm(
       rec = { ...base, id: ops.length, kind: again.kind, args: again.args, retryOf: again.id };
     } else {
       const partner = pick(slots.flatMap((s) => (s.op && PARTNER[s.op.kind] ? [PARTNER[s.op.kind]!] : [])));
-      rec = { ...base, id: ops.length, kind: partner && rng() < 0.3 ? partner : drawKind(), args: {}, retryOf: null };
+      rec = { ...base, id: ops.length, kind: started === condenses ? "condense" : partner && rng() < 0.3 ? partner : drawKind(), args: {}, retryOf: null };
       started++;
     }
     ops.push(rec);
@@ -1658,6 +1712,7 @@ export async function storm(
     return !w || !w.sleeping || !w.frozen;
   };
 
+  let panels = 0;
   let still = 0;
   let guard = 0;
   for (;;) {
@@ -1687,10 +1742,19 @@ export async function storm(
       if (slot) setClock(slot.w.device, (rng() < 0.5 ? -1 : 1) * (2 * SECOND + Math.floor(rng() * 118 * SECOND)));
     }
     openEchoes();
-    const free = slots.filter((s) => s.op === null && !s.w.sleeping);
-    const canStart = (started < steps || retries.length > 0) && free.length > 0;
+    const drawn = started >= steps && retries.length === 0;
+    // Once all is drawn, each window opens a last conversation: one that took the place of another, no more than
+    // PANELS of them, as a window may die at each.
+    const free = slots.filter((s) => s.op === null && !s.w.sleeping && !(drawn && (s.last === s.w || panels === PANELS)));
+    const canStart = free.length > 0;
     if (canStart && rng() < 0.25) {
-      void startOp(pick(free)!);
+      const slot = pick(free)!;
+      if (!drawn) void startOp(slot);
+      else {
+        panels++;
+        slot.last = slot.w;
+        void startOp(slot, { kind: "panel", args: {} });
+      }
       continue;
     }
     const ready = store.waiting.map((_, i) => i).filter(deliverable);
@@ -1740,8 +1804,12 @@ async function checkSpending(result: Result, fail: (s: string) => void): Promise
   const { store } = result;
   const books = booksOf(store);
   const raw = server(store);
-  const { excused, doubles, calls } = books.settled();
-  const told = { calls, excused, doubles, clears: books.clears, cleared: excused.get("no line: cleared") ?? 0, full: result.full, held: 0, unheard: new Map<Unheard, number>(), energy: 0 };
+  const { excused, doubles, calls, lines } = books.settled();
+  const told: Told = {
+    calls, lines, excused, doubles, clears: books.clears, cleared: excused.get("no line: cleared") ?? 0, full: result.full,
+    condensed: [...books.calls.values()].filter(({ purpose }) => purpose === "consolidation").length,
+    held: 0, withCalls: 0, added: 0, reported: 0, unheard: new Map<Unheard, number>(), energy: 0,
+  };
   const say = () => {
     for (const wrong of books.violations) fail(`[spending] ${wrong}`);
     return told;
@@ -1778,7 +1846,11 @@ async function checkSpending(result: Result, fail: (s: string) => void): Promise
       await drive(window.data.memories.list(id)).catch(() => {});
       const its = await drive(window.spentHere.spentOn(id));
       if (!its) continue;
+      const added = books.added(window.writer, id);
       told.held++;
+      if (its.calls) told.withCalls++;
+      if (added.length) told.added++;
+      if (added.some(({ cost_source, cost }) => cost_source === "reported" && cost)) told.reported++;
       const fresh = await drive(w.data.spending!.total({ conversation: id, days: "all" }));
       if (apart(fresh, totalOf(linesNow(), { conversation: id, days: "all", today: day })).length) books.wrong(`S4 the total of ${id.slice(0, 6)} is not that of its lines`);
       if (print(its) === print(fresh)) continue;

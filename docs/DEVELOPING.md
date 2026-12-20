@@ -199,9 +199,11 @@ storm. A run of 100 seeds or more ends by saying how many conversations had a
 memory pass land between the two writes of a cut, how many replies were sent,
 taken over by another page, stopped for repeating themselves, continued after
 saying their end again or shown to another window as they said it, how many
-passes of the memory were paid, and how many calls a clear took from Spending, and
-fails if no seed did each of these. It says beside them how many calls have no line,
-or one left running, and why, and how many were ended twice at once.
+passes of the memory were paid, how many calls a clear took from Spending, how many
+condensations reached a model, and how many conversations a window still held the cost
+of, with a call of its own added at an amount the host said, and fails if no seed did
+each of these. It says beside them how many calls have no line, or one left running,
+and why, and how many were ended twice at once.
 
 ## The browser edition
 
