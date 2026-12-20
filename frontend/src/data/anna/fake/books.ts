@@ -67,8 +67,9 @@ type Read = { seen: Map<string, DayRoot>; order: number; server: number; device:
 /** An ask of a turn as its root said it: the page that began it and the last to lead it, its session, and whether the
  *  root says when it left and what it was counted to be. `letGo`: a page had the root name it no more, as the turn
  *  ended or was asked again; or the root went with its conversation while it named it. Null while it does. `told`: the
- *  last to lead it that had an answer to its write. */
-type Turn = { by: Writer; led: Writer; told: Writer; session: string | null; asked: boolean; letGo: "by a page" | "with its conversation" | null };
+ *  last to lead it that had an answer to its write; `wrote`: when the page that began it last wrote it, in the books'
+ *  own count, which is how another hears of its call. */
+type Turn = { by: Writer; led: Writer; told: Writer; wrote: number; session: string | null; asked: boolean; letGo: "by a page" | "with its conversation" | null };
 /** A page asking the host how a run stands, and what came of it. */
 type Asked = { by: Writer; at: number; said: "had" | "never had" | "gone" | "asked too late" | "lost" | null };
 /** How long a page waits for that answer as it ends the line of a turn it took over. */
@@ -362,7 +363,8 @@ export class Books {
     if (!turn) return;
     // A page that closed as her takeover was on its way had the turn all the same, and did nothing of it.
     if (writer.dead && !this.ending(turn.run_id).closed.has(writer)) this.ending(turn.run_id).closed.set(writer, "under way");
-    const its = this.turns.get(turn.run_id) ?? { by: writer, led: writer, told: writer, session: null, asked: false, letGo: null };
+    const its = this.turns.get(turn.run_id) ?? { by: writer, led: writer, told: writer, wrote: 0, session: null, asked: false, letGo: null };
+    if (its.by === writer) its.wrote = ++this.order;
     this.turns.set(turn.run_id, Object.assign(its, { led: writer, session: turn.session, asked: turn.asked !== undefined }));
   }
 
@@ -688,7 +690,7 @@ export class Books {
         if (left && by !== writer && line.purpose === "pen") why.add("a pen of another window");
         else this.wrong(`${said} counts for ${counted.cost}, and is kept at ${line.cost}`);
       } else if (by !== writer && line.purpose === "pen") why.add("a pen of another window");
-      else if (by !== writer && made < read.order && ![...read.seen.values()].some(({ lines }) => id in lines)) why.add("a line not there yet");
+      else if (by !== writer && (this.turns.get(id)?.wrote ?? made) < read.order && ![...read.seen.values()].some(({ lines }) => id in lines)) why.add("a line not there yet");
       else this.wrong(`${said} is missing from it`);
     }
     for (const [id, line] of hers) {
