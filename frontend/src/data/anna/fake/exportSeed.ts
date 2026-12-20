@@ -48,7 +48,9 @@ const CELLAR: LoreEntryInput = {
 const INN = {
   kind: "scenario", name: "The Tide House", nickname: "the innkeeper", tagline: "An inn that closes with the tide.",
   description: "{{char}} keeps a stone inn at the end of a causeway.\nThe road is under water twice a day.",
-  personality: "Patient, dry, curious about strangers.", scenario: "A storm has closed the road until morning.",
+  // A choice of the card's, drawn once and for all for each of its conversations.
+  personality: "Patient, dry, curious about strangers. Has kept the inn for {{roll::90000}} nights.",
+  scenario: "A storm has closed the road until morning.",
   greeting: "*The door sticks, then gives.* Come in, {{user}}. The soup is still warm.",
   alternate_greetings: ["You are late, {{user}}. The tide was not.", "The lamp in the window is for you."],
   example_dialogues: "<START>\n{{user}}: Is the road open?\n{{char}}: Not before the tide goes out.", system_prompt: "Speak as the innkeeper.",

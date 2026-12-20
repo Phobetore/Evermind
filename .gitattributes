@@ -4,5 +4,7 @@
 # The recorded cases are compared byte for byte with what the test writes: LF in every checkout.
 backend/tests/cases/*.json text eol=lf
 
-# So is the sample export, with what the browser edition's exporter writes.
+# So is the sample export, with what the browser edition's exporter writes, and what that edition
+# shows of it.
 backend/tests/exports/*.evermind text eol=lf
+backend/tests/exports/*.json text eol=lf

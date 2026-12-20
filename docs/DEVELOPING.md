@@ -341,8 +341,20 @@ its pictures first, at once or at the next start.
 The files are made in the page (`frontend/src/data/anna/exportFile.ts`), in parts of 64 MiB before
 compression, and compressed 64 KiB at a time as the lines are read, since a browser compresses in
 the page's own thread. The sample is what they hold for a storage the edition itself filled
-(`fake/exportSeed.ts` beside it), compared byte for byte. From `frontend/`,
-`EVERMIND_WRITE_EXPORTS=1 npx vitest run src/data/anna/exportFixture.test.ts` writes it again.
+(`fake/exportSeed.ts` beside it), compared byte for byte.
+
+Beside the sample is what that edition shows of the same storage, at the same moment
+(`backend/tests/exports/v1-every-field.expected.json`, written by `fake/exportView.ts`): each card,
+persona, way, conversation and fact as a screen is given it, each memory as it is kept, each picture by
+the print of its bytes, and what the model would be asked for each story's next reply and next pass of
+its memory. `backend/tests/test_import_round_trip.py` imports the sample and asks the server for the
+same. What differs on purpose is named there, one line each, with why: a field that one side gains or
+loses, or a word of a prompt that only one of them says, fails it. Once the format, a screen's answers
+or a prompt has changed on purpose, write both again, from `frontend/`:
+
+```bash
+EVERMIND_WRITE_EXPORTS=1 npx vitest run src/data/anna/exportFixture.test.ts
+```
 
 The messages are searched without an index, as on a server, by the same rule
 (`frontend/src/engine/messageSearch.ts`, held to the server's by
