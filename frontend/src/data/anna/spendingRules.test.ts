@@ -35,7 +35,7 @@ describe("a day", () => {
     // Half past eleven at night in Paris, half past seven the next morning in Tokyo, where it was made.
     const late = line({ started_at: "2026-11-24T22:30:00.000+00:00", day: "2026-11-25" });
     expect(dayOf(late.started_at, "Europe/Paris")).toBe("2026-11-24");
-    expect(summary([late], "2026-11-24").series.points).toEqual([["2026-11-24", 0, 0], ["2026-11-25", 0.25, 0]]);
+    expect(summary([late], "2026-11-24").series.points).toEqual([["2026-11-24", 0, 0, 0], ["2026-11-25", 0.25, 0, 0]]);
     expect([summary([late], "2026-11-24", "2026-11-24").calls, summary([late]).calls]).toEqual([0, 1]);
     expect(totalOf([late], { days: 30, today: "2026-12-24" }).calls).toBe(1);
     expect(totalOf([late], { days: 30, today: "2026-12-25" }).calls).toBe(0);

@@ -100,9 +100,9 @@ async def test_a_call_at_half_past_eleven_in_paris_is_that_day(client):
     period = {"from": "2026-11-24", "to": "2026-11-25"}
     paris = await spending(client, **period, tz="Europe/Paris")
     assert paris["series"] == {"step": "day",
-                               "points": [["2026-11-24", 0.01, 0], ["2026-11-25", 0, 0]]}
+                               "points": [["2026-11-24", 0.01, 0, 0], ["2026-11-25", 0, 0, 0]]}
     tokyo = await spending(client, **period, tz="Asia/Tokyo")
-    assert tokyo["series"]["points"] == [["2026-11-24", 0, 0], ["2026-11-25", 0.01, 0]]
+    assert tokyo["series"]["points"] == [["2026-11-24", 0, 0, 0], ["2026-11-25", 0.01, 0, 0]]
     # Asked for a zone Python does not know, the page's own offset counts.
     offset = await spending(client, **period, tz="Mars/Base", tzo="540")
     assert offset["series"] == tokyo["series"]
@@ -113,10 +113,27 @@ async def test_the_bars_split_the_replies_from_the_rest_and_add_up_to_the_total(
     put_call(started_at="2026-11-24T11:00:00.000+00:00", purpose="memory", cost=0.002)
     put_call(started_at="2026-11-25T10:00:00.000+00:00", purpose="regenerate", cost=0.003)
     got = await spending(client, **{"from": "2026-11-24", "to": "2026-11-25"}, **PARIS)
-    assert got["series"]["points"] == [["2026-11-24", 0.01, 0.002], ["2026-11-25", 0.003, 0]]
+    assert got["series"]["points"] == [["2026-11-24", 0.01, 0.002, 0],
+                                       ["2026-11-25", 0.003, 0, 0]]
     assert got["total"] == 0.015
     assert got["outside_replies"] == {"cost": 0.002, "calls": 1, "unpriced_calls": 0,
                                       "free_calls": 0}
+
+
+async def test_a_bar_counts_its_calls_that_had_no_price(client):
+    """Those that read something and no price was known for, replies or not: never a refusal, which
+    read nothing, nor a free AI's."""
+    nothing = {"cost": None, "cost_source": "none", "price_in": None, "price_out": None}
+    put_call(started_at="2026-11-24T10:00:00.000+00:00", **nothing)
+    put_call(started_at="2026-11-24T11:00:00.000+00:00", purpose="memory", **nothing)
+    put_call(started_at="2026-11-24T12:00:00.000+00:00", outcome="refused", **nothing)
+    put_call(started_at="2026-11-24T13:00:00.000+00:00", local=1, **nothing)
+    put_call(started_at="2026-11-25T10:00:00.000+00:00")
+    put_call(started_at="2026-11-25T11:00:00.000+00:00", **nothing)
+    got = await spending(client, **{"from": "2026-11-23", "to": "2026-11-25"}, **PARIS)
+    assert got["series"]["points"] == [["2026-11-23", 0, 0, 0], ["2026-11-24", 0, 0, 2],
+                                       ["2026-11-25", 0.01, 0, 1]]
+    assert sum(point[3] for point in got["series"]["points"]) == got["unpriced"]["calls"]
 
 
 async def test_a_call_still_running_is_not_counted(client):
@@ -124,7 +141,7 @@ async def test_a_call_still_running_is_not_counted(client):
     put_call(outcome="running", cost=0.5)
     got = await spending(client)
     assert (got["total"], got["calls"], got["models"]) == (0, 0, [])
-    assert all(point[1:] == [0, 0] for point in got["series"]["points"])
+    assert all(point[1:] == [0, 0, 0] for point in got["series"]["points"])
     resp = await client.get("/api/spending/total", params={"conversation": "convo-1"})
     assert (resp.json()["total"], resp.json()["calls"]) == (0, 0)
 
@@ -187,7 +204,8 @@ async def test_a_folder_of_the_zone_base_takes_the_page_offset(client):
     period = {"from": "2026-11-24", "to": "2026-11-25", "tzo": "60"}
     for name in ("America", "Etc", "Europe"):
         got = await spending(client, **period, tz=name)
-        assert got["series"]["points"] == [["2026-11-24", 0, 0], ["2026-11-25", 0.01, 0]], name
+        assert got["series"]["points"] == [["2026-11-24", 0, 0, 0],
+                                           ["2026-11-25", 0.01, 0, 0]], name
         for path, extra in (("/detail", {"cut": "use", "key": "reply"}), ("/export.csv", {}),
                             ("/total", {"model": "ai-1", "days": "30"})):
             resp = await client.get(f"/api/spending{path}", params={**period, "tz": name, **extra})
@@ -211,7 +229,7 @@ async def test_the_total_never_follows_the_model_filter(client):
     assert [c[0] for c in got["conversations"]] == ["c-1"]
     assert [c[0] for c in got["cards"]] == ["card-1"]
     assert [u[0] for u in got["uses"]] == ["reply"]
-    assert got["series"]["points"][-1][1:] == [0.01, 0.02]
+    assert got["series"]["points"][-1][1:] == [0.01, 0.02, 0]
     assert (await spending(client))["model_total"] is None
 
 

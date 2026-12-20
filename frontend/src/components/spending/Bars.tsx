@@ -1,5 +1,5 @@
 import { useI18n } from "@/i18n/I18nProvider";
-import { amountText } from "@/lib/spending";
+import { moneyText } from "@/lib/spending";
 import { dayMonth } from "@/lib/utils";
 import type { Spending } from "@/types";
 import { clsx } from "clsx";
@@ -34,7 +34,8 @@ export function Bars({ series, currency }: { series: Spending["series"]; currenc
   const shown = points[Math.min(at, points.length - 1)];
   const legend = shown && t(series.step === "week" ? "spending.bars.week" : "spending.bars.day", {
     date: dayMonth(shown[0], locale),
-    money: amountText(shown[1] + shown[2], currency, locale, t),
+    // As the total is said: never nothing spent for calls that only had no price.
+    money: moneyText({ cost: shown[1] + shown[2], unpriced: shown[3], currency }, "total", locale, t),
   });
   const step = "flex size-[44px] shrink-0 items-center justify-center rounded-lg text-mist hover:text-parchment disabled:opacity-40";
 

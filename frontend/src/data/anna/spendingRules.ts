@@ -347,14 +347,15 @@ const sourcesOf = (tallies: readonly Tally[]): Spending["sources"] => ({
   estimated: addedUp(tallies.map((tally) => tally.estimated)),
 });
 
-/** The bars of a period: the replies, and the rest. */
+/** The bars of a period: the replies, the rest, and how many calls of both had no price. */
 function barsOf(tallies: readonly Tally[], { step, buckets }: Period): Spending["series"]["points"] {
-  const bars = buckets.map(() => ({ replies: new Sum(), other: new Sum() }));
+  const bars = buckets.map(() => ({ replies: new Sum(), other: new Sum(), unpriced: 0 }));
   for (const tally of tallies) {
     const bar = bars[Math.floor(daysBetween(buckets[0][0], tally.day) / (step === "day" ? 1 : 7))];
     (isReply(tally) ? bar.replies : bar.other).addExact(tally.cost);
+    if (tally.state === "unpriced") bar.unpriced += tally.calls;
   }
-  return bars.map(({ replies, other }, n) => [buckets[n][0], rounded(replies.total), rounded(other.total)]);
+  return bars.map(({ replies, other, unpriced }, n) => [buckets[n][0], rounded(replies.total), rounded(other.total), unpriced]);
 }
 
 const within = ([first, last]: Days) => ({ day }: { day: string }) => day >= first && day <= last;
