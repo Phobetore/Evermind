@@ -403,8 +403,13 @@ class _Staging:
         story = self._story(line.conversation)
         story.print.add(held)
         story.last = max(story.last, line.position)
-        # What a page called it as it sent it. That it still waits for its reply is kept.
+        # What a page called it as it sent it.
         meta = {name: value for name, value in line.meta.items() if name != "client_id"}
+        # It still waits for its reply. Why none came was of a model that answers nobody here, whose words,
+        # such as a want of credit, would be read as those of the person's own.
+        why = meta.get("unanswered")
+        if isinstance(why, dict) and why.get("kind") != "branch_end":
+            meta["unanswered"] = True
         message = self._put("messages", {
             "id": new_id(), "conversation_id": story.id, "role": line.role, "position": line.position,
             "variants": dumps(line.variants), "active_index": line.active_index, "meta": dumps(meta),

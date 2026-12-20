@@ -336,7 +336,7 @@ too. A mark of one version names it by its rank in `variants`.
 |---|---|
 | `greeting` | `true` on the message that opens the story |
 | `mode` | `narrate` or `ooc`, on a message of the person's that their character does not say |
-| `unanswered` | the message waits for its reply: `true`, or why none came (`kind`, `message`, and `reason` and `resource` when known). `{"kind":"branch_end"}` is no failure: a branch ends there |
+| `unanswered` | the message waits for its reply: `true`, or why none came (`kind`, `message`, and `reason` and `resource` when known), which an import writes as `true`: it speaks of a model of the platform, not of the AI that would answer where it arrives. `{"kind":"branch_end"}` is no failure, and is kept: a branch ends there |
 | `client_id` | what the page called the message as it sent it. An import leaves it out |
 | `perf` | how long the reply took |
 | `context` | what its prompt was made of. `fact_ids` names the facts it was sent with, which an import names by their new ids |

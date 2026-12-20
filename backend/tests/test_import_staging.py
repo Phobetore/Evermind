@@ -253,7 +253,9 @@ def test_each_field_of_a_message_a_fact_and_a_summary_is_in_its_column():
         assert len({row.get("id", n) for n, row in enumerate(rows)}) == len(rows)
 
 
-def test_a_meta_is_kept_whole_but_for_what_a_page_called_the_message_and_the_names_of_the_facts():
+def test_a_meta_is_kept_whole_but_for_three_things():
+    """What a page called the message, the names of the facts, and what the model of the edition said as
+    it gave no reply."""
     prepared = staged()
     facts = {line["id"]: row["id"] for line, row in zip(of_kind("fact"), held(prepared, "memories"), strict=True)}
     named = 0
@@ -265,10 +267,25 @@ def test_a_meta_is_kept_whole_but_for_what_a_page_called_the_message_and_the_nam
             assert "way" not in expected["context"]
             expected["context"]["fact_ids"] = [facts[name] for name in expected["context"]["fact_ids"]]
             named += 1
+        if expected.get("unanswered", {}).get("kind") == "model_withheld":
+            expected["unanswered"] = True
         assert json.loads(row["meta"]) == expected
     assert named
-    # The last message still waits for its reply.
-    assert any("unanswered" in json.loads(row["meta"]) for row in held(prepared, "messages"))
+
+
+@pytest.mark.parametrize(("there", "here"), [
+    (True, True), ({"kind": "branch_end"}, {"kind": "branch_end"}),
+    # Told here, that one would send a person to top up an account that was asked for nothing.
+    ({"kind": "model_no_credit", "message": "Not enough is left to pay for this reply."}, True),
+    ({"kind": "a kind to come", "message": "Who knows."}, True), ({}, True)])
+def test_a_message_still_waits_for_its_reply_and_not_why_the_last_one_never_came(there, here):
+    """The AI that would answer here never refused it anything."""
+    lines = changed("message", -1, meta={"mode": "ooc", "unanswered": there})
+    [told] = [json.loads(row["meta"]) for row in held(staged(lines), "messages")][-1:]
+    assert told == {"mode": "ooc", "unanswered": here}
+    # Two exports of the same story are the same, whatever is made of them here.
+    write(staged(lines))
+    assert nothing_comes(staged(lines))
 
 
 def test_each_way_of_the_person_s_own_comes_whole():
