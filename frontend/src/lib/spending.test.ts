@@ -4,6 +4,7 @@ import {
   amountText, daysOf, decimalOfDevice, duringText, keepPeriod, keptPeriod, localDate, measuredText, moneyText, pagesOf, rangeOf,
   servicesOf, spendingShown, zoneOfDevice,
 } from "./spending";
+import { per100 } from "./money";
 import { dayMonth } from "./utils";
 import { ENERGY } from "@/data/anna/spendLines";
 
@@ -204,12 +205,29 @@ describe("the tokens of a line", () => {
 
 describe("the measured figure", () => {
   test("what a hundred replies cost, from how many, and whose price", () => {
-    expect(measuredText({ cost: 4.9, n: 100, typed: false }, "en", en))
+    expect(measuredText({ cost: 4.9, n: 100, typed: false }, "USD", "en", en))
       .toBe("$4.90 per 100 messages, from your last 100 replies");
-    expect(measuredText({ cost: 4.9, n: 100, typed: true }, "en", en))
+    expect(measuredText({ cost: 4.9, n: 100, typed: true }, "USD", "en", en))
       .toBe("$4.90 per 100 messages, from your last 100 replies, with your price");
-    expect(measuredText({ cost: 0.0123, n: 34, typed: false }, "fr", fr))
+    expect(measuredText({ cost: 0.0123, n: 34, typed: false }, "USD", "fr", fr))
       .toBe(`0,012${NBSP}$ les 100 messages, d'après vos 34 dernières réponses`);
+  });
+
+  test("the self-hosted edition writes dollars as before, as an estimate writes them", () => {
+    for (const cost of [0, 0.00002, 0.0123, 0.5, 4.96, 9.96, 10, 18.4, 1234]) {
+      for (const [locale, t] of [["en", en], ["fr", fr]] as const) {
+        expect(measuredText({ cost, n: 34, typed: false }, "USD", locale, t), `${cost} ${locale}`)
+          .toBe(t("money.measured", { amount: per100(cost, locale), count: 34 }));
+      }
+    }
+  });
+
+  test("in Energy, two significant figures too: two decimals at least under ten, none from ten", () => {
+    const said = (cost: number) => measuredText({ cost, n: 34, typed: false }, ENERGY, "en", en);
+    expect([0.0123, 4.96, 9.96, 30.3354, 1234].map(said)).toEqual(["0.012", "5.00", "10", "30", "1,200"].map(
+      (amount) => `${amount}${NBSP}Energy per 100 messages, from your last 34 replies`));
+    expect(measuredText({ cost: 30.3354, n: 1, typed: false }, ENERGY, "fr", fr))
+      .toBe(`30${NBSP}Energy les 100 messages, d'après votre dernière réponse`);
   });
 });
 

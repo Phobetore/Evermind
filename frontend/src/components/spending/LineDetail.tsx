@@ -122,6 +122,7 @@ export function LineDetail({ line, range, per, since, currency, beside, reread, 
           pricing={pricing}
           onPrice={() => setPricing(true)}
           modelId={line.key}
+          currency={currency}
           repriced={repriced}
           onRepriced={(count) => {
             setRepriced(count);
@@ -251,7 +252,7 @@ export function Sources({ sources, money, atMost = false, children }: {
   );
 }
 
-function OfModel({ detail, money, share, uses, pricing, onPrice, modelId, repriced, onRepriced }: {
+function OfModel({ detail, money, share, uses, pricing, onPrice, modelId, currency, repriced, onRepriced }: {
   detail: SpendingDetailOfModel;
   money(cost: number, unpriced?: number): string;
   share(label: string, said: string, key: string, typed?: boolean): React.ReactNode;
@@ -259,6 +260,7 @@ function OfModel({ detail, money, share, uses, pricing, onPrice, modelId, repric
   pricing: boolean;
   onPrice(): void;
   modelId: string;
+  currency: string;
   repriced: number;
   onRepriced(count: number): void;
 }) {
@@ -266,7 +268,7 @@ function OfModel({ detail, money, share, uses, pricing, onPrice, modelId, repric
   const { tokens, sources } = detail;
   return (
     <>
-      {detail.per100 && <p>{measuredText(detail.per100, locale, t)}</p>}
+      {detail.per100 && <p>{measuredText(detail.per100, currency, locale, t)}</p>}
       <section className="flex flex-col gap-1">
         <h3 className="ui-label">{t("spending.detail.read")}</h3>
         <p>{t("spending.detail.in", { count: tokens.in })}</p>

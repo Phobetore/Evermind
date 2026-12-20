@@ -19,7 +19,7 @@ export function CostLine({ ai, way }: { ai: Ai; way: WayFields }) {
   return (
     <>
       {ai.per100 && !ai.free
-        ? <span data-measured className={LINE}>{measuredText(ai.per100, locale, t)}</span>
+        ? <span data-measured className={LINE}>{measuredText(ai.per100, "USD", locale, t)}</span>
         : <EstimateLine reader={readerOfAi(ai)} way={way} />}
       {paid && <span data-paid className={LINE}>{paid}</span>}
       {cached && <span data-cached className={LINE}>{cached}</span>}

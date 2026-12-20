@@ -4,7 +4,7 @@
 import { data, type Cut, type DataSource, type SheetForm } from "@/data";
 import type { Translate as T } from "@/i18n/I18nProvider";
 import type { Spending } from "@/types";
-import { per100, twoFigures } from "./money";
+import { figuresOf100, twoFigures } from "./money";
 import { dayMonth } from "./utils";
 
 export { zoneOfDevice } from "@/data/http/zone";
@@ -151,9 +151,10 @@ export function duringText(per: Period, since: string, locale: string, t: T, tod
   }
 }
 
-/** What a hundred replies of an AI cost, measured from its last ones. */
-export function measuredText(measured: { cost: number; n: number; typed: boolean }, locale: string, t: T): string {
-  const said = t("money.measured", { amount: per100(measured.cost, locale), count: measured.n });
+/** What a hundred replies of an AI cost, measured from its last ones, in the unit of what it speaks of. */
+export function measuredText(measured: { cost: number; n: number; typed: boolean }, currency: string, locale: string, t: T): string {
+  const { rounded, decimals } = figuresOf100(measured.cost);
+  const said = t("money.measured", { amount: written(rounded, currency, decimals, locale, t), count: measured.n });
   return measured.typed ? said + t("money.measuredTyped") : said;
 }
 
