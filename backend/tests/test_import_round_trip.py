@@ -18,9 +18,12 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from app.config import media_dir
 from app.prompting import ways
 from app.providers.base import ProviderError
+from app.repositories.base import now_iso
 
 from .conftest import PNG, FakeProvider, messages_of, send, setup_conversation
 from .test_import_api import imported
@@ -122,11 +125,21 @@ NONE = object()
 
 
 class _TheMomentItCame:
+    """A date of this test, as the database writes one."""
+
+    since = ""
+
     def __eq__(self, other: object) -> bool:
-        return isinstance(other, str) and bool(re.fullmatch(r"\d{4}(-\d\d){2}T\d\d(:\d\d){2}\+00:00", other))
+        return isinstance(other, str) and bool(
+            re.fullmatch(r"\d{4}(-\d\d){2}T\d\d(:\d\d){2}\+00:00", other)) and self.since <= other <= now_iso()
 
     def __repr__(self) -> str:
         return "the moment it came"
+
+
+@pytest.fixture(autouse=True)
+def _the_test_begins():
+    _TheMomentItCame.since = now_iso()
 
 
 @dataclass
