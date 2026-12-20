@@ -22,9 +22,12 @@ export function ExportSection({ backup }: { backup: BackupSource }) {
   const { next, keepFocus, panel } = useTransfer(state.step);
 
   /** Does it once the person agreed to have the files no more. */
-  async function without(ready: Extract<Backup, { step: "ready" }>, action: string, act: () => void) {
+  async function without(ready: Extract<Backup, { step: "ready" }>, action: "again" | "drop", act: () => void) {
     const { key, count } = askedBefore(ready);
-    if (!await confirm(t(`settings.export.${key}`, { count }), { action, danger: true })) return;
+    const yes = await confirm(t(`settings.export.${action}Ask`, { count: ready.files.parts.length }), {
+      action: t(`settings.export.${action}`), danger: true, details: <p>{t(`settings.export.${key}`, { count })}</p>,
+    });
+    if (!yes) return;
     keepFocus();
     act();
   }
@@ -37,7 +40,7 @@ export function ExportSection({ backup }: { backup: BackupSource }) {
     ? { done: at.done, total: at.total, text: t("settings.export.progress", { done: at.done, total: at.total }) } : null;
   const files = state.step === "ready" ? state.files : null;
   const parts = files?.parts ?? [];
-  const missing = files ? shortfalls(files, t) : [];
+  const missing = files ? shortfalls(files, t, locale) : [];
   const told = {
     start: "",
     failed: "",
@@ -111,14 +114,14 @@ export function ExportSection({ backup }: { backup: BackupSource }) {
               <button
                 type="button"
                 className={clsx(BUTTON, "btn-ghost")}
-                onClick={() => void without(state, t("settings.export.again"), () => prepareBackup(backup))}
+                onClick={() => void without(state, "again", () => prepareBackup(backup))}
               >
                 {t("settings.export.again")}
               </button>
               <button
                 type="button"
                 className={clsx(BUTTON, "btn-ghost")}
-                onClick={() => void without(state, t("settings.export.drop"), dropBackup)}
+                onClick={() => void without(state, "drop", dropBackup)}
               >
                 {t("settings.export.drop")}
               </button>
@@ -130,8 +133,13 @@ export function ExportSection({ backup }: { backup: BackupSource }) {
   );
 }
 
-/** What the files do not hold whole, when there is anything to say: first what is not in them. */
-function shortfalls({ unread, too_large, incomplete, writing, images_missing }: ExportReport, t: Translate): Shortfall[] {
+/** What the files do not hold whole, when there is anything to say: first what is not in them. Its names in
+ *  the order a person looks for one, where the storage has them in none. */
+function shortfalls({ unread, too_large, incomplete, writing, images_missing }: ExportReport, t: Translate, locale: string): Shortfall[] {
+  const { compare } = new Intl.Collator(locale, { numeric: true });
+  const read = ({ name }: Named) => name || t("chatList.untitled");
+  const ordered = (names: Named[]) =>
+    [...names].sort((a, b) => compare(read(a), read(b)) || compare(a.character ?? "", b.character ?? ""));
   const named = (conversations: ExportReport["writing"]): Named[] =>
     conversations.map(({ title, character }) => ({ name: title, character }));
   const told: [key: string, count: number, names?: Named[]][] = [
@@ -148,5 +156,5 @@ function shortfalls({ unread, too_large, incomplete, writing, images_missing }: 
     ["unreadPictures", images_missing],
   ];
   return told.filter(([, count]) => count > 0)
-    .map(([key, count, names]) => ({ told: t(`settings.export.${key}`, { count }), names }));
+    .map(([key, count, names]) => ({ told: t(`settings.export.${key}`, { count }), names: names && ordered(names) }));
 }

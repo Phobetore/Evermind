@@ -128,17 +128,33 @@ export function Shortfalls({ told }: { told: Shortfall[] }) {
   );
 }
 
+/** Written from right to left, in part at the least: cut in two, its pieces would change places. */
+const BACKWARDS = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
+
+/** A title and the character beside it, who stays with its last word wherever a line holds the two: alone on
+ *  a line of its own, it would look like another title. */
+function TitleOf({ title, character }: { title: string; character: string }) {
+  const [, before, last] = (!BACKWARDS.test(title) && /^(.*\s)(\S+)\s*$/s.exec(title)) || [null, "", title];
+  return (
+    <>
+      {before && <bdi>{before}</bdi>}
+      <span className="inline-block max-w-full">
+        <bdi>{last}</bdi>
+        <span className="text-mist"> ·{"\u00a0"}<bdi>{character}</bdi></span>
+      </span>
+    </>
+  );
+}
+
 function Names({ names, others }: { names: readonly Named[]; others: number }) {
   const t = useT();
   return (
     <ul className="mt-1 list-disc pl-[min(1.25rem,20px)] [overflow-wrap:anywhere]">
       {/* Never put in another order while they are shown, and two may have the same name. */}
-      {names.map(({ name, character }, index) => (
-        <li key={index}>
-          <bdi>{name || t("chatList.untitled")}</bdi>
-          {character && <span className="text-mist"> ·{"\u00a0"}<bdi>{character}</bdi></span>}
-        </li>
-      ))}
+      {names.map(({ name, character }, index) => {
+        const read = name || t("chatList.untitled");
+        return <li key={index}>{character ? <TitleOf title={read} character={character} /> : <bdi>{read}</bdi>}</li>;
+      })}
       {others > 0 && <li className="list-none text-mist">{t("settings.import.others", { count: others })}</li>}
     </ul>
   );

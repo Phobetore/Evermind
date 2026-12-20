@@ -84,7 +84,7 @@ test("everything here leaves in one file the person downloads, and it stays unti
 
   // Not downloaded yet: what would lose it asks first.
   await press(page, "drop", () => expect(page.getByRole("alertdialog")).toBeVisible({ timeout: 200 }));
-  await expect(page.getByRole("alertdialog")).toContainText(t("settings.export.lostFile"));
+  await expect(page.getByRole("alertdialog", { name: t("settings.export.dropAsk", { count: 1 }), exact: true })).toContainText(t("settings.export.lostFile"));
   await expect(page.getByRole("alertdialog").getByRole("button").last()).toHaveText(t("settings.export.drop"));
   await answer(page, false);
   await press(page, "again", () => expect(page.getByRole("alertdialog")).toBeVisible({ timeout: 200 }));
@@ -124,7 +124,8 @@ test("everything here leaves in one file the person downloads, and it stays unti
   // A browser may have refused the download, and says nothing of it: the person is told to look.
   for (const [key, yes] of [["again", false], ["drop", true]] as const) {
     await press(page, key, () => expect(page.getByRole("alertdialog")).toBeVisible({ timeout: 200 }));
-    await expect(page.getByRole("alertdialog")).toContainText(t("settings.export.look", { count: 1 }));
+    await expect(page.getByRole("alertdialog", { name: t(`settings.export.${key}Ask`, { count: 1 }), exact: true }))
+      .toContainText(t("settings.export.look", { count: 1 }));
     await expect(page.getByRole("alertdialog").getByRole("button").last()).toHaveText(t(`settings.export.${key}`));
     await answer(page, yes);
   }
@@ -314,6 +315,33 @@ test("at the keyboard, the focus goes to the control that takes the place of the
   await expect(elsewhere).toBeFocused();
 });
 
+/** The characters drawn at the start of a line, apart from the title they are beside, where a line would hold
+ *  them with its last word. */
+const partedFromTheirTitle = (page: Page) => page.locator("[data-shortfall] li").evaluateAll((items) => items.flatMap((item) => {
+  const places: { letter: string; line: number; left: number; right: number }[] = [];
+  const texts = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+  for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+    for (let at = 0; at < node.textContent!.length; at++) {
+      const letter = document.createRange();
+      letter.setStart(node, at);
+      letter.setEnd(node, at + 1);
+      const box = [...letter.getClientRects()].find(({ width }) => width > 0);
+      if (box) places.push({ letter: node.textContent![at], line: Math.round(box.bottom), left: box.left, right: box.right });
+    }
+  }
+  const dot = places.findIndex(({ letter }) => letter === "·");
+  if (dot === -1) return [];
+  const same = (a: number, b: number) => Math.abs(places[a].line - places[b].line) < 6;
+  let last = dot - 1;
+  while (!places[last].letter.trim()) last--;
+  if (same(last, dot)) return [];
+  let first = last;
+  while (first > 0 && places[first - 1].letter.trim()) first--;
+  const room = item.getBoundingClientRect().width;
+  const together = places[last].right - places[first].left + places.at(-1)!.right - places[dot].left;
+  return together < room - 12 ? [`${item.textContent} in ${Math.round(room)}px`] : [];
+}));
+
 for (const locale of ["en", "fr", "de", "es"] as const) {
   test(`each of its steps fits a small phone, with the largest text too, and has its words, in ${locale}`, async ({ page }, info) => {
     test.skip(info.project.name !== "phone", "a phone's widths");
@@ -333,6 +361,7 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
           expect.soft(await one.evaluate((node) => node.closest("[data-shortfall], .panel")!.getBoundingClientRect().right - node.getBoundingClientRect().right),
             `${await one.innerText()}, ${where}`).toBeGreaterThan(0);
         }
+        if (!folded) expect.soft(await partedFromTheirTitle(page), where).toEqual([]);
         // A key with no sentence is shown as it is written in the code, and so is a name left unfilled.
         expect.soft(await section(page, locale).innerText(), where).not.toMatch(/settings\.|\{|\}|undefined/);
       }
@@ -347,6 +376,10 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
     }
     const [written, lost, gone, large, long, ...cut] = made;
     const many = [...cut.map(({ id }) => id), ...await conversations(page, 12)];
+    const titles = ["The night of the storm", "A long evening by the harbour lamp 🌊⚓", "She waits for the tide to turn, and for the road"];
+    await seed(page, async ({ data }, { ids, titles }) => {
+      for (const [n, title] of titles.entries()) await data.conversations.update(ids[n], { title });
+    }, { ids: many, titles });
     const portrait = await withPortrait(page, written.character_id);
     expect(portrait.avatar_url).toBeTruthy();
     const persona = await seed(page, ({ data }) => data.personas.create({ name: "Tom" } as never));
@@ -384,13 +417,22 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
     await press(page, "download", () => expect(section(page, locale).locator("svg.lucide-check")).toBeVisible({ timeout: 200 }), locale);
     await holds("its file downloaded");
     const box = page.getByRole("alertdialog");
-    await press(page, "drop", () => expect(box).toBeVisible({ timeout: 200 }), locale);
-    await expect(box).toContainText(say("look", { count: 1 }));
     for (const [width, root] of [[390, ""], [320, ""], [320, "32px"]] as const) {
       await page.setViewportSize({ width, height: 800 });
       await page.evaluate(rootAt, root);
-      await settled(page, true);
-      expect.soft(await misfits(page, "[role=alertdialog]"), `the box, at ${width}px ${root}`).toEqual([]);
+      for (const key of ["again", "drop"]) {
+        await press(page, key, () => expect(box).toBeVisible({ timeout: 200 }), locale);
+        await settled(page, true);
+        const where = `the box of "${key}", at ${width}px ${root}`;
+        // It opens on what it asks, however far down its buttons are, one of which has the focus.
+        await expect(box.getByRole("heading"), where).toBeInViewport({ ratio: 1 });
+        await expect(box.getByRole("heading")).toHaveText(say(`${key}Ask`, { count: 1 }));
+        await expect(box.getByText(say("look", { count: 1 }), { exact: true }), where).toBeInViewport();
+        await expect(box.getByRole("button").nth(-2), where).toBeFocused();
+        expect.soft(await misfits(page, "[role=alertdialog]", { words: true, syllables: true }), where).toEqual([]);
+        await page.keyboard.press("Escape");
+        await expect(box).toHaveCount(0);
+      }
     }
   });
 }

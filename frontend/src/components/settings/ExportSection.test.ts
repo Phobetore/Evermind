@@ -269,9 +269,33 @@ describe("what an export says of what is not whole", () => {
       incomplete: { characters: [], conversations: [conversation(1), { id: "c2", title: "", character: "Ilse" }, { id: "c3", title: "", character: "" }] },
     }));
     expect(words(html)).toContain("3 conversations could not be read in full: the export holds what could be read of them.");
-    expect(names(html)).toEqual(["Evening 1 · Vane", "Untitled · Ilse", "Untitled"]);
-    // A name written right to left leaves what is beside it where it is.
-    expect(html.match(/<bdi>/g)).toHaveLength(5);
+    expect(names(html)).toEqual(["Evening 1 · Vane", "Untitled", "Untitled · Ilse"]);
+    // Whatever way a name is written, it leaves what is beside it where it is: each is in a box of its own,
+    // and a title of several words in two, but for one that goes from right to left.
+    const boxes = async (title: string, character: string) => {
+      dropBackup();
+      const drawing = await ready(whole(1, { writing: [{ id: "c1", title, character }] }));
+      return [...drawing.split("data-shortfall")[1].matchAll(/<bdi>(.*?)<\/bdi>/gs)].map(([, held]) => held);
+    };
+    expect(await boxes("The night of the storm", "Vane")).toEqual(["The night of the ", "storm", "Vane"]);
+    expect(await boxes("", "Vane")).toEqual(["Untitled", "Vane"]);
+    expect(await boxes("The night", "")).toEqual(["The night"]);
+    expect(await boxes("לילה של סערה", "Vane")).toEqual(["לילה של סערה", "Vane"]);
+    expect(await boxes("Two\nlines ", "Vane")).toEqual(["Two\n", "lines", "Vane"]);
+  });
+
+  test("names are in the order a person looks for one, its numbers as numbers, whatever the order they came in", async () => {
+    const titles = ["Evening 10", "évening 3", "Evening 2", "", "Zoë", "Evening 2", "Ana"];
+    const conversations = titles.map((title, n) => ({ id: `c${n}`, title, character: ["Vane", "Ilse"][n % 2] }));
+    await ready(whole(1, {
+      writing: conversations, too_large: { characters: [{ id: "k1", name: "Vane" }, { id: "k2", name: "Juno" }], conversations: [], with_character: conversations },
+    }));
+    const inOrder = (untitled: string) => ["Ana · Vane", "Evening 2 · Ilse", "Evening 2 · Vane", "évening 3 · Ilse", "Evening 10 · Vane", `${untitled} · Ilse`, "Zoë · Vane"];
+    for (const locale of ["en", "fr"] as const) {
+      const untitled = translate(locale, "chatList.untitled");
+      const read = names(drawn(locale));
+      expect(read).toEqual(["Juno", "Vane", ...inOrder(untitled), ...inOrder(untitled)]);
+    }
   });
 
   test("it is announced with the file, and told before where to take it", async () => {
@@ -306,8 +330,8 @@ describe("what an export says of what is not whole", () => {
       incomplete: { characters: [{ id: "k3", name: "Ilse" }, { id: "k4", name: "" }], conversations: [] },
       writing: [conversation(3), conversation(4)], images_missing: 5,
     })));
-    expect(several).toContain("2 characters are too large for the export: they are not in it. Remove entries from their lorebooks or shorten their texts, then prepare the export again.");
-    expect(several).toContain("2 conversations are not in the export, because their character is too large.");
+    expect(several).toContain("2 characters are too large for the export: they are not in it. Remove entries from their lorebooks, then prepare the export again.");
+    expect(several).toContain("2 conversations are not in the export, because their character is too large. They will be there as soon as their character is.");
     expect(several).toContain("2 conversations are not in the export: one of their messages has too many versions. To take each of them up to there, branch the story from the message before, then prepare the export again.");
     expect(several).toContain("2 conversations are not in the export: they could not be read, or their character could not.");
     expect(several).toContain("2 characters could not be read: they are not in the export. 2 personas");
@@ -322,8 +346,8 @@ describe("what an export says of what is not whole", () => {
       incomplete: { characters: [{ id: "k3", name: "Ilse" }], conversations: [conversation(2)] },
       writing: [conversation(3)], images_missing: 1,
     })));
-    expect(one).toContain("1 character is too large for the export: it is not in it. Remove entries from its lorebook or shorten its texts, then prepare the export again.");
-    expect(one).toContain("1 conversation is not in the export, because its character is too large.");
+    expect(one).toContain("1 character is too large for the export: it is not in it. Remove entries from its lorebook, then prepare the export again.");
+    expect(one).toContain("1 conversation is not in the export, because its character is too large. It will be there as soon as its character is.");
     expect(one).toContain("1 conversation is not in the export: one of its messages has too many versions. To take it up to there, branch the story from the message before, then prepare the export again.");
     expect(one).toContain("1 conversation is not in the export: it could not be read, or its character could not.");
     expect(one).toContain("1 character could not be read: it is not in the export. 1 persona");
