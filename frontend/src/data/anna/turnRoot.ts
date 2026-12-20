@@ -332,15 +332,17 @@ export async function release(id: string, runId: string, last: TurnRoot["last"],
 }
 
 /** Notes that the host told this page it never had `runId`, whose turn it took over: one that had the turn before it,
- *  and wakes once the session is closed, could not be told any more. */
+ *  and wakes once the session is closed, could not be told any more. Not beside the turn of another run: its root would
+ *  move, which says that its page lives. */
 export const neverHad = (id: string, runId: string): Promise<unknown> =>
-  kv.update<TurnRoot>(keys.turn(id), (now) => (now ? { ...now, ...never(now, runId) } : undefined), { meta });
+  kv.update<TurnRoot>(keys.turn(id), (now) => (now && (now.turn?.run_id ?? runId) === runId ? { ...now, ...never(now, runId) } : undefined), { meta });
 
 /** What the root of a conversation says of a run once its turn was let go: that the host never had it (`none`);
- *  nothing (`there`); or it is `gone`, with its conversation. */
-export async function became(id: string, runId: string): Promise<"none" | "gone" | "there"> {
+ *  nothing (`there`); or it is `gone`, with its conversation. `mine`: this page let the turn go itself. No other had it
+ *  after it, which is all that a root gone since leaves unknown. */
+export async function became(id: string, runId: string, mine: boolean): Promise<"none" | "gone" | "there"> {
   const got = await kv.readListed<TurnRoot>(keys.turn(id));
-  return !got ? "gone" : neverIn(got.value).includes(runId) ? "none" : "there";
+  return !got ? (mine ? "there" : "gone") : neverIn(got.value).includes(runId) ? "none" : "there";
 }
 
 /** The conversations whose root names a turn under way, by one listing. */

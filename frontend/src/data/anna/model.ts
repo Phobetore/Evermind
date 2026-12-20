@@ -589,8 +589,8 @@ async function* fromHistory(host: AnnaHost, session: string, after: string, sign
 /** Between two asks of how a run stands, when the first was not answered. */
 const ASK_AGAIN_MS = 1_000;
 
-/** What is known of whether the host had a run: it `had` it, it `never` had it, its session is `closed`, as a page
- *  that ends its turn closes it, or `nothing`. */
+/** What is known of whether the host had a run: it `had` it, it `never` had it, its session is `closed`, by a page that
+ *  ended its turn or by the host long after its window, or `nothing`. */
 export type Had = "had" | "never" | "closed" | "nothing";
 
 /** What the host says of it with a refusal, by its code. */

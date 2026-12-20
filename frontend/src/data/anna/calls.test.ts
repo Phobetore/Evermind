@@ -7,6 +7,7 @@ import { openWindow } from "./fake/window";
 import { endedOf, modelsServed, totalFromMeta } from "./metaRules";
 import { csvOf } from "./spendingRules";
 import type { Line } from "./spendLines";
+import type { TurnRecord } from "./turnRoot";
 
 // Every call this edition makes to a model leaves one line of Spending, and only one: as many as the host
 // was asked, whatever became of each. And nothing of a line ever holds back, changes or fails a call.
@@ -1552,6 +1553,66 @@ describe("the line of a turn taken over, beside the root that lets the turn go",
     b.host.wake();
     await vi.advanceTimersByTimeAsync(5 * MINUTE);
     expect(await onceEach(store)).toEqual([]);
+  });
+
+  test.each([
+    ["deletes its conversation", 2, 0], ["deletes its conversation", 16, 0], ["deletes its conversation", 40, 0],
+    ["deletes its conversation", 16, 1], ["opens its conversation, then deletes it", 16, 1],
+  ] as const)("is kept for a call the host had, its window gone as it sent it, when another %s %i minutes later, at %i s a call of the storage", async (what, minutes, slow) => {
+    const { store, id, b } = await left("as the host had it", minutes * MINUTE);
+    b.before = (call) => (slow && ["get", "set", "delete", "list"].includes(call) ? new Promise((resolve) => setTimeout(resolve, slow * SECOND)) : undefined);
+    if (what !== "deletes its conversation") {
+      void b.data.turns.state(id).catch(() => {});
+      await vi.advanceTimersByTimeAsync(SECOND);
+    }
+    await settled(b.data.conversations.remove(id));
+    await vi.advanceTimersByTimeAsync(2 * MINUTE);
+    expect(store.peek(`t/${id}`)).toBeUndefined();
+    expect((await onceEach(store)).map(({ outcome }) => outcome)).toEqual([what === "deletes its conversation" ? "stopped" : "failed"]);
+  });
+
+  test("is kept for a call the host had, its window long gone, when the one that takes its turn over finds its story gone, and its root goes once it let it go", async () => {
+    const { store, id, b } = await left("as the host had it", 20 * MINUTE);
+    const away = (key: string) => new FakeHost(store).storage.delete({ key });
+    b.before = async (call, key) => {
+      if (call === "list" && key === `f/${id}` && store.peek(`c/${id}`)) await away(`c/${id}`);
+    };
+    b.host.afterCall = async (call, key) => {
+      if (call === "set" && key === `t/${id}` && rootOf(store, id).turn === null) await away(key);
+    };
+    void b.data.turns.stop(id).catch(() => {});
+    await vi.advanceTimersByTimeAsync(2 * MINUTE);
+    expect(store.peek(`t/${id}`)).toBeUndefined();
+    expect((await onceEach(store)).map(({ outcome }) => outcome)).toEqual(["stopped"]);
+  });
+
+  test.each<[string, object, string | { code: string } | null, "none" | "there" | "gone", string | null]>([
+    ["a word of it had come", { partial: "Elle" }, null, "none", "failed"],
+    ["its stream was named", { stream_id: "s1" }, null, "none", "failed"],
+    ["its end is read, with nothing in it", {}, "done", "none", "empty"],
+    ["nobody says anything of it", {}, null, "there", "failed"],
+    ["nobody says anything of it, and its conversation went", {}, null, "gone", "failed"],
+    ["another page was told that the host never had it", {}, null, "none", null],
+    ["the host says it never had it", {}, { code: "not_found" }, "there", null],
+    ["its session is closed", {}, { code: "APP_SESSION_REVOKED" }, "there", "failed"],
+    ["its session is closed, and its conversation went", {}, { code: "APP_SESSION_REVOKED" }, "gone", null],
+    ["its session has lived its time, and its conversation went", {}, { code: "APP_SESSION_EXPIRED" }, "gone", "failed"],
+  ])("is there or is none, by what is known of the call: %s", async (_, change, read, its, outcome) => {
+    const { store, a, id } = await scene();
+    const { forTurn, takenOver } = await import("./calls");
+    const { DataError } = await import("../errors");
+    const { NO_USAGE } = await import("./model");
+    const turn: TurnRecord = {
+      client_id: null, mode: "send", reply_id: "r".repeat(32), base: { target: null, at: null, index: 0, answering: "u".repeat(32), answering_at: 1 },
+      session: null, run_id: "1".repeat(32), stream_id: null, model: ASKED, names: { char: "Ana", user: "Alex" }, cut_at: [], partial: "", beat: 0,
+      page: a.root.PAGE, window: a.host.id, asked: { at: new Date(Date.now() - MINUTE).toISOString(), day: "2026-11-30", attempt: 0, tokens_in: 100 }, ...change,
+    };
+    const call = takenOver(forTurn(id, turn, null), turn)!;
+    if (read === "done") call.hears({ type: "done", stop: null, usage: NO_USAGE, model: null });
+    else if (read !== null && typeof read === "object") call.hears({ type: "failed", error: new DataError("No.", { cause: read }) });
+    call.ended({ error: read === null ? new DataError("No.") : undefined, turn: () => Promise.resolve(its) });
+    await quiet();
+    expect((await linesOf(store)).map((line) => line.outcome)).toEqual(outcome === null ? [] : [outcome]);
   });
 });
 

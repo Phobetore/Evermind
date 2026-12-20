@@ -98,8 +98,8 @@ const askedOf = (session: string, run: string): Promise<Had> =>
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** Whether there is no call to have a line, when the host does not say so of one taken over: another page that had the
- *  turn was told it, and noted it in the root. Where that is gone with its conversation, a session that is closed
- *  stands for it: it is so once a page has ended its turn. Not told in time, there may be one. */
+ *  turn was told it, and noted it in the root. Where that went with its conversation before this page let the turn go, a
+ *  session that is closed stands for it: it is so once another has ended the turn. Not told in time, there may be one. */
 async function isNone(had: Had, turn: How["turn"]): Promise<boolean> {
   if (had === "never" || had === "had" || turn === undefined) return had === "never";
   const its = await kv.asked(turn, { within: LETTING_GO_MS }).catch(() => "there");

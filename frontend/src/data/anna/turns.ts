@@ -79,10 +79,10 @@ const kindOf = (error: unknown) => (error as { kind?: unknown } | null)?.kind;
 const passing = (error: unknown) => ["network", "conflict", "rate_limited"].includes(kindOf(error) as string);
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-type Deferred = { promise: Promise<void>; settle: () => void };
-function deferred(): Deferred {
-  let settle = () => {};
-  const promise = new Promise<void>((resolve) => (settle = resolve));
+type Deferred<T = void> = { promise: Promise<T>; settle: (value: T) => void };
+function deferred<T = void>(): Deferred<T> {
+  let settle: (value: T) => void = () => {};
+  const promise = new Promise<T>((resolve) => (settle = resolve));
   return { promise, settle };
 }
 
@@ -445,7 +445,7 @@ async function beating(T: Leading): Promise<void> {
       const session = T.session;
       const orphan = out !== "lost";
       leave(T);
-      if (orphan) T.call?.ended({ stopped: true, turn: () => root.became(T.id, runId) });
+      if (orphan) T.call?.ended({ stopped: true, turn: () => root.became(T.id, runId, false) });
       if (orphan && T.sent && session) await cancelRun(session, T.rec.run_id);
       if (out === "gone") endSession(session, T.call);
       return;
@@ -484,24 +484,24 @@ function releaseOnce(id: string): Promise<boolean> {
   return attempt;
 }
 
-/** The root released, made again every END_RETRY_MS while it is refused for a passing reason. `unsent`: the call of the
- *  turn never left this page, which the host could not say any more once its session is closed. */
-async function releaseUntil(id: string, runId: string, last: TurnRoot["last"], unsent = false): Promise<void> {
+/** The root released, made again every END_RETRY_MS while it is refused for a passing reason: whether it was by this
+ *  page. `unsent`: the call of the turn never left this page, which the host could not say any more once its session is
+ *  closed. */
+async function releaseUntil(id: string, runId: string, last: TurnRoot["last"], unsent = false): Promise<boolean> {
   const owed = { run_id: runId, last, unsent, attempt: null, unhold: root.hold(id, { release: runId }) };
   ending.get(id)?.unhold();
   ending.set(id, owed);
   for (;;) {
-    if (ending.get(id) !== owed) return;
+    if (ending.get(id) !== owed) return false;
     try {
-      await releaseOnce(id);
-      return;
+      return await releaseOnce(id);
     } catch (error) {
       if (!passing(error)) {
         if (ending.get(id) === owed) {
           ending.delete(id);
           owed.unhold();
         }
-        return;
+        return false;
       }
       await pause(END_RETRY_MS);
     }
@@ -526,8 +526,8 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   const said = T.repeat !== null || pyStrip(trimReply(words, T.rec.names.char, T.rec.names.user)) !== "";
   const error = result.kind === "error" ? result.error : null;
   // Its line heard how it failed, but for an error of this page's own as it read the reply.
-  const letGo = deferred();
-  const turn = () => letGo.promise.then(() => root.became(T.id, T.rec.run_id));
+  const letGo = deferred<boolean>();
+  const turn = () => letGo.promise.then((mine) => root.became(T.id, T.rec.run_id, mine));
   T.call?.ended({ stopped: result.kind === "stopped", wrote: body !== "", cut: T.repeat !== null, error: error ?? undefined, turn });
   const stop = result.kind === "done" ? result.stop : null;
   const continues = T.rec.mode === "continue";
@@ -912,7 +912,7 @@ async function takeBack(id: string, seen: TurnRecord, stopped: boolean, began: n
   // `stopped`: its call is ended there and then, whatever came of it.
   const done = (last: TurnRoot["last"] = null, call: Recording | null = null, stopped = false) => {
     const released = releaseUntil(id, rec.run_id, last);
-    if (stopped) call?.ended({ stopped, turn: () => released.then(() => root.became(id, rec.run_id)) });
+    if (stopped) call?.ended({ stopped, turn: () => released.then((mine) => root.became(id, rec.run_id, mine)) });
     endSession(rec.session, call);
   };
   // Nothing says what the reply is written on until the session is kept: the page went before it
