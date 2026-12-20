@@ -196,6 +196,84 @@ for (const locale of [...LOCALES, "es"] as const) {
   });
 }
 
+// Names as people type them: one long word, a long word of German, an ordinary one, and emoji.
+const BOX_NAMES = ["Abcdefghij".repeat(4), "Donaudampfschifffahrtsgesellschaftskapitän", "Morrigan", "\u{1F409}\u{1F319}\u{2728}"];
+
+/** What does not fit in the window open on the page: the window wider than its box, then what
+ *  `misfits` finds in it. The window's title is left out: it is the name, which it breaks anywhere,
+ *  on purpose, where its language has no syllable to cut it at. */
+async function boxMisfits(page: Page): Promise<string[]> {
+  const panel = page.locator("dialog[open] .panel");
+  const title = (await page.locator("dialog[open] h2").textContent()) ?? "";
+  const [needed, room] = await panel.evaluate((el) => [el.scrollWidth, el.clientWidth]);
+  const found = needed > room ? [`the window is ${needed}px wide in ${room}`] : [];
+  for (const line of await misfits(page, "dialog[open]", { words: true, syllables: true })) {
+    if (!title.split(" ").some((word) => line.startsWith(`"${word}" broken`))) found.push(line);
+  }
+  return found;
+}
+
+/** Whether `what` stands beside the portrait at the start of its row, rather than under it: past the
+ *  window's left edge. */
+async function besidePortrait(page: Page, what: Locator): Promise<boolean> {
+  const edge = await page.locator("dialog[open] .panel").evaluate((el) =>
+    el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft));
+  return (await what.boundingBox())!.x > edge + 40;
+}
+
+for (const locale of [...LOCALES, "es"] as const) {
+  test(`the box that edits a persona fits a phone at either text size, whatever the name, in ${locale}`, async ({ context, request }) => {
+    const before: { id: string; is_default: boolean }[] = await (await request.get(`${API}/api/personas`)).json();
+    const made: string[] = [];
+    for (const name of BOX_NAMES) {
+      made.push((await (await request.post(`${API}/api/personas`, { data: { name, description: "Made by a test of large text." } })).json()).id);
+    }
+    const say = (key: string) => t(key, undefined, locale);
+    try {
+      await onEachPhone(context, locale, async (page, at) => {
+        await page.goto("/#/personas");
+        const main = page.locator("main");
+        // A new one first, then each of them, its delete button beside its save. An ordinary name
+        // may be another test's persona's too: either box is the same.
+        const boxes = [{ name: "", open: () => main.getByRole("button", { name: say("personas.newPersona"), exact: true }).click() },
+          ...BOX_NAMES.map((name) => ({ name, open: () => main.getByRole("button").filter({ has: page.getByRole("heading", { name, exact: true }) }).first().click() }))];
+        for (const { name, open } of boxes) {
+          await open();
+          const box = page.locator("dialog[open]");
+          await expect(box.getByRole("button", { name: say("common.save"), exact: true })).toBeVisible();
+          if (name) await expect(box.getByRole("button", { name: say("common.delete"), exact: true })).toBeVisible();
+          await settled(page);
+          // Saving stays on the right, under deleting as beside it, and never touches it.
+          const [save, edge, apart] = await box.getByRole("button", { name: say("common.save"), exact: true }).evaluate((el) => {
+            const own = el.getBoundingClientRect();
+            const other = el.previousElementSibling!.getBoundingClientRect();
+            return [own.right, el.parentElement!.getBoundingClientRect().right, Math.max(own.left - other.right, own.top - other.bottom)];
+          });
+          expect.soft(save, `the save button ${at}`).toBeCloseTo(edge, 0);
+          if (name) expect.soft(apart, `the save button against the delete button ${at}`).toBeGreaterThanOrEqual(4);
+          const field = box.getByLabel(say("personas.nameLabel"), { exact: true });
+          // At the usual size the name is typed beside the portrait, as it always was.
+          if (at.endsWith("root 16px")) {
+            expect.soft(await besidePortrait(page, field), `the name's field beside the portrait ${at}`).toBe(true);
+          }
+          // An ordinary name is read whole in its field.
+          if (name === "Morrigan") {
+            const [needed, room] = await field.evaluate((input) => [input.scrollWidth, input.clientWidth]);
+            expect.soft(needed, `"${name}" in its field ${at}`).toBeLessThanOrEqual(room);
+          }
+          expect.soft(await boxMisfits(page), `${name.slice(0, 4) || "a new persona"} ${at}`).toEqual([]);
+          await page.keyboard.press("Escape");
+          await expect(box).toHaveCount(0);
+        }
+      });
+    } finally {
+      for (const id of made) await request.delete(`${API}/api/personas/${id}`);
+      const usual = before.find((persona) => persona.is_default);
+      if (usual) await request.put(`${API}/api/personas/${usual.id}`, { data: { is_default: true } });
+    }
+  });
+}
+
 /** The start page's title: none of its words is cut, and nothing of it runs past its column. */
 async function titleWhole(page: Page, locale: string, at: string) {
   await page.goto("/#/");
