@@ -17,6 +17,18 @@ const choose = (page: Page, files: ReturnType<typeof parts>, locale = "en") => s
 /** Goes to another screen without loading the page again, as a link of it does. */
 const go = (page: Page, route: string) => page.evaluate((to) => { location.hash = to; }, `#${route}`);
 
+/** Presses the control of the section that has these words as soon as it is there, as the second press of a
+ *  double tap does. Begun before what makes it come. */
+const pressedAtOnce = (page: Page, words: string) => page.evaluate((words) => new Promise<void>((done) => {
+  const look = () => {
+    const next = [...document.querySelectorAll<HTMLElement>("[data-import] button, [data-import] a")].find((one) => one.textContent === words);
+    if (!next) return void requestAnimationFrame(look);
+    next.click();
+    setTimeout(done, 100);
+  };
+  look();
+}), words);
+
 /** Presses a control that hears nothing in the first moments of its step. */
 async function press(control: Locator, after: () => Promise<unknown>): Promise<void> {
   await expect(async () => {
@@ -86,7 +98,10 @@ test("both parts of an export are sent, what they bring is read, and a yes adds 
   await expect(section(page).locator("[data-shortfall]")).toContainText("1 conversation could not be read in full");
   expect(await had(request), "nothing comes before the yes").toEqual(before);
 
+  const second = pressedAtOnce(page, t("settings.import.see"));
   await press(button(page, "confirm"), () => expect(spoken(page)).toHaveText(t("settings.import.done"), { timeout: 3000 }));
+  await second;
+  await expect(page, "a link is as deaf as a button then").toHaveURL(/#\/settings$/);
   expect(await region!.evaluate((node) => node.textContent), "the same region from the start on").toBe(t("settings.import.done"));
   await expect(section(page)).toContainText("Added: 2 characters, 2 personas, 3 conversations");
   // What Settings had read already is read again.
@@ -119,15 +134,7 @@ test("the same export again brings nothing, and one thing changed since comes as
   // comes as soon as it is there opens no picker.
   let picking = false;
   page.on("filechooser", () => (picking = true));
-  const second = page.evaluate((name) => new Promise<void>((done) => {
-    const look = () => {
-      const next = [...document.querySelectorAll<HTMLElement>("[data-import] button")].find((one) => one.textContent === name);
-      if (!next) return void requestAnimationFrame(look);
-      next.click();
-      setTimeout(done, 100);
-    };
-    look();
-  }), t("settings.import.choose"));
+  const second = pressedAtOnce(page, t("settings.import.choose"));
   await press(section(page).getByRole("button", { name: t("common.close") }), () => expect(button(page, "choose")).toBeVisible({ timeout: 300 }));
   await second;
   expect(picking).toBe(false);

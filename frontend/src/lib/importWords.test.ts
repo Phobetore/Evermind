@@ -77,6 +77,8 @@ describe("what is said of an import that was refused, or that failed", () => {
   test("a name written right to left leaves the sentence around it where it is", () => {
     const sentence = importFailure(new DataError("", { kind: "import_not_evermind", params: { file: 1 } }), translatorFor("en", "http"), "en", [{ name: "קובץ.zip", size: 12 }]);
     expect(sentence).toContain("\u2068קובץ.zip\u2069");
+    const mixed = importFailure(new DataError("", { kind: "import_mixed", params: { file: 1 } }), translatorFor("en", "http"), "en", [{ name: "קובץ.evermind", size: 12 }]);
+    expect(mixed).toContain("\u2068קובץ.evermind\u2069");
     const damaged = importFailure(new DataError("", { kind: "import_damaged", params: { what: "persona", name: "דן" } }), translatorFor("en", "http"), "en", []);
     expect(damaged).toContain("\u2068דן\u2069");
   });
