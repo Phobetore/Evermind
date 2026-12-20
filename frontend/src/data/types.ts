@@ -271,6 +271,75 @@ export interface PreparedExport extends ExportReport {
   parts: { blob: Blob; filename: string; bytes: number }[];
 }
 
+/** How many of each kind an import brings, or brought. */
+export interface ImportCounts {
+  characters: number;
+  personas: number;
+  conversations: number;
+  ways: number;
+  messages: number;
+  facts: number;
+  images: number;
+}
+
+/** An import that was written. */
+export interface ImportDone {
+  id: string;
+  exported_at: string;
+  imported_at: string;
+  counts: ImportCounts;
+}
+
+/** Of one kind: what comes for the first time, what came before and has not changed, which does not
+ *  come, and what has changed, which comes as copies. */
+export interface ImportFates { new: number; same: number; copies: number }
+
+/** What has pieces missing: how many, and the first of them by their names. */
+export interface ImportIncomplete<Named> { count: number; named: Named[] }
+
+/** What an import brings, read before a person says yes. A name is on one line and has 80 characters
+ *  at the most. */
+export interface ImportPreview {
+  exported_at: string;
+  /** The last import done from the same storage. */
+  last_import: Omit<ImportDone, "id"> | null;
+  characters: ImportFates;
+  personas: ImportFates;
+  conversations: ImportFates;
+  ways: ImportFates;
+  messages: number;
+  facts: number;
+  images: number;
+  images_missing: number;
+  incomplete: {
+    characters: ImportIncomplete<{ name: string }>;
+    /** `name`: its title, "" without one. */
+    conversations: ImportIncomplete<{ name: string; character: string; versions_lost: boolean }>;
+  };
+  /** How many conversations that come have no persona, and are played here as the one marked here. */
+  played_as: { persona: string; conversations: number } | null;
+  /** The settings of the files that are not taken, and those that are, as there was none here: by
+   *  name, and only those there are. */
+  settings_kept: Partial<Record<
+    "global_instructions" | "auto_memory" | "default_play_style" | "default_persona" | "built_in_ways", number
+  >>;
+  settings_taken: Partial<Record<"global_instructions" | "default_persona", number>>;
+  bytes: number;
+}
+
+/** Where an import is. The last three states are ends. */
+export interface ImportState {
+  id: string;
+  state: "checking" | "ready" | "writing" | "done" | "failed" | "cancelled";
+  /** In bytes of the files. */
+  read: number;
+  total: number;
+  preview: ImportPreview | null;
+  done: ImportDone | null;
+  /** Why it was not written. Its `params` may hold names. */
+  error: { error: string; kind: string; params?: Record<string, number | string> } | null;
+}
+
 export interface BenchmarkResult {
   ok: boolean;
   detail?: string;

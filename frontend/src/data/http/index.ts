@@ -7,11 +7,12 @@ import type { DataSource } from "../contract";
 import { device } from "./device";
 import { readEvents } from "./events";
 import { request, send } from "./request";
+import { sendForm } from "./sendForm";
 import { zoneOfDevice } from "./zone";
 import type {
   AiSaved, Asking, AssistInput, AssistState, BenchmarkResult, CharacterInput, ConsolidateResult,
-  ConversationInput, ConversationPatch, Cut, ExtractResult, LoreEntryInput, ModelsCreate, ModelUpdate,
-  OriginalCard, PersonaInput, PortraitSizes, SavedRef, ServiceDraft, ServiceUpdate, SheetForm, SpendingQuery,
+  ConversationInput, ConversationPatch, Cut, ExtractResult, ImportDone, ImportState, LoreEntryInput, ModelsCreate,
+  ModelUpdate, OriginalCard, PersonaInput, PortraitSizes, SavedRef, ServiceDraft, ServiceUpdate, SheetForm, SpendingQuery,
   StoredCard, TurnRequest,
 } from "../types";
 import { DataError } from "../errors";
@@ -270,6 +271,22 @@ export const data: DataSource = {
         `api/spending?${inZone({ before: q.before, dry_run: q.dryRun ? 1 : undefined })}`),
     forget: (cut: "conversation" | "card", key: string) =>
       post<{ forgotten: number }>("api/spending/forget", { cut, key }),
+  },
+
+  // Past the cache: where an import is changes by itself.
+  restore: {
+    place: (size: number, asking?: Asking) => fresh<void>(`api/imports/place?size=${size}`, asking),
+    async send(files: readonly File[], labels: Record<string, string>, onProgress, signal: AbortSignal) {
+      const form = new FormData();
+      form.append("labels", JSON.stringify(labels));
+      for (const file of files) form.append("files", file);
+      return (await sendForm("api/imports", form, onProgress, signal)).json();
+    },
+    state: (id: string, asking?: Asking) => fresh<ImportState>(`api/imports/${seg(id)}`, asking),
+    confirm: (id: string, asking?: Asking) =>
+      request<ImportState>(`api/imports/${seg(id)}/confirm`, { method: "POST" }, asking),
+    cancel: (id: string, asking?: Asking) => del(`api/imports/${seg(id)}`, asking),
+    done: (asking?: Asking) => fresh<ImportDone[]>("api/imports", asking),
   },
 
   access: {

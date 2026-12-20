@@ -5,9 +5,9 @@ import type {
 } from "@/types";
 import type {
   AiSaved, Asking, AssistInput, AssistState, BenchmarkResult, CharacterInput, ConsolidateResult,
-  ConversationInput, ConversationPatch, Cut, ExportProgress, ExtractResult, LoreEntryInput, ModelsCreate, ModelUpdate,
-  OriginalCard, PersonaInput, PortraitSizes, PreparedExport, SavedRef, ServiceDraft, ServiceUpdate, SheetForm,
-  SpendingQuery, StoredCard, TurnRequest,
+  ConversationInput, ConversationPatch, Cut, ExportProgress, ExtractResult, ImportDone, ImportState, LoreEntryInput,
+  ModelsCreate, ModelUpdate, OriginalCard, PersonaInput, PortraitSizes, PreparedExport, SavedRef, ServiceDraft,
+  ServiceUpdate, SheetForm, SpendingQuery, StoredCard, TurnRequest,
 } from "./types";
 
 /** A few words kept on this device and nowhere else. It never throws: a store that cannot keep
@@ -34,8 +34,8 @@ export interface DeviceStore {
 
 /** Everything the interface asks of where its data lives. An edition brings one of these; the
  *  interface never learns whether it is a server across the network or something else.
- *  `connections`, `access`, `updates`, `spending` and `backup` are the five things an edition may
- *  not have: the interface asks before it draws any of them. */
+ *  `connections`, `access`, `updates`, `spending`, `backup` and `restore` are the six things an
+ *  edition may not have: the interface asks before it draws any of them. */
 export interface DataSource {
   /** Which edition this is: the self-hosted server, or the app on Anna. */
   readonly edition: "http" | "anna";
@@ -244,6 +244,29 @@ export interface DataSource {
      *  reason; it gives every file or none. The files are in the page's memory, and go with what is
      *  given back: a download is the caller's to start, on the person's tap. */
     prepare(onProgress: (at: ExportProgress) => void, signal: AbortSignal): Promise<PreparedExport>;
+  };
+
+  /** Brings in the files a `backup` made (docs/EXPORT-FORMAT.md, "Importing over the API"). One import
+   *  at a time, and it outlives the page: nothing is written before `confirm`. Absent where there is
+   *  nothing to bring in from elsewhere. */
+  restore?: {
+    /** Refuses what `send` would refuse of files of that many bytes: asked first, as a browser reads no
+     *  refusal before it has sent them all. Refused because another import is not finished, the error's
+     *  `id` is that one's, once its files are there. */
+    place(size: number, asking?: Asking): Promise<void>;
+    /** `labels`: the names of the built-in ways in the language of the page, by their ids. `onProgress`
+     *  is told of the bytes sent. `signal` stops it, and it then rejects with the signal's reason. */
+    send(
+      files: readonly File[], labels: Record<string, string>,
+      onProgress: (sent: number, total: number) => void, signal: AbortSignal,
+    ): Promise<{ id: string }>;
+    state(id: string, asking?: Asking): Promise<ImportState>;
+    /** Has it written; where it is then. Said twice, it is the same yes. */
+    confirm(id: string, asking?: Asking): Promise<ImportState>;
+    /** Gives it up, as long as it was not confirmed: nothing is left of it. */
+    cancel(id: string, asking?: Asking): Promise<void>;
+    /** Those that were done, the last one first. */
+    done(asking?: Asking): Promise<ImportDone[]>;
   };
 
   access?: {
