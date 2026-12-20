@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { ExportProgress, PreparedExport } from "@/data";
+import { translate } from "@/i18n/translate";
 
 const downloaded: [Blob, string][] = [];
 vi.mock("@/lib/utils", () => ({ downloadBlob: (blob: Blob, filename: string) => void downloaded.push([blob, filename]) }));
@@ -207,6 +208,23 @@ describe("the files of a page", () => {
     };
     expect(await questions(3, [1, 1, 0, 2, 2])).toEqual(["lost 3", "lost 2", "lost 2", "lost 1", "look 3", "look 3"]);
     expect(await questions(1, [0])).toEqual(["lostFile 1", "look 1"]);
+    // The question itself is of all of them, whether some were asked for or none.
+    const { getBackup, downloadPart, whatIsAsked } = await ready(3);
+    const t = (key: string, vars?: Record<string, string | number>) => translate("en", key, vars);
+    const asked = () => {
+      const now = getBackup();
+      if (now.step !== "ready") throw new Error(now.step);
+      return [whatIsAsked(now, "drop", t), whatIsAsked(now, "again", t).question];
+    };
+    expect(asked()).toEqual([
+      { question: "Remove these files?", details: "3 parts have not been downloaded yet, and will be gone. Your stories stay as they are." },
+      "Prepare the export again?",
+    ]);
+    downloadPart(1);
+    downloadPart(0);
+    expect(asked()[0]).toEqual({
+      question: "Remove these files?", details: "1 part has not been downloaded yet, and will be gone. Your stories stay as they are.",
+    });
   });
 
   test("what they hold is never in what the page draws from, which a screen keeps after they are let go", async () => {

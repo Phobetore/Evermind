@@ -209,6 +209,8 @@ describe("the export of everything, in Settings", () => {
       "1 partie n'a pas encore été téléchargée, et ne sera plus là. Vos histoires, elles, ne changent pas.",
       "2 parties n'ont pas encore été téléchargées, et ne seront plus là. Vos histoires, elles, ne changent pas.",
     ]);
+    expect([1, 3].map((n) => said("en", "dropAsk", n))).toEqual(["Remove this file?", "Remove these files?"]);
+    expect([1, 3].map((n) => said("de", "dropAsk", n))).toEqual(["Diese Datei entfernen?", "Diese Dateien entfernen?"]);
     expect([1, 3].map((n) => said("en", "look", n))).toEqual([
       "This file will be gone. First check that it is in your downloads: if it is not, you will have to prepare everything again.",
       "These 3 files will be gone. First check that they are all in your downloads: if one is missing, you will have to prepare everything again.",
@@ -296,6 +298,10 @@ describe("what an export says of what is not whole", () => {
       const read = names(drawn(locale));
       expect(read).toEqual(["Juno", "Vane", ...inOrder(untitled), ...inOrder(untitled)]);
     }
+    // In the order of each language: Spanish has a letter after n.
+    dropBackup();
+    await ready(whole(1, { writing: ["ñu", "nz", "oa"].map((title, n) => ({ id: `c${n}`, title, character: "" })) }));
+    expect(["en", "es"].map((locale) => names(drawn(locale as Locale)))).toEqual([["ñu", "nz", "oa"], ["nz", "ñu", "oa"]]);
   });
 
   test("it is announced with the file, and told before where to take it", async () => {

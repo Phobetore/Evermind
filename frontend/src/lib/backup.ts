@@ -4,6 +4,7 @@
  *  until they are done with them. One at a time. */
 import { useSyncExternalStore } from "react";
 import type { DataSource, ExportProgress, ExportReport } from "@/data";
+import type { Translate } from "@/i18n/I18nProvider";
 import { downloadBlob } from "@/lib/utils";
 
 export type BackupSource = NonNullable<DataSource["backup"]>;
@@ -80,6 +81,13 @@ export function askedBefore({ files, asked }: Extract<Backup, { step: "ready" }>
   const never = parts - asked.length;
   if (never === 0) return { key: "look", count: parts };
   return { key: parts === 1 ? "lostFile" : "lost", count: never };
+}
+
+/** What a person is asked before `action` lets the files go: a question of them all, however many were asked
+ *  for, and what is said under it. */
+export function whatIsAsked(ready: Extract<Backup, { step: "ready" }>, action: "again" | "drop", t: Translate) {
+  const { key, count } = askedBefore(ready);
+  return { question: t(`settings.export.${action}Ask`, { count: ready.files.parts.length }), details: t(`settings.export.${key}`, { count }) };
 }
 
 export function stopBackup(): void {

@@ -4,7 +4,7 @@ import { useI18n } from "@/i18n/I18nProvider";
 import type { Translate } from "@/i18n/I18nProvider";
 import { useT } from "@/i18n/useT";
 import {
-  askedBefore, downloadPart, dropBackup, prepareBackup, stopBackup, useBackup, type Backup, type BackupSource,
+  downloadPart, dropBackup, prepareBackup, whatIsAsked, stopBackup, useBackup, type Backup, type BackupSource,
 } from "@/lib/backup";
 import { describeError } from "@/lib/errors";
 import { clockTime, fileSize } from "@/lib/utils";
@@ -23,10 +23,8 @@ export function ExportSection({ backup }: { backup: BackupSource }) {
 
   /** Does it once the person agreed to have the files no more. */
   async function without(ready: Extract<Backup, { step: "ready" }>, action: "again" | "drop", act: () => void) {
-    const { key, count } = askedBefore(ready);
-    const yes = await confirm(t(`settings.export.${action}Ask`, { count: ready.files.parts.length }), {
-      action: t(`settings.export.${action}`), danger: true, details: <p>{t(`settings.export.${key}`, { count })}</p>,
-    });
+    const { question, details } = whatIsAsked(ready, action, t);
+    const yes = await confirm(question, { action: t(`settings.export.${action}`), danger: true, details: <p>{details}</p> });
     if (!yes) return;
     keepFocus();
     act();
