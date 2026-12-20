@@ -105,8 +105,9 @@ function SpendingView() {
   const [per, setPer] = useState<Period>(asked);
   const [cut, setCut] = useState<Cut>(() => (addressCut !== null && CUTS.includes(addressCut) ? addressCut : "model"));
   const [model, setModel] = useState<Chosen | null>(null);
-  // Each answer with the question it answers: one of another period or AI is never shown as this one's.
-  const [answer, setAnswer] = useState<{ period: string; model: string; summary: Spending } | null>(null);
+  // Each answer with the question it answers: one of another period or AI, or of before everything was read
+  // again, is never shown as this one's.
+  const [answer, setAnswer] = useState<{ period: string; model: string; reads: number; summary: Spending } | null>(null);
   // A failure is `again` once anything is asked after it, until that is answered: no amount comes
   // back in its place, and no error stays in sight.
   const [failure, setFailure] = useState<{ query: string; error: unknown; again?: boolean } | null>(null);
@@ -155,12 +156,12 @@ function SpendingView() {
     spending.summary(asking).then(
       (found) => {
         if (mine !== answered.current) return;
-        setAnswer({ period, model: modelId, summary: found });
+        setAnswer({ period, model: modelId, reads, summary: found });
         setFailure(null);
       },
       (error) => mine === answered.current && setFailure({ query, error }),
     );
-  }, [spending, from, to, modelId, period, query]);
+  }, [spending, from, to, modelId, period, query, reads]);
   useEffect(() => {
     read();
   }, [read, reads]);
@@ -203,9 +204,11 @@ function SpendingView() {
     read();
   }
 
-  /** Everything read again, today included: after a clear or a price that filled earlier calls. */
+  /** Everything read again, today included: after a clear or a price that filled earlier calls. What was shown
+   *  waits in its room meanwhile, as for another period: it may be what was just cleared. */
   const readAgain = useCallback(() => {
     askAgain();
+    setRoom((before) => ({ all: allBox.current?.offsetHeight ?? before.all, list: listBox.current?.offsetHeight ?? before.list }));
     setReads((n) => n + 1);
     setToday(new Date());
   }, [askAgain]);
@@ -326,7 +329,7 @@ function SpendingView() {
   const said = failed && !failed.again ? failed : null;
   // The answer of the period shown, whichever AI the lists are narrowed to: none while another
   // period is asked, or this one failed when read again.
-  const current = answer && answer.period === period && !(failed !== null && answer.model === modelId) ? answer.summary : null;
+  const current = answer && answer.period === period && answer.reads === reads && !(failed !== null && answer.model === modelId) ? answer.summary : null;
   const money = (cost: number, unpriced = 0) =>
     moneyText({ cost, unpriced, currency: summary?.currency ?? "USD" }, "total", locale, t);
   // A part of the total, which says "nothing" for nothing, never "$0".
@@ -348,8 +351,8 @@ function SpendingView() {
   } else {
     const shown = answer.summary;
     const empty = shown.calls === 0;
-    // Another period asked, or this one read again and failed: none of these amounts is its own.
-    const periodWaits = answer.period !== period || (failed !== null && answer.model === modelId);
+    // Another period asked, everything read again, or this one read again and failed: none of these amounts is its own.
+    const periodWaits = answer.period !== period || answer.reads !== reads || (failed !== null && answer.model === modelId);
     const listWaits = !periodWaits && answer.model !== modelId;
     const free = model !== null && (shown.free.some(([id]) => id === model.id)
       || (model.free && !shown.models.some(([id]) => id === model.id)));

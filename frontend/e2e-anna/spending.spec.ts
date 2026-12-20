@@ -438,6 +438,30 @@ test("a conversation whose messages take less than they did says so, and gives n
   await expect(detail).toContainText("Each message sends the reread story again: the longer it grows, the more Energy a message takes.");
 });
 
+test("once a clear is over, the period shows that it is read again, and none of what was cleared", async ({ page }) => {
+  await conversationSpent(page, 3);
+  await open(page, "/spending?per=30");
+  const total = page.locator("[data-total]");
+  await expect(total).toContainText("Energy");
+  const sheet = page.getByRole("dialog");
+  await page.getByRole("button", { name: "Clear the history…" }).click();
+  await sheet.getByRole("radio", { name: "Everything" }).click();
+  await expect(sheet).toContainText("12 calls, from");
+  // What the period lists, a month at a time, is not answered until released: the clear itself goes on.
+  await page.evaluate(() => {
+    const held = window as unknown as { released?: () => void };
+    const wait = new Promise<void>((resolve) => (held.released = resolve));
+    window.evermindFake!.host.beforeCall = (call, key) => (call === "list" && /^spend\/\d{4}-\d\d-$/.test(key) ? wait : undefined);
+  });
+  await sheet.getByRole("button", { name: "Clear", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("History cleared: 12 calls.");
+  await expect(page.locator("main [aria-busy=true]")).toContainText("Loading…");
+  await expect(total).toHaveCount(0);
+  await expect(page.locator("[data-cut-list]")).toHaveCount(0);
+  await released(page);
+  await expect(total).toHaveText("0 Energy");
+});
+
 test("a clear is held until it is over, then says what went", async ({ page }) => {
   await conversationSpent(page, 3);
   await open(page, "/spending");
