@@ -108,6 +108,13 @@ function inOrder(value: unknown): unknown {
 /** Plays one seed. The clock, the timers and the ids drawn are the storm's until the test puts them back. */
 export async function spendStorm(seed: number, trace: (said: string) => void = () => {}): Promise<Told> {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: START });
+  // A timer of a page runs within the operation that set it, as the runtime carries it: the fake clock calls it from the
+  // storm, which belongs to none. Set once the timers are faked, and gone with them.
+  const fake = globalThis.setTimeout;
+  globalThis.setTimeout = ((callback: (...args: unknown[]) => void, ms?: number, ...args: unknown[]) => {
+    const its = doing.getStore();
+    return fake(() => (its ? doing.run(its, () => callback(...args)) : callback(...args)), ms);
+  }) as typeof setTimeout;
   const rng = prng(seed);
   const ids = prng(seed ^ 0x5bd1e995);
   // Drawn apart: a storage found full changes nothing of the storm before it.
@@ -264,8 +271,8 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
   const called: Called[] = [];
   /** The ends each page asked for, by page and call, and how many clears were noted by then. */
   const endsAsked = new Map<string, { line: Line; at: number }[]>();
-  /** Whether a page may take away the line of a call, or leave it nowhere: she asked to end it, and a clear noted after
-   *  that covers its day, as it would have taken it had the end landed before it. */
+  /** Whether a page may take away the line of a call: she asked to end it, and a clear noted after that covers its
+   *  day, as it would have taken it had the end landed before it. */
   const goesWithAClear = (page: Actor, id: string) => endsAsked.get(`${page.name} ${id}`)
     ?.some(({ line, at }) => noted.slice(at).some(({ all, part }) => all !== undefined || (part !== undefined && line.day < part.before))) ?? false;
   const forgotten: { id: string; key: string }[] = [];
@@ -565,7 +572,7 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
     const here = at(call.id).map(({ key, root }) => ({ key, line: root.lines[call.id] }));
     const short = call.id.slice(0, 4);
     if (!here.length) {
-      if (cleared.has(call.id) || call.ends.some((page) => goesWithAClear(page, call.id))) continue;
+      if (cleared.has(call.id)) continue;
       if (leftSo(call)) continue;
       if (firstLanded.has(call.id) || wanted(call) || alive(call.by)) wrong(`I1 ${short} is nowhere`);
       continue;

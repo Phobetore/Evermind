@@ -636,8 +636,6 @@ export class Books {
     // Its own page puts it down again as it ends, unless it had.
     const { cleared } = call;
     if (cleared && (cleared.ended || !call.ends.some(({ how, order }) => !how.over && order > cleared.order))) return "cleared";
-    // Its end, refused, went with a clear noted after it.
-    if (call.ends.some(({ by }) => this.goesWithAClear(by, call.id))) return "cleared";
     return call.landed === null || cleared ? this.whyUnwritten(call, true) : null;
   }
 

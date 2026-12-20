@@ -755,6 +755,55 @@ describe("answers lost and a storage that fails", () => {
     expect(await counted(store)).toBe(1);
   });
 
+  test("nor one whose line is nowhere yet, its beginning still on its way: that would land after it, and count an hour on", async () => {
+    slowClock();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    const line = begun("a1");
+    hang(page, "set", (key) => key.startsWith("spend/"));
+    void page.spend.begin(line);
+    await settled();
+    let down = true;
+    page.before = (call) => {
+      if (down) page.host.failNext(call, "transport");
+    };
+    let ending: Promise<Line | null> | null = page.spend.end(over(line));
+    void ending.then(() => (ending = null));
+    while (ending) await pass(1_000);
+    expect(page.spend.owes()).toBe(true);
+    await (await openPage(store)).spend.clear(null);
+    down = false;
+    // Its key held by the beginning that hangs, it goes under another of the page's within a minute.
+    await pass(2 * 60_000);
+    expect(lineIn(await kept(store), "a1").map(({ outcome }) => outcome)).toEqual(["whole"]);
+  });
+
+  test("an end owed of a call taken over that a clear made since took is not written again, though its device's clock is hours ahead", async () => {
+    slowClock();
+    const store = new FakeStore();
+    const first = await openPage(store);
+    const line = begun("a1");
+    await first.spend.begin(line);
+    await first.spend.end(over(line));
+    const page = await openPage(store, { skew: 2 * HOUR });
+    // It knows the host's time, as a page that has written anything does.
+    await page.clock.serverTime();
+    let down = true;
+    page.before = (call) => {
+      if (down) page.host.failNext(call, "transport");
+    };
+    // As that page tells it: begun two hours later than the clear, by its clock.
+    let ending: Promise<Line | null> | null = page.spend.end(over({ ...line, started_at: instant(Date.now() + 2 * HOUR) }), { over: true });
+    void ending.then(() => (ending = null));
+    while (ending) await pass(1_000);
+    expect(page.spend.owes()).toBe(true);
+    await first.spend.clear(null);
+    down = false;
+    await pass(25_000);
+    expect(lineIn(await kept(store), "a1")).toEqual([]);
+    expect(page.spend.owes()).toBe(false);
+  });
+
   test("nor does one go with a clear of the days before its own, made since, though everything was cleared before it ended", async () => {
     slowClock();
     const store = new FakeStore();

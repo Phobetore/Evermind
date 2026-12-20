@@ -411,16 +411,20 @@ async function clearedSinceRefused({ day }: Line, at: number | null): Promise<bo
   return all === since || (part?.at === since && day < part.before);
 }
 
-/** Takes a call's line away from the key that holds it, ended or not, as a clear takes one that is over. */
-async function takeAway(line: Line): Promise<void> {
+/** Takes a call's line away from the key that holds it, ended or not, as a clear takes one that is over. Whether it
+ *  was found: one whose beginning is still on its way would land after, left running, and count an hour on. */
+async function takeAway(line: Line): Promise<boolean> {
   const at = await keyOf(line, true);
-  if (!at) return;
+  if (!at) return false;
+  let found = false;
   await orNone(kv.update<DayRoot>(at.key, (root) => {
-    if (!root?.lines[line.id]) return undefined;
+    found = !!root?.lines[line.id];
+    if (!root || !found) return undefined;
     const lines = { ...root.lines };
     delete lines[line.id];
     return { ...root, lines };
   }, { meta: sumsOf, turn: TURN_MS }), null);
+  return found;
 }
 
 /** Writes the end owed for a call in the place of its beginning, or under a key of this page when that one is
@@ -430,9 +434,11 @@ async function settled(id: string): Promise<Line | null> {
   const end = owed.get(id);
   if (!end) return null;
   const { line, how } = end;
-  // Refused until a clear covered it: it goes with that clear, as it would have had it landed.
-  if (refusedAt.has(id) && (await clearedSinceRefused(line, refusedAt.get(id)!))) {
-    await takeAway(line);
+  // Refused until a clear covered it: it goes with that clear, as it would have had it landed. Found nowhere, one of
+  // this page is written as any other, as a beginning still on its way would land after it, and count; one it takes
+  // over is left so, as it is when a clear covers it since it began (wasCleared).
+  const covered = refusedAt.has(id) && (await clearedSinceRefused(line, refusedAt.get(id)!));
+  if (covered && (await takeAway(line))) {
     for (const some of [landed, tried, sent, refusedAt]) some.delete(id);
     ended.add(id);
     heldWrong();
@@ -440,7 +446,7 @@ async function settled(id: string): Promise<Line | null> {
     return null;
   }
   let standing = await inPlace(line, how);
-  const left = standing === null && (how.begun || (await wasCleared(line, how)));
+  const left = standing === null && (how.begun || (covered && how.over === true) || (await wasCleared(line, how)));
   if (!left) standing ??= await put(line, "ended", how);
   if (standing) landed.set(id, standing.key);
   else landed.delete(id);
