@@ -746,7 +746,7 @@ test("a card's deletion that ends once its window was left takes her from the ga
     const { host } = window.evermindFake!;
     let gone = false;
     host.beforeCall = (call, key) => {
-      if (call === "delete" && key.startsWith("char/")) gone = true;
+      if (call === "set" && key.startsWith("char/")) gone = true;
       else if (gone && call === "list" && key === "char/") return new Promise(() => {});
     };
   });
