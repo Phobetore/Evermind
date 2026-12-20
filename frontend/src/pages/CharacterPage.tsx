@@ -84,8 +84,8 @@ function CharacterDetail({ id }: { id: string }) {
 
   // Her deletion, or that of one of her conversations, goes on though its window is left.
   useEffect(() => onTaken((what) => what.kind === "card" && what.id === id, ({ kind, refused }) => {
+    if (refused.length) setFavoriteFailure(refused[refused.length - 1]);
     if (kind === "history") return;
-    if (refused) setFavoriteFailure(refused);
     if (kind === "card") data.characters.get(id).then(received, (error) => setFailure({ error }));
     readConversations();
   }), [id, readConversations, received]);

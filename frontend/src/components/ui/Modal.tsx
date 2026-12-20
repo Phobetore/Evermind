@@ -1,4 +1,5 @@
 import { useT } from "@/i18n/useT";
+import { closedByBrowser } from "@/lib/dialog";
 import { clsx } from "clsx";
 import { X } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -52,6 +53,7 @@ export function Modal({
         e.preventDefault();
         onClose();
       }}
+      onClose={() => closedByBrowser(dialog.current, onClose)}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
       // Its margin to the screen's edges in px, as the close button's sides and cross: under very large
       // text, in rem they took the title half the window's width, and cut its words where they ran out

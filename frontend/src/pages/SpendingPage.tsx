@@ -5,7 +5,7 @@ import { LargeAmount } from "@/components/spending/LargeAmount";
 import { LineDetail, Sources } from "@/components/spending/LineDetail";
 import { choiceClass, Periods } from "@/components/spending/Periods";
 import { Said } from "@/components/spending/Said";
-import { held, HELD, Working } from "@/components/ui/Held";
+import { held, WORKING, Working } from "@/components/ui/Held";
 import { LoadFailure } from "@/components/ui/LoadFailure";
 import { data, type Cut, type SpendingQuery } from "@/data";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -28,6 +28,12 @@ const WIDE = "(min-width: 64rem)";
 /** Long enough to read a line, as the conversation's own toasts. */
 const TOAST_MS = 4200;
 const CUTS: Cut[] = ["model", "card", "conversation", "use"];
+
+/** The page scrolls inside <main>. */
+function toTop() {
+  document.querySelector("main")?.scrollTo(0, 0);
+  window.scrollTo(0, 0);
+}
 
 /** Whether the entry before this one is the app's own. The router numbers the entries it makes from
  *  the tab's first one of the app (`idx` 0), and an entry replaced keeps its number: a replaced
@@ -110,10 +116,19 @@ function SpendingView() {
   const [hint, setHint] = useState<Opened | null>(null);
   const [clearing, setClearing] = useState(false);
   const [toast, setToast] = useState<{ text: string; at: number } | null>(null);
-  // The file being made, where the page makes it itself from each call of the period; and what refused the
-  // last one, or a clear whose window was left.
+  // The file being made, where the page makes it itself from each call of the period, and what refused the
+  // last one.
   const [filing, setFiling] = useState(false);
-  const [refused, setRefused] = useState<{ error: unknown } | null>(null);
+  const [unfiled, setUnfiled] = useState<{ error: unknown } | null>(null);
+  // What refused a clear whose window was left.
+  const [uncleared, setUncleared] = useState<{ error: unknown } | null>(null);
+  const shownStill = useRef(false);
+  useEffect(() => {
+    shownStill.current = true;
+    return () => {
+      shownStill.current = false;
+    };
+  }, []);
   // Each read of everything again: a line opened reads itself again with it.
   const [reads, setReads] = useState(0);
   // The day the page was opened, or read again: the periods end on it.
@@ -196,8 +211,9 @@ function SpendingView() {
   }, [askAgain]);
 
   // What this page takes away of it, a clear or a name with its conversation, changes what is shown.
-  useEffect(() => onTaken(({ kind }) => kind === "history", ({ refused }) => {
-    if (refused) setRefused(refused);
+  useEffect(() => onTaken(({ kind }) => kind === "history", ({ kind, refused }) => {
+    if (kind === "history") setUncleared(refused.at(-1) ?? null);
+    if (refused.length) toTop();
     readAgain();
   }), [readAgain]);
 
@@ -275,7 +291,7 @@ function SpendingView() {
     const here = keptByThePage();
     if (here) {
       setFiling(true);
-      setRefused(null);
+      setUnfiled(null);
     }
     try {
       const { blob, filename } = await spending.exportCsv({ from, to }, { decimal: decimalOfDevice() });
@@ -283,20 +299,25 @@ function SpendingView() {
       say(t("spending.exported", { name: filename }));
     } catch (error) {
       // After a wait, a word in passing would go unread.
-      if (here) setRefused({ error });
+      if (here) setUnfiled({ error });
       else say(describeError(error, t));
     }
     setFiling(false);
   }
 
   function cleared(deleted: number) {
+    // The page was left while it went.
+    if (!shownStill.current) return;
     setClearing(false);
     say(t("spending.cleared", { count: deleted }));
-    // The page scrolls inside <main>.
-    document.querySelector("main")?.scrollTo(0, 0);
-    window.scrollTo(0, 0);
+    toTop();
     // Where the page itself cleared it, it was told, and reads already.
     if (!keptByThePage()) readAgain();
+  }
+
+  function openClear() {
+    setUncleared(null);
+    setClearing(true);
   }
 
   const summary = answer?.summary ?? null;
@@ -443,6 +464,12 @@ function SpendingView() {
         <h1 className="font-display text-3xl font-semibold">{t("spending.title")}</h1>
       </div>
 
+      {uncleared && (
+        <p role="alert" className="rounded-lg border border-blood/40 bg-blood/10 px-3 py-2 text-sm text-blood [overflow-wrap:anywhere]">
+          {t("spending.clear.partly")} {describeError(uncleared.error, t)}
+        </p>
+      )}
+
       <Periods value={per} onChange={choosePeriod} />
 
       {body}
@@ -461,14 +488,14 @@ function SpendingView() {
       </details>
 
       <div className="flex flex-wrap gap-3">
-        <button type="button" className={clsx("btn btn-ghost max-w-full whitespace-normal", filing && HELD)} {...held(filing)} onClick={exportFile}>
+        <button type="button" className={clsx("btn btn-ghost max-w-full whitespace-normal", filing && WORKING)} {...held(filing)} onClick={exportFile}>
           {filing && <Working />}
           {t("spending.export")}
         </button>
-        <button type="button" className="btn btn-ghost max-w-full whitespace-normal" onClick={() => setClearing(true)}>{t("spending.clear.open")}</button>
+        <button type="button" className="btn btn-ghost max-w-full whitespace-normal" onClick={openClear}>{t("spending.clear.open")}</button>
       </div>
 
-      {refused && <p role="alert" className="-mt-3 text-sm text-blood [overflow-wrap:anywhere]">{describeError(refused.error, t)}</p>}
+      {unfiled && <p role="alert" className="-mt-3 text-sm text-blood [overflow-wrap:anywhere]">{describeError(unfiled.error, t)}</p>}
 
       {/* The page's word in passing, at its foot: there before it has anything to say, as a screen
           reader only hears a change. */}

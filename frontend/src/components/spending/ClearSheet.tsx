@@ -1,4 +1,4 @@
-import { held, HELD, Working } from "@/components/ui/Held";
+import { held, HELD, useHeld, WORKING, Working } from "@/components/ui/Held";
 import { LoadFailure } from "@/components/ui/LoadFailure";
 import { Sheet } from "@/components/ui/Sheet";
 import { data } from "@/data";
@@ -19,7 +19,7 @@ const sameDay = (a: string, b: string) => localDate(new Date(a)) === localDate(n
 /** Clearing the history of Spending: everything, or what came before a day. Nothing is chosen on
  *  opening; a choice asks the server what would go, and says it, before "Clear" can be pressed. Where the page
  *  itself keeps the calls, a key a day, a clear takes a while and can be refused part-way: the window is held
- *  until it is over, then says what is left. */
+ *  until it is over, then says what is left. One that takes too long can be left to go on alone. */
 export function ClearSheet({ onClose, onCleared }: { onClose(): void; onCleared(deleted: number): void }) {
   const { t, locale } = useI18n();
   const spending = data.spending!;
@@ -63,8 +63,9 @@ export function ClearSheet({ onClose, onCleared }: { onClose(): void; onCleared(
   // Nothing of the window hears anything while it clears: closed, it would leave the person thinking that
   // nothing was cleared.
   const working = here && clearing;
+  const stays = useHeld(working);
   const close = () => {
-    if (!working) onClose();
+    if (!stays) onClose();
   };
 
   /** Each choice starts anew. */
@@ -83,28 +84,32 @@ export function ClearSheet({ onClose, onCleared }: { onClose(): void; onCleared(
     setClearing(true);
     setFailure(null);
     setMeant(null);
-    const work = () => spending.clear({ before, dryRun: false });
+    let left: Counted | null = null;
+    const work = async () => {
+      try {
+        const answer = await spending.clear({ before, dryRun: false });
+        return "deleted" in answer ? answer.deleted : 0;
+      } catch (error) {
+        if (!here) throw error;
+        // What it left is counted before anything is said of it: nothing, and it is done.
+        const counts = await spending.clear({ before, dryRun: true }).catch(() => null);
+        left = counts !== null && "calls" in counts ? counts : null;
+        if (left?.calls === 0) return all;
+        throw error;
+      }
+    };
     const run = here ? taking({ kind: "history", id: "" }, work) : { work, left: () => {} };
     leave.current = run.left;
     try {
-      const answer = await run.work();
-      return onCleared("deleted" in answer ? answer.deleted : 0);
+      return onCleared(await run.work());
     } catch (error) {
-      if (!here) setFailure({ error });
-      else if (await leftNothing(all, error)) return onCleared(all);
+      if (here) {
+        setMeant(all);
+        setCounted(left);
+      }
+      setFailure({ error, counting: here && left === null });
     }
     setClearing(false);
-  }
-
-  /** What a clear that was refused left, counted again before anything is said of it. */
-  async function leftNothing(all: number, error: unknown): Promise<boolean> {
-    const left = await spending.clear({ before, dryRun: true }).catch(() => null);
-    const counts = left !== null && "calls" in left ? left : null;
-    if (counts?.calls === 0) return true;
-    setMeant(all);
-    setCounted(counts);
-    setFailure({ error, counting: counts === null });
-    return false;
   }
 
   // Calls all of one day of the device's are said on that day once, not "from it to it".
@@ -130,7 +135,7 @@ export function ClearSheet({ onClose, onCleared }: { onClose(): void; onCleared(
   }
 
   return (
-    <Sheet title={t("spending.clear.title")} onClose={close} held={working} alert={here ? null : alert || null}>
+    <Sheet title={t("spending.clear.title")} onClose={close} held={stays} alert={here ? null : alert || null}>
       <fieldset inert={working} className="flex flex-col gap-3">
         <legend className="sr-only">{t("spending.clear.title")}</legend>
         <label className="flex min-h-11 items-center gap-3 text-sm">
@@ -178,10 +183,13 @@ export function ClearSheet({ onClose, onCleared }: { onClose(): void; onCleared(
         <p role="alert" className="mt-4 rounded-lg border border-blood/40 bg-blood/10 px-3 py-2 text-sm text-blood break-words hyphens-auto [hyphenate-limit-chars:10]">{alert}</p>
       )}
       <div className="mt-4 flex flex-wrap justify-end gap-3">
-        <button type="button" className={clsx("btn btn-ghost", working && HELD)} aria-disabled={working || undefined} onClick={close}>{t("common.cancel")}</button>
+        <button type="button" className={clsx("btn btn-ghost", stays && HELD)} aria-disabled={stays || undefined} onClick={close}>
+          {/* Left while it clears, it cancels nothing. */}
+          {t(working && !stays ? "common.close" : "common.cancel")}
+        </button>
         <button
           type="button"
-          className={clsx("btn btn-danger", working && HELD)}
+          className={clsx("btn btn-danger", working && WORKING)}
           aria-describedby={`${ids}-said`}
           disabled={!shown || shown.calls === 0 || (clearing && !here)}
           {...held(working)}

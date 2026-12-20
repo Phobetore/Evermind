@@ -1,4 +1,4 @@
-import { held, HELD, Working } from "@/components/ui/Held";
+import { held, WORKING, Working } from "@/components/ui/Held";
 import { LoadFailure } from "@/components/ui/LoadFailure";
 import { Sheet, SheetWait } from "@/components/ui/Sheet";
 import { data, DataError, type AiSaved, type Cut, type ModelUpdate, type SpendingQuery } from "@/data";
@@ -171,7 +171,7 @@ export function LineDetail({ line, range, per, since, currency, beside, reread, 
         {line.cut === "use" && models((detail as SpendingDetailOfUse).models)}
         {line.cut !== "model" && line.cut !== "use" && line.key !== "" && (detail as SpendingDetailOfCard).deleted && named && (
           <div className="flex flex-col items-start gap-1">
-            <button type="button" className={clsx("btn btn-ghost max-w-full whitespace-normal !py-1.5 text-sm", going && HELD)} disabled={forgetting && !going} {...held(going)} onClick={forget}>
+            <button type="button" className={clsx("btn btn-ghost max-w-full whitespace-normal !py-1.5 text-sm", going && WORKING)} disabled={forgetting && !going} {...held(going)} onClick={forget}>
               {going && <Working />}
               {t("spending.forget")}
             </button>

@@ -7,25 +7,24 @@ import { clearDraft } from "./drafts";
 
 export type Taking = { kind: "conversation" | "card" | "history"; id: string };
 type Refusal = Taking & { error: unknown };
-/** How one ended. `refused`: why it was refused, when nobody has said it: the page told is the one to. */
-export type Taken = Taking & { gone: boolean; refused?: Refusal };
+/** How one ended. `refused`: what was refused, that one or others before it, and nobody has said: the page told
+ *  is the one to. */
+export type Taken = Taking & { gone: boolean; refused: Refusal[] };
 type Listener = { says: (what: Taking) => boolean; hears: (end: Taken) => void };
 
 const listeners = new Set<Listener>();
 /** What refused those whose window was left, until a page says it. */
 const unsaid: Refusal[] = [];
 
-/** What nobody has said yet that this page can. It is said once. */
-function toSay({ says }: Listener): Refusal | undefined {
-  const at = unsaid.findIndex(says);
-  return at < 0 ? undefined : unsaid.splice(at, 1)[0];
+/** All that nobody has said yet and this page can. Each is said once. */
+function toSay({ says }: Listener): Refusal[] {
+  const said = unsaid.filter(says);
+  unsaid.splice(0, unsaid.length, ...unsaid.filter((one) => !said.includes(one)));
+  return said;
 }
 
 function tell(what: Taking, gone: boolean): void {
-  for (const listener of [...listeners]) {
-    const refused = toSay(listener);
-    listener.hears({ ...what, gone, ...(refused && { refused }) });
-  }
+  for (const listener of [...listeners]) listener.hears({ ...what, gone, refused: toSay(listener) });
 }
 
 /** Does `work`, and tells the pages once it is over. `left`: to be called when the window that asked for it
@@ -57,6 +56,6 @@ export function onTaken(says: Listener["says"], hears: Listener["hears"]): () =>
   const listener = { says, hears };
   listeners.add(listener);
   const refused = toSay(listener);
-  if (refused) hears({ kind: refused.kind, id: refused.id, gone: false, refused });
+  if (refused.length) hears({ kind: refused[0].kind, id: refused[0].id, gone: false, refused });
   return () => void listeners.delete(listener);
 }

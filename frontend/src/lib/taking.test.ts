@@ -33,7 +33,7 @@ describe("what the page takes away", () => {
     const refused = await taking(() => Promise.reject(full));
     await expect(refused.work()).rejects.toBe(full);
     // Its window is there to say why.
-    for (const { told } of [one, other]) expect(told).toEqual([{ ...CONVO, gone: true }, { ...CONVO, gone: false }]);
+    for (const { told } of [one, other]) expect(told).toEqual([{ ...CONVO, gone: true, refused: [] }, { ...CONVO, gone: false, refused: [] }]);
     one.stop();
     await (await taking(async () => {})).work();
     expect([one.told, other.told].map((told) => told.length)).toEqual([2, 3]);
@@ -45,9 +45,9 @@ describe("what the page takes away", () => {
     const going = deletion.work();
     deletion.left();
     await expect(going).rejects.toBe(full);
-    expect(elsewhere.told).toEqual([{ ...CONVO, gone: false }]);
-    expect(one.told).toEqual([{ ...CONVO, gone: false, refused: { ...CONVO, error: full } }]);
-    expect(two.told).toEqual([{ ...CONVO, gone: false }]);
+    expect(elsewhere.told).toEqual([{ ...CONVO, gone: false, refused: [] }]);
+    expect(one.told).toEqual([{ ...CONVO, gone: false, refused: [{ ...CONVO, error: full }] }]);
+    expect(two.told).toEqual([{ ...CONVO, gone: false, refused: [] }]);
   });
 
   test("or by the first that comes, when none was there", async () => {
@@ -56,8 +56,21 @@ describe("what the page takes away", () => {
     deletion.left();
     await expect(going).rejects.toBe(full);
     expect((await list(() => false)).told).toEqual([]);
-    expect((await list()).told).toEqual([{ ...CONVO, gone: false, refused: { ...CONVO, error: full } }]);
+    expect((await list()).told).toEqual([{ ...CONVO, gone: false, refused: [{ ...CONVO, error: full }] }]);
     expect((await list()).told).toEqual([]);
+  });
+
+  test("each of several refused meanwhile is said, and none by a page that has no place for it", async () => {
+    const all = [CONVO, { kind: "card", id: "her" }, { kind: "conversation", id: "c2" }] as const;
+    for (const what of all) {
+      const deletion = await taking(() => Promise.reject(full), what);
+      const going = deletion.work();
+      deletion.left();
+      await expect(going).rejects.toBe(full);
+    }
+    const said = (told: Taken[]) => told.map(({ refused }) => refused.map(({ id }) => id));
+    expect(said((await list()).told)).toEqual([["c1", "c2"]]);
+    expect(said((await list((kind) => kind === "card")).told)).toEqual([["her"]]);
   });
 
   test("the draft of a conversation goes with it, and stays with one that is refused", async () => {

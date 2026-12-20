@@ -1,4 +1,5 @@
 import { useT } from "@/i18n/useT";
+import { closedByBrowser } from "@/lib/dialog";
 import { clsx } from "clsx";
 import { Loader2, X } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
@@ -58,6 +59,7 @@ export function Sheet({
         e.preventDefault();
         onClose();
       }}
+      onClose={() => closedByBrowser(dialog.current, onClose)}
       // The dialog covers the screen: a press on it, not on the sheet, is a press beside the sheet.
       // A touch screen has neither Escape nor a back gesture for a dialog.
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}

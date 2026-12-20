@@ -45,7 +45,7 @@ export function HomePage() {
   const [failure, setFailure] = useState<{ error: unknown } | null>(null);
   // Said on the card whose star did not go through, or whose deletion was refused once its window was left,
   // until the next star.
-  const [favoriteFailure, setFavoriteFailure] = useState<{ id: string; error: unknown } | null>(null);
+  const [failures, setFailures] = useState<{ id: string; error: unknown }[]>([]);
   const [showLibrary, setShowLibrary] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const searchField = useRef<HTMLInputElement>(null);
@@ -62,9 +62,9 @@ export function HomePage() {
 
   // A card's deletion goes on though its window is left.
   useEffect(() => onTaken(({ kind }) => kind === "card", ({ kind, id, gone, refused }) => {
+    if (refused.length) setFailures((before) => [...refused, ...before]);
     if (kind !== "card") return;
     if (gone) setCharacters((before) => before && before.filter((card) => card.id !== id));
-    if (refused) setFavoriteFailure(refused);
     data.characters.tiles().then(setCharacters, () => {});
   }), []);
 
@@ -75,11 +75,11 @@ export function HomePage() {
       : prev));
 
   async function toggleFavorite(character: CharacterTile) {
-    setFavoriteFailure(null);
+    setFailures([]);
     try {
       replace(await data.characters.update(character.id, { is_favorite: !character.is_favorite }));
     } catch (error) {
-      setFavoriteFailure({ id: character.id, error });
+      setFailures([{ id: character.id, error }]);
       // It may have gone through all the same: the star shows what the server holds.
       data.characters.get(character.id).then(replace, () => {});
     }
@@ -288,7 +288,7 @@ export function HomePage() {
               key={character.id}
               character={character}
               onToggleFavorite={toggleFavorite}
-              error={favoriteFailure?.id === character.id ? describeError(favoriteFailure.error, t) : undefined}
+              error={failures.filter(({ id }) => id === character.id).map(({ error }) => describeError(error, t))[0]}
             />
           ))}
         </div>

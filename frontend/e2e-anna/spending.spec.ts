@@ -42,6 +42,8 @@ async function refusesAfter(page: Page, taken: number, nothingMore = false): Pro
 const asked = (page: Page) => page.evaluate(() => (window as unknown as { asked: string[] }).asked);
 /** A press where the element is, whether or not it hears one. */
 const press = (button: Locator) => button.click({ force: true });
+/** Whether a window keeps the page behind it out of reach: a browser closes one by itself at a second Escape. */
+const holds = (window: Locator) => expect.poll(() => window.evaluate((shown) => shown.matches(":modal"))).toBe(true);
 
 async function conversationSpent(page: Page, days: number, costs: number[] = []) {
   const convo = await makeConversation(page);
@@ -169,6 +171,8 @@ test("a conversation deleted without its name shows that it goes for as long as 
   await press(box.locator("label"));
   await press(box.getByRole("button", { name: "Close" }));
   for (let n = 0; n < 3; n++) await page.keyboard.press("Escape");
+  await holds(box);
+  await expect(yes).toBeFocused();
   await page.mouse.click(4, 4);
   await expect(box).toBeVisible();
   await expect(tick).toBeChecked();
@@ -446,6 +450,8 @@ test("a clear is held until it is over, then says what went", async ({ page }) =
   await press(clear);
   await press(sheet.getByRole("radio", { name: "Before" }));
   for (let n = 0; n < 3; n++) await page.keyboard.press("Escape");
+  await holds(sheet);
+  await expect(clear).toBeFocused();
   await page.mouse.click(4, 4);
   await expect(sheet).toBeVisible();
   await expect(sheet.getByRole("radio", { name: "Everything" })).toBeChecked();
@@ -510,9 +516,107 @@ test("a clear refused part-way says so, counts what is left, and has the page re
   await reload.click();
   await expect(sheet).toContainText("8 calls, from");
   await expect(sheet.getByRole("alert")).toHaveText("The history was not cleared entirely.");
+  // Refused, it left nothing all the same: it is done.
+  await page.evaluate(() => {
+    const { host } = window.evermindFake!;
+    host.beforeCall = (call, key) => {
+      if (call === "delete" && key.startsWith("spend/")) host.failNext("delete", "quota_exceeded", { applied: true });
+    };
+  });
   await clear.click();
   await expect(sheet).toHaveCount(0);
+  await expect(page.getByRole("status")).toContainText("History cleared: 8 calls.");
   await expect(total).toContainText(/^0\sEnergy$/);
+});
+
+test("a clear whose window was left goes on: what refuses it is said where the page begins, until it is asked again", async ({ page }) => {
+  await conversationSpent(page, 5);
+  await page.clock.install();
+  await open(page, "/settings");
+  await page.locator("[data-spent-line]").click();
+  const total = page.locator("[data-total]");
+  const sheet = page.getByRole("dialog");
+  const clear = sheet.getByRole("button", { name: "Clear", exact: true });
+  const begin = async () => {
+    await expect(total).toContainText("Energy");
+    await page.getByRole("button", { name: "Clear the history…" }).click();
+    await sheet.getByRole("radio", { name: "Everything" }).click();
+    await expect(sheet).toContainText("calls, from");
+    await storage(page, "waits");
+    await clear.click();
+    await expect(clear).toHaveAttribute("aria-busy", "true");
+  };
+  const go = () => page.evaluateHandle(() => (window as unknown as { released: () => void }).released);
+  const partly = page.getByRole("alert").filter({ hasText: /^The history was not cleared entirely\. Your storage is full\./ });
+
+  // The page left, its refusal waits for it to be back.
+  await begin();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/settings$/);
+  let release = await go();
+  await refusesAfter(page, 2);
+  await release.evaluate((released) => released());
+  await page.clock.runFor(2_000);
+  await page.locator("[data-spent-line]").click();
+  await expect(partly).toBeInViewport({ ratio: 1 });
+
+  // A storage that answers nothing holds the window for half a minute, then it can be left.
+  await begin();
+  await expect(partly).toHaveCount(0);
+  await page.clock.runFor(29_000);
+  await expect(sheet.getByRole("button", { name: "Cancel" })).toHaveAttribute("aria-disabled", "true");
+  await page.clock.runFor(2_000);
+  await expect(sheet.getByRole("button", { name: "Cancel" })).toHaveCount(0);
+  const [cross, leave] = [sheet.getByRole("button", { name: "Close" }).first(), sheet.getByRole("button", { name: "Close" }).last()];
+  for (const button of [cross, leave]) await expect(button).not.toHaveAttribute("aria-disabled", "true");
+  await expect(clear).toHaveAttribute("aria-busy", "true");
+  await leave.click();
+  await expect(sheet).toHaveCount(0);
+  await expect(partly).toHaveCount(0);
+  release = await go();
+  await refusesAfter(page, 1);
+  await release.evaluate((released) => released());
+  await page.clock.runFor(2_000);
+  await expect(partly).toBeInViewport({ ratio: 1 });
+
+  // One that ends while the person is elsewhere moves nothing there.
+  await begin();
+  await page.goBack();
+  const scrolled = () => page.evaluate(() => document.querySelector("main")!.scrollTop + window.scrollY);
+  await page.evaluate(() => {
+    document.querySelector("main")!.scrollTo(0, 400);
+    window.scrollTo(0, 400);
+  });
+  const down = await scrolled();
+  expect(down).toBeGreaterThan(0);
+  release = await go();
+  await storage(page, "answers");
+  await release.evaluate((released) => released());
+  await expect.poll(() => page.evaluate(() => window.evermindFake!.store.dump().includes('"spend/2'))).toBe(false);
+  await page.clock.runFor(2_000);
+  expect(await scrolled()).toBe(down);
+});
+
+test("a deletion that nobody answers holds its window for half a minute, then can be left", async ({ page }) => {
+  const convo = await conversationSpent(page, 3);
+  await page.clock.install();
+  await open(page, "/chat");
+  const row = page.locator(`main a[href$="/chat/${convo.id}"]`);
+  const box = page.getByRole("alertdialog");
+  await row.getByRole("button", { name: "Delete", exact: true }).click();
+  await box.locator("label").click();
+  await storage(page, "waits");
+  await page.clock.runFor(600);
+  await box.getByRole("button", { name: "Delete" }).click();
+  await page.clock.runFor(29_000);
+  await expect(box.getByRole("button", { name: "Cancel" })).toHaveAttribute("aria-disabled", "true");
+  await page.clock.runFor(2_000);
+  await expect(box.getByRole("button", { name: "Cancel" })).toHaveCount(0);
+  await box.getByRole("button", { name: "Close" }).last().click();
+  await expect(box).toHaveCount(0);
+  await expect(row).toBeVisible();
+  await released(page);
+  await expect(row).toHaveCount(0);
 });
 
 test("a deletion goes on when its window is left: the list on screen hears of its end, and its draft goes too", async ({ page }) => {
@@ -633,10 +737,20 @@ test("a card's deletion that ends once its window was left takes her from the ga
   await expect(page).toHaveURL(/#\/$/);
   await release("isFull");
   await expect(refused).toBeVisible();
+  // She leaves it at once, however long it takes to be read again.
   await begin();
   await page.goBack();
   await expect(tile).toBeVisible();
-  await release("answers");
+  const go = await page.evaluateHandle(() => (window as unknown as { released: () => void }).released);
+  await page.evaluate(() => {
+    const { host } = window.evermindFake!;
+    let gone = false;
+    host.beforeCall = (call, key) => {
+      if (call === "delete" && key.startsWith("char/")) gone = true;
+      else if (gone && call === "list" && key === "char/") return new Promise(() => {});
+    };
+  });
+  await go.evaluate((released) => released());
   await expect(tile).toHaveCount(0);
   const other = await conversationSpent(page, 3);
   convo.character_id = other.character_id;
