@@ -272,16 +272,38 @@ describe("a line opened", () => {
     a.calls.length = 0;
     const found = await settled(a.spending.detail({ from: "2026-12-01", to: "2026-12-02", cut: "model", key: "model-1" }));
     expect(found).toMatchObject({ calls: 41, per100: { n: 100, cost: (40 * 1 + 30 * 2 + 30 * 3), typed: false } });
-    expect(under(a, "spend/").filter((each) => each.startsWith("list"))).toEqual(
-      ["list spend/2026-12-", "list spend/", "list spend/2026-11-", "list spend/2026-10-"]);
+    // November is empty: all there is takes one listing, where each month before could be too.
+    expect(under(a, "spend/").filter((each) => each.startsWith("list"))).toEqual(["list spend/2026-12-", "list spend/", "list spend/2026-11-", "list spend/"]);
     expect(under(a, "spend/2").filter((each) => each.startsWith("get")).sort()).toEqual(
       ["get spend/2026-10-11/seed0", "get spend/2026-10-12/seed0", "get spend/2026-12-03/seed0"]);
     // Opened over days long gone, they are the same.
     expect(await settled(a.spending.detail({ from: "2026-08-01", to: "2026-08-31", cut: "model", key: "model-1" }))).toMatchObject({ calls: 60, per100: { n: 100, cost: 190 } });
-    // Under twenty, nothing is measured, and no month before the first call is looked in.
-    a.calls.length = 0;
+    // Under twenty, nothing is measured.
     expect(await settled(a.spending.detail({ from: "2026-12-01", to: "2026-12-02", cut: "model", key: "model-2" }))).toMatchObject({ per100: null });
-    expect(under(a, "spend/").filter((each) => each.startsWith("list")).at(-1)).toBe("list spend/2026-08-");
+  });
+
+  test("a model's last replies are looked for a month at a time while there are calls, two years at most, and no further than the first", async () => {
+    const opened = async (lines: Line[], key = "model-1") => {
+      const { store, a } = await scene(new FakeStore());
+      await seeded(store, lines);
+      a.calls.length = 0;
+      const found = await settled(a.spending.detail({ from: "2026-12-01", cut: "model", key }));
+      // The first is the period's, the second the first key of all.
+      const [, , ...before] = under(a, "spend/").filter((each) => each.startsWith("list"));
+      return { per100: (found as { per100: unknown }).per100, before };
+    };
+    const monthly = (from: number, months: number) => Array.from({ length: months }, (_, n) => {
+      const day = new Date(Date.UTC(2026, from - n, 1)).toISOString().slice(0, 10);
+      return [call(day, { model_id: n % 2 ? "model-2" : "model-1" }), call(day, { purpose: "pen" })];
+    }).flat();
+    // Four months, and nothing before: none is looked in.
+    expect((await opened(monthly(11, 4))).before).toEqual(["list spend/2026-11-", "list spend/2026-10-", "list spend/2026-09-"]);
+    // One call dated by a clock that had never been set.
+    expect((await opened([call("2026-12-01"), call("1970-01-01")])).before).toEqual(["list spend/2026-11-", "list spend/"]);
+    const { before, per100 } = await opened(monthly(11, 60));
+    expect(before).toHaveLength(25);
+    expect(before.at(-1)).toBe("list spend/");
+    expect(per100).toMatchObject({ n: 30 });
   });
 
   test("a model's replies are counted once over years that take one listing of all", async () => {

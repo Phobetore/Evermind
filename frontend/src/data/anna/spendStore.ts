@@ -138,8 +138,8 @@ function monthsOf(first: string, last: string): string[] {
   }
 }
 
-/** The most months listed one by one: past two years, most of them would be empty. */
-const MONTHS_APART = 24;
+/** The most months listed one by one: past two years, all there is takes fewer listings. */
+export const MONTHS_APART = 24;
 
 /** The keys of every month from one day to another; every key when `first` is null, or years before. By a
  *  listing a month, and no value read. */

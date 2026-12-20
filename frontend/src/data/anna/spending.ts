@@ -79,25 +79,24 @@ async function firstDayOf(cut: "conversation" | "card", key: string): Promise<st
 
 /** Lines that hold the last hundred whole replies of a model whose cost is known, whenever they were written:
  *  its days are read from the latest back, those `listed` from the month of `first` on, then those of one
- *  month before another, until as many have come. `oldest`: the day of the first call kept. */
+ *  month before another, until as many have come. `oldest`: the day of the first call kept. Where a month has
+ *  no call, or past two years of them, all there is is listed at once: one call dated by a clock never set
+ *  would have every month since looked in. */
 async function lastReplies(model: string, listed: readonly store.DayKey[], first: string | null, oldest: string | null): Promise<Line[]> {
   const found: Line[] = [];
-  // Years are listed all at once, with those before them.
   const seen = new Set<string>();
-  for (let [days, from] = [listed, first]; ;) {
+  for (let [days, from, back] = [listed, first, 0]; ; back++) {
     const left = days.filter(({ key, meta }) => !seen.has(key) && repliesIn(meta, model) > 0).sort((a, b) => (a.meta.day > b.meta.day ? -1 : 1));
-    while (left.length && found.length < MEASURED_OVER) {
-      // As many keys as could hold those missing, and the rest of the last one's day.
-      let [missing, most] = [MEASURED_OVER - found.length, 0];
-      while (most < left.length && (missing > 0 || left[most].meta.day === left[most - 1].meta.day)) missing -= repliesIn(left[most++].meta, model);
-      const read = await store.readDays(left.splice(0, most));
-      found.push(...read.flatMap(({ lines }) => Object.values(lines)).filter((line) => line.model_id === model && isMeasured(line)));
-    }
+    // The latest keys that hold those missing, and the rest of the last one's day.
+    let [missing, most] = [MEASURED_OVER - found.length, 0];
+    while (most < left.length && (missing > 0 || left[most].meta.day === left[most - 1].meta.day)) missing -= repliesIn(left[most++].meta, model);
+    const read = await store.readDays(left.slice(0, most));
+    found.push(...read.flatMap(({ lines }) => Object.values(lines)).filter((line) => line.model_id === model && isMeasured(line)));
     for (const { key } of days) seen.add(key);
     const month = from && `${from.slice(0, 7)}-01`;
     if (found.length >= MEASURED_OVER || month === null || oldest === null || month <= oldest) return found;
     const before = daysAfter(month, -1);
-    [days, from] = [await store.listPeriod(before, before), before];
+    [days, from] = days.length && back < store.MONTHS_APART ? [await store.listPeriod(before, before), before] : [await store.listPeriod(null, ""), null];
   }
 }
 
