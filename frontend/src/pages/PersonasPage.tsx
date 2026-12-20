@@ -34,7 +34,9 @@ export function PersonasPage() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl px-6 py-10">
+    // Margins that do not grow with very large text: on a small phone they would take the room the
+    // names need.
+    <div className="mx-auto max-w-4xl px-[min(1.5rem,24px)] py-10">
       <header className="mb-8 flex flex-wrap items-center justify-between gap-4 animate-rise">
         <div>
           <h1 className="font-display text-3xl font-semibold">{t("nav.personas")}</h1>
@@ -42,7 +44,8 @@ export function PersonasPage() {
         </div>
         {/* Under very large text its label takes two lines rather than run past the screen. */}
         <button className="btn btn-primary max-w-full whitespace-normal" onClick={() => setEditing("new")}>
-          <Plus className="h-4 w-4" /> {t("personas.newPersona")}
+          {/* Whole beside the words, under very large text. */}
+          <Plus className="h-4 w-4 shrink-0" /> {t("personas.newPersona")}
         </button>
       </header>
 
@@ -60,12 +63,16 @@ export function PersonasPage() {
             <button
               key={p.id}
               onClick={() => setEditing(p)}
-              className="panel flex items-start gap-4 p-5 text-left transition-colors hover:border-ember-600/40"
+              className="panel flex flex-wrap items-start gap-4 p-5 text-left transition-colors hover:border-ember-600/40"
             >
               <Avatar name={p.name} src={p.avatar_url} className="h-14 w-14 shrink-0 text-xl" />
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <h2 className="min-w-0 break-words font-display text-lg font-semibold">{p.name}</h2>
+              {/* Never narrower than a few words: past that, it goes under the portrait. */}
+              <div className="min-w-[min(8em,100%)] flex-1">
+                {/* The default's mark goes under a name too long to leave it room beside. */}
+                <div className="flex flex-wrap items-center gap-2">
+                  {/* A name is whatever its owner typed, one long word too: it wraps anywhere inside
+                      its box rather than widen the page. */}
+                  <h2 className="min-w-0 font-display text-lg font-semibold [overflow-wrap:anywhere]">{p.name}</h2>
                   {p.is_default && <Tag tone="ember" className="shrink-0 whitespace-nowrap">{t("personas.defaultTag")}</Tag>}
                 </div>
                 <p className="mt-1 line-clamp-3 text-sm leading-relaxed text-mist">
