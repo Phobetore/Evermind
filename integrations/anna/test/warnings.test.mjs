@@ -1,7 +1,7 @@
 // warnings.mjs reads what the platform's tool said of the package. The files of validate/ are the
-// tool's own outputs, word for word, at the version platform.json names under cli, with the
-// folders they named (where the tool is installed, where the package lay) replaced by neutral
-// ones; a newer tool's outputs replace them there.
+// tool's own outputs, word for word and both its streams as 2>&1 keeps them, at the version
+// platform.json names under cli, with the folders they named (where the tool is installed, where
+// the package lay) replaced by neutral ones; a newer tool's outputs replace them there.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -60,6 +60,18 @@ test("the tool's first line, whatever folder it names, or none, changes nothing"
     const run = read(text);
     assert.equal(run.code, 0, run.all);
     assert.match(run.all, /Known warning clipboard-read/);
+  }
+});
+
+test("the tool's standard output alone fails, and says its warnings and errors go to its standard error", () => {
+  // The tool writes its first line and a passing closing line to the standard output; its
+  // warnings, its errors and a failing closing line to the standard error. A file that kept only
+  // the first has a closing line counting lines it never received, or no closing line at all.
+  const stdout = (text) => text.split("\n").filter((line) => !/^[⚠✗] /.test(line)).join("\n");
+  for (const text of [PASSED_WITH_ONE, FAILED]) {
+    const run = read(stdout(text));
+    assert.equal(run.code, 1, run.all);
+    assert.match(run.all, /standard error \(2>&1\)/);
   }
 });
 

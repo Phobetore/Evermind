@@ -1,8 +1,10 @@
 // Reads what the platform's tool said of the package (`anna-app validate --strict`), from a file
 // or from the standard input, and fails unless every warning it gave is one known-warnings.json
 // names with its reason. The tool exits 0 with warnings, so a new one would otherwise pass unseen.
+// It writes its first line and a passing verdict to its standard output, its warnings, its errors
+// and a failing verdict to its standard error: both are kept.
 //
-//   anna-app validate --manifest manifest.json --bundle bundle --strict > validate.txt && node ../warnings.mjs validate.txt
+//   anna-app validate --manifest manifest.json --bundle bundle --strict > validate.txt 2>&1 && node ../warnings.mjs validate.txt
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -61,14 +63,19 @@ for (const raw of text.split(/\r?\n/)) {
 
 const failures = [];
 if (closing === null) {
-  failures.push("The tool's closing line is not in its output: a tool that said nothing checked nothing.");
+  failures.push(
+    "The tool's closing line is not in its output: a tool that said nothing checked nothing. When it fails, it writes " +
+      "that line to its standard error (2>&1), with its warnings and errors.",
+  );
 } else {
   // A pass counts its warnings, a failure its errors.
   const read = closing.passed ? warnings.length : errors.length;
   if (closing.count !== read)
     failures.push(
       `The tool's closing line (${closing.line}) counts ${closing.count} ${closing.passed ? "warnings" : "errors"}, and ${read} ` +
-        "were read: the tool no longer speaks as this reader expects (SHAPE in warnings.mjs).",
+        "were read: " +
+        (read < closing.count ? "its standard error (2>&1), where it writes its warnings and errors, was not kept, or " : "") +
+        "the tool no longer speaks as this reader expects (SHAPE in warnings.mjs).",
     );
   if (!closing.passed) failures.push(`The tool says it failed: ${closing.line}`);
 }

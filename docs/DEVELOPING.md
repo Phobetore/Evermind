@@ -374,7 +374,7 @@ than `push_needs`. Should a newer tool's `validate` speak otherwise,
 (cd integrations/anna && node --test)        # the package's own tests
 (cd integrations/anna && npm run check)      # checks frontend/dist-anna, lays it out in out/
 (cd integrations/anna && node pack.mjs --slug <your-slug> --name <name> --category <category>)
-(cd integrations/anna/out && anna-app validate --manifest manifest.json --bundle bundle --strict > validate.txt && node ../warnings.mjs validate.txt)
+(cd integrations/anna/out && anna-app validate --manifest manifest.json --bundle bundle --strict > validate.txt 2>&1 && node ../warnings.mjs validate.txt)
 (cd integrations/anna/out && anna-app login && anna-app apps push)
 ```
 
@@ -405,8 +405,9 @@ door to the host (`hostOf` in `host.ts`) through a recording stand-in and
 holding what was reached to a list kept in that test. The tool's warnings do not
 fail it; `warnings.mjs` does, for any warning `known-warnings.json` does not
 name with its reason, for any error, and for an output without the tool's
-closing line. The tool's output goes to `out/validate.txt`: when the tool itself
-fails, the command stops there, and that file says why. Neither check sees the
+closing line. The tool's output goes to `out/validate.txt`, both its streams: it
+writes its warnings and errors to its standard error, hence the `2>&1`. When the
+tool itself fails, the command stops there, and that file says why. Neither check sees the
 host's real policy or its models.
 
 The edition asks the host for text only: its models (`complete`, `stream`, and
