@@ -178,7 +178,7 @@ describe("what was spent, in Energy", () => {
   });
 
   test("has a section of its own in settings, where the self-hosted edition says it of its ais", () => {
-    const settings = () => drawn(createElement(AccessProvider, null, createElement(SettingsPage)));
+    const settings = () => drawn(createElement(AccessProvider, null, createElement(ConfirmProvider, null, createElement(SettingsPage))));
     const heading = new RegExp(`<h2[^>]*>${t("spending.title")}</h2>`);
     const line = /<a [^>]*href="\/spending\?per=30"[^>]*>.*?Loading….*?<\/a>/;
     expect(settings()).toMatch(heading);
