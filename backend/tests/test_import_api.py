@@ -23,6 +23,7 @@ from app.main import create_app, lifespan
 from app.prompting import embeddings, payloads, ways
 from app.prompting.macros import expand_macros
 from app.services import (
+    calls,
     disk_room,
     import_receiving,
     importer,
@@ -1031,7 +1032,7 @@ async def test_what_a_card_drew_for_a_story_stays_drawn_once_it_came(client, mon
     from app.providers.base import ProviderEvent
     from app.services import chat_service, outlook
 
-    read = []
+    read, played = [], set()
     for module in (chat_service, outlook, payloads):
         build = module.build_chat_payload
         monkeypatch.setattr(module, "build_chat_payload", lambda build=build, **given: (
@@ -1049,6 +1050,7 @@ async def test_what_a_card_drew_for_a_story_stays_drawn_once_it_came(client, mon
     async def said_everywhere(story: str, words: str) -> bool:
         """The next turn, what it is told to read beforehand and the pen: one and the same card."""
         read.clear()
+        played.add(story)
         assert await send(client, story) is None
         for asked in (client.get(f"/api/conversations/{story}/outlook"),
                       client.post(f"/api/conversations/{story}/impersonate")):
@@ -1070,6 +1072,9 @@ async def test_what_a_card_drew_for_a_story_stays_drawn_once_it_came(client, mon
     told = [(await client.get(f"/api/conversations/{first}")).json(), branch,
             *(await client.get("/api/conversations")).json()]
     assert not any("drawn_as" in story for story in told)
+    # What was paid for is of the stories of here, whatever their cards are drawn by.
+    await calls.drain()
+    assert {row["conversation_id"] for row in here("SELECT conversation_id FROM calls")} == played
 
 
 # --- What the page is written from.
