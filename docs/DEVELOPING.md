@@ -133,6 +133,17 @@ change to the reading is merged, read 300,000, which takes half a minute:
 cd backend && IMPORT_LINES=300000 .venv/Scripts/python -m pytest tests/test_import_reading.py -k long_export
 ```
 
+Nor must a large storage lose anything on its way here. Before a change to the export of the browser
+edition, or to the import, is merged, play one: 300 conversations, 60,000 messages, one of them of 300
+versions, a thousand facts and 400 pictures, written by that edition's own code, exported in parts,
+imported over the API, then read on both sides and compared, each card, each story and each picture by
+a print. It takes a minute, and some 320 MB of the temporary folder, which it gives back however it
+ends. With less than 1 GB free there it does not begin. It needs `frontend/node_modules`.
+
+```bash
+cd backend && IMPORT_LARGE=1 .venv/Scripts/python -m pytest tests/test_import_large.py
+```
+
 `npm run test:e2e` builds the interface into `frontend/dist-e2e`, never
 `frontend/dist`, so a run cannot replace the interface of an Evermind you are
 using. Playwright then starts a mock model and two `python -m app` servers from
