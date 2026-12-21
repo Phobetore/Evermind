@@ -179,9 +179,12 @@ export default defineConfig(({ mode }) => {
     // The app is one file, but for what draws a card's presentation, fetched when one is shown:
     // nothing else can go missing on a weak link, or after an update while a page is still open.
     // A browser fetches it once for a version, since the server calls it immutable. Vite advises
-    // splitting past 500 kB; this is the size at which the question is asked again. At 3.14.0 the
-    // file weighs 1,258 kB, and 1,530 kB in the browser edition, 363 kB of each the four languages.
-    build: { chunkSizeWarningLimit: anna ? 1600 : 1300 },
+    // splitting past 500 kB; this is the size at which the question is asked again. At 3.14.0, with
+    // Spending in the browser edition, the file weighs 1,253 kB here, 1,595 kB in the browser edition
+    // and 1,630 kB in its probe, which adds a page of its own; 363 kB of each are the four languages.
+    // The edition and its probe are asked again at 1,700 kB: Spending took the probe past 1,600, and
+    // a second file is one more that a phone on a weak link can fail to fetch.
+    build: { chunkSizeWarningLimit: anna ? 1700 : 1300 },
     // Development only: the interface on PORT, and the API it calls on the
     // backend's own port behind it, so the browser still sees a single origin.
     server: {
