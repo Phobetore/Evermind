@@ -202,3 +202,26 @@ export function expectWithin(elapsed: number, budget: number, work: Work, what?:
   const said = `${what ? what + ": " : ""}${elapsed.toFixed(1)} ms, ${budgetText(work, budget)}`;
   expect(elapsed, said).toBeLessThan(scaled(work, budget));
 }
+
+/** A run timed fairly: what it gives, and its time; past the budget, the shortest of three runs.
+ *  A burst of another process, or a collection of the engine, slows one run and seldom three in a
+ *  row, where code grown slower is slower in all three. Within its budget it runs once. */
+export function timedWithin<T>(run: () => T, budget: number, work: Work): [T, number] {
+  let start = performance.now();
+  const result = run();
+  let best = performance.now() - start;
+  for (let again = 0; again < 2 && !within(best, budget, work); again++) {
+    start = performance.now();
+    run();
+    best = Math.min(best, performance.now() - start);
+  }
+  return [result, best];
+}
+
+/** Fails when the shortest of up to three runs passes the budget (`timedWithin`); gives what the
+ *  first run gave. */
+export function expectRunWithin<T>(run: () => T, budget: number, work: Work, what?: string): T {
+  const [result, elapsed] = timedWithin(run, budget, work);
+  expectWithin(elapsed, budget, work, what);
+  return result;
+}
