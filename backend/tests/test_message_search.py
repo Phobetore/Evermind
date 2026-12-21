@@ -130,8 +130,9 @@ def test_a_passage_pasted_whole_is_looked_for_at_once():
         message_search.holder(passage[:12])  # what is built once for all, built
         # A passage a character shorter at each round: none is built from what an earlier one left.
         cuts = iter(range(2000, 0, -1))
-        times = _fastest({"word": lambda: message_search.holder(passage[:12]),
-                          "passage": lambda: message_search.holder(passage[:next(cuts)])})
+        times = _fastest({"word": lambda word=passage[:12]: message_search.holder(word),
+                          "passage": lambda whole=passage, cuts=cuts: message_search.holder(
+                              whole[:next(cuts)])})
         assert times["passage"] < 3 * times["word"] + 0.05, script
 
 
