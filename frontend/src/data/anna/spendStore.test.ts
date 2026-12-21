@@ -766,6 +766,22 @@ describe("answers lost and a storage that fails", () => {
     expect(await counted(store)).toBe(0);
   });
 
+  test("and so it does when a clear of other days was noted after that clear of everything", async () => {
+    const { store, page, written } = await owing();
+    const { day } = lineIn(await kept(store), "a1")[0];
+    await pass(10_000);
+    const other = await openPage(store);
+    await other.spend.clear(null);
+    await pass(1_000);
+    await other.spend.clear(daysAfter(day, -3));
+    expect(await written()).toBe("running");
+    await pass(25_000);
+    expect(lineIn(await kept(store), "a1")).toEqual([]);
+    expect(page.spend.owes()).toBe(false);
+    await pass(2 * HOUR);
+    expect(await counted(store)).toBe(0);
+  });
+
   test("nor does an end owed whose refusal the host could not date: a clear noted since may have come before it", async () => {
     slowClock();
     const store = new FakeStore();
@@ -884,6 +900,32 @@ describe("answers lost and a storage that fails", () => {
     expect(taker.spend.owes()).toBe(false);
     expect(lineIn(await kept(store), "a1")).toEqual([]);
     expect(await counted(store)).toBe(0);
+  });
+
+  test.each([0, -3])("nor one refused after everything was cleared, whatever clear of other days is noted next (the days before %i days from its own)", async (days) => {
+    slowClock();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    const line = begun("a1");
+    await page.spend.begin(line);
+    await settled();
+    const other = await openPage(store);
+    await other.spend.clear(null);
+    await pass(1_000);
+    let down = true;
+    page.before = (call) => {
+      if (down) page.host.failNext(call, "transport");
+    };
+    vi.setSystemTime(Date.parse(over(line).ended_at!));
+    let ending: Promise<Line | null> | null = page.spend.end(over(line));
+    void ending.then(() => (ending = null));
+    while (ending) await pass(1_000);
+    await other.spend.clear(daysAfter(line.day, days));
+    expect(store.peek("meta/spending")).toHaveProperty("all_server_at");
+    down = false;
+    await pass(25_000);
+    expect(lineIn(await kept(store), "a1").map(({ outcome }) => outcome)).toEqual(["whole"]);
+    expect(await counted(store)).toBe(1);
   });
 
   test("nor does one go with a clear of the days before its own, made since, though everything was cleared before it ended", async () => {

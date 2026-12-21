@@ -416,12 +416,13 @@ const refusedAt = new Map<string, number | null>();
 /** Whether a clear made since a call's end was refused covers it: had that end landed then, the clear would have taken
  *  it. By the host's clock alone, two devices' clocks being as far apart as anyone set them: the last clear noted, by
  *  the date the host gave its note, later than the refusal; all the calls, or those of the days before one after this
- *  call's. */
+ *  call's; or, under a later clear of other days, the last clear of everything, by the date its note kept. */
 async function clearedSinceRefused({ day }: Line, at: number | null): Promise<boolean> {
   const noted = at === null ? null : await notedSince(at);
   if (!noted) return false;
-  const { since, all, part } = noted;
-  return all === since || (part?.at === since && day < part.before);
+  const { since, all, part, all_server_at } = noted;
+  const allAt = serverMs(all_server_at ?? null);
+  return all === since || (part?.at === since && day < part.before) || (allAt !== null && at !== null && allAt > at);
 }
 
 /** What the clears noted, and the host's date of that note, as the listing gives it for that very value; null when
