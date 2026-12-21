@@ -30,6 +30,7 @@ import { factsSent } from "@/lib/consolidation";
 import { closedWindowSpeaksOf, closeOpenAction, cutAtCeilingOf, describeCut, thoughtUnderCeilingOf, unansweredMarks, whyUnanswered } from "@/lib/cutShort";
 import { describeError, describeFailure, isUnanswered } from "@/lib/errors";
 import { memoryFailed } from "@/lib/memoryMark";
+import { TITLE_MAX } from "@/lib/oneLineText";
 import { personaPlayed } from "@/lib/persona";
 import { holdSizes, wantSizes } from "@/lib/portraitSizes";
 import { useTurn, waitingLine, type Ended, type LiveText } from "@/lib/useTurn";
@@ -1206,6 +1207,7 @@ function ChatView({ id }: { id: string }) {
               <input
                 className="field !min-h-0 !w-64 !max-w-full !rounded-md !px-1.5 !py-0 text-xs"
                 value={titleDraft}
+                maxLength={TITLE_MAX}
                 autoFocus
                 onChange={(e) => setTitleDraft(e.target.value)}
                 onBlur={saveTitle}
