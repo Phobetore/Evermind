@@ -16,6 +16,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 const LINES = 6;
 /** Nor more than this share of the visible height: at 200 % of the system's text, six lines would cover the screen. */
 const MOST_OF_SCREEN = 0.4;
+/** How long a stop waits to be heard before Stop says it is asked. Most are heard sooner, the browser
+ *  edition's at once: a state drawn for a moment would only blink. */
+const STOPPING_SHOWN_AFTER_MS = 400;
 
 let pen: CanvasRenderingContext2D | null | undefined;
 /** A canvas's context, which measures a line of text without laying anything out; none where there is no canvas. */
@@ -60,6 +63,7 @@ export function ChatInput({
   conversationId,
   onSend,
   onStop,
+  stopping,
   busy,
   characterName,
   stopRef,
@@ -71,6 +75,8 @@ export function ChatInput({
   /** Settles at the server's answer, which takes the message out of whichever box shows it, or at patience's end. */
   onSend: (content: string, messageMode: MessageMode) => Promise<unknown>;
   onStop: () => void;
+  /** A stop has been asked and the reply has not ended yet. */
+  stopping: boolean;
   busy: boolean;
   characterName: string;
   stopRef?: React.Ref<HTMLButtonElement>;
@@ -186,6 +192,18 @@ export function ChatInput({
     };
   }, [fitPlaceholder]);
 
+  // Said once the stop has waited a moment, and for as long as it is asked.
+  const [stopWaited, setStopWaited] = useState(false);
+  useEffect(() => {
+    if (!stopping) return;
+    const waited = setTimeout(() => setStopWaited(true), STOPPING_SHOWN_AFTER_MS);
+    return () => {
+      clearTimeout(waited);
+      setStopWaited(false);
+    };
+  }, [stopping]);
+  const stopSaid = stopping && stopWaited;
+
   // Under 18rem the mode and the pen fold into one button, which opens a row of the two above the line.
   const [folded, setFolded] = useState(false);
   const plus = useRef<HTMLButtonElement>(null);
@@ -273,6 +291,7 @@ export function ChatInput({
     // A container: under 18rem of its own width the mode and the pen fold into "+", under 240px the
     // box takes a line of its own. Asked of the box, not of the screen: the side panel narrows it too.
     <div
+      data-chat-input
       className="@container border-t border-ink-700 bg-ink-900 px-4 py-3 md:bg-ink-900/80 md:backdrop-blur"
       style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))", "--input-scale": scale } as React.CSSProperties}
     >
@@ -376,13 +395,17 @@ export function ChatInput({
           )}
         />
         {busy ? (
+          // Not disabled while the stop is asked, which would take the focus from it: a second tap asks nothing more.
           <button
             ref={stopRef}
-            className={clsx(square, "@max-[240px]:ml-auto")}
+            className={clsx(square, "@max-[240px]:ml-auto", stopSaid && "cursor-default")}
             onClick={onStop}
-            title={t("chat.input.stopTitle")}
+            aria-disabled={stopSaid || undefined}
+            title={t(stopSaid ? "chat.input.stoppingTitle" : "chat.input.stopTitle")}
           >
-            <Square className="size-[18px] fill-current" />
+            {stopSaid
+              ? <Loader2 className="size-[18px] animate-spin" />
+              : <Square className="size-[18px] fill-current" />}
           </button>
         ) : (
           <button

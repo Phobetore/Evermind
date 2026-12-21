@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { addModel, chat, conversationWithReply, makeConversation, MOCK, replyEnds, stamp, stopTurn } from "./fixtures";
+import { addModel, chat, conversationWithReply, makeConversation, MOCK, replyEnds, stamp, stopControl, stopTurn } from "./fixtures";
 
 /**
  * A reply on a phone, over a slow link: the end of the turn carries what the way's chip shows next
@@ -95,7 +95,7 @@ test("a way changed elsewhere while the link was lost is the way shown once it c
   cut = false;
 
   await expect(chipOf(page)).toHaveText("Immersive", { timeout: 30_000 });
-  await expect(page.locator('button[title="Stop generation"]')).toBeHidden();
+  await expect(stopControl(page)).toBeHidden();
   // Still so once the page has heard the end and read again what it would.
   await page.waitForLoadState("networkidle");
   await expect(chipOf(page)).toHaveText("Immersive");

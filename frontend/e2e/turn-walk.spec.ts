@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type BrowserContext, type Page } from "@playwright/test";
 import { looseWords, phoneComesBack, report, stopButton } from "./connection";
-import { conversation, conversationWithReply, stopTurn } from "./fixtures";
+import { conversation, conversationWithReply, stopControl, stopTurn } from "./fixtures";
 
 /**
  * A walk through what a phone does to a reply: the page asks how the reply stands, reads,
@@ -57,7 +57,7 @@ test("a reply followed from one page and another, offline and back, then stopped
   expect(woken.startsWith(resumed.slice(0, 40)), "B: woken mid-reply, nothing twice, nothing back").toBe(true);
 
   await stopButton(again).click();
-  await expect(stopButton(again)).toBeHidden();
+  await expect(stopControl(again)).toBeHidden();
   const stopped = (await conversation(request, convo.id)).messages.at(-1);
   expect(stopped.role).toBe("assistant");
   expect(count(stopped.content.replaceAll("*", "")), "C: a stop keeps every word").toBeGreaterThanOrEqual(count(woken));

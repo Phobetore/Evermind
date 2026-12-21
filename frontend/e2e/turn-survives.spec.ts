@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { API } from "../playwright.config";
-import { conversation, conversationWithReply, stopTurn, turnRunning } from "./fixtures";
+import { conversation, conversationWithReply, stopControl, stopTurn, turnRunning } from "./fixtures";
 
 /**
  * A reply belongs to the server: a tab closing or a screen locking, constant on a phone, does not
@@ -58,7 +58,7 @@ test("coming back shows the reply still arriving", async ({ browser, request }) 
   // Polled against the server's own view of the turn, so that a machine too slow
   // to get here in time says that, rather than accusing the page.
   await expect.poll(async () => {
-    if (await back.locator('button[title="Stop generation"]').isVisible()) return "still arriving";
+    if (await stopControl(back).isVisible()) return "still arriving";
     return await turnRunning(request, convo.id)
       ? "the conversation looked finished while a reply was still being written"
       : "the reply was over before the page got here, so this looked at nothing";
@@ -97,7 +97,7 @@ test("a reply ending while the page follows it is shown whole", async ({ page, r
   const ending = reply.content.trim().split(" ").slice(-3).join(" ");
   await expect(page.locator(`[data-message-id="${reply.id}"]`),
     "the reply stayed as far as it had got when the page read it").toContainText(ending);
-  await expect(page.locator('button[title="Stop generation"]')).toBeHidden();
+  await expect(stopControl(page)).toBeHidden();
 });
 
 /** A reply cut short keeps a mark saying so, and while a turn is live the view draws the message it
@@ -153,7 +153,7 @@ test("a reply left mid-write stays on screen while it is continued", async ({ pa
   // for on the server's own account of the turn, so it is not still writing
   // into the tests that come next.
   await stop.click();
-  await expect(stop).toBeHidden();
+  await expect(stopControl(page)).toBeHidden();
   await expect.poll(() => turnRunning(request, convo.id),
     { message: "the continuation kept running after it was stopped" }).toBe(false);
 });

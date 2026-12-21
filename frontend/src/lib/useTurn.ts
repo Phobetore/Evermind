@@ -189,6 +189,10 @@ export function useTurn(
   // Whether the model has begun to reason, and when the turn began by this page's clock.
   const [thinking, setThinking] = useState(false);
   const [since, setSince] = useState<number | null>(null);
+  // A stop asked from this page, until the turn it was asked of has ended: the server answers a stop
+  // once what arrived is saved, and the turn can still be saving after that answer.
+  const [stopping, setStopping] = useState(false);
+  const stopAsked = useRef(false);
   const [text] = useState(() => new LiveText());
   const watching = useRef<AbortController | null>(null);
   // The same, the revision of what is on screen, and whether it may be behind the server.
@@ -254,6 +258,8 @@ export function useTurn(
             }
             shown.current.writing = null;
             setWriting(null);
+            stopAsked.current = false;
+            setStopping(false);
             setThinking(false);
             setSince(null);
             text.set("");
@@ -265,6 +271,15 @@ export function useTurn(
           }
           setOutcome(null);
           text.set(state.text);
+          // Another reply than the one shown, begun since that one ended: a stop asked of the one
+          // before is not asked of it. Only once the page shows an id: the "" of a turn just begun
+          // here, and the null of one the server has not named yet, are the same turn, its id not
+          // known yet. A reply read in that first moment, while the page still shows the one before,
+          // is another all the same.
+          if (shown.current.writing && state.message_id !== shown.current.writing) {
+            stopAsked.current = false;
+            setStopping(false);
+          }
           shown.current.writing = state.message_id;
           setWriting(state.message_id);
           setThinking(state.thinking === true);
@@ -299,6 +314,9 @@ export function useTurn(
   const began = useCallback(() => {
     asked.add(id);
     setOutcome(null);
+    // A new turn: a stop asked of the one before is not asked of it.
+    stopAsked.current = false;
+    setStopping(false);
     if (shown.current.writing === null) {
       shown.current.writing = "";
       setWriting("");
@@ -380,13 +398,20 @@ export function useTurn(
     return askFor(id, { conversation_id: id, ...request });
   }, [id]);
 
-  /** The server answers once what arrived is saved. */
+  /** The server answers once what arrived is saved. Asked once: a second tap before the turn has
+   *  ended asks nothing more. */
   const stop = useCallback(async () => {
+    if (stopAsked.current) return;
+    stopAsked.current = true;
+    setStopping(true);
     setRefused(null);
     try {
       await data.turns.stop(id, { within: data.patience });
       void watch();
     } catch (error) {
+      // Not heard, or not known to be: it can be asked again.
+      stopAsked.current = false;
+      setStopping(false);
       noAnswer(error);
     }
   }, [id, watch, noAnswer]);
@@ -396,5 +421,5 @@ export function useTurn(
     setRefused(null);
   }, []);
 
-  return { writing, text, thinking, since, lost, outcome, refused, ask, stop, forget };
+  return { writing, text, thinking, since, lost, outcome, refused, ask, stop, stopping, forget };
 }

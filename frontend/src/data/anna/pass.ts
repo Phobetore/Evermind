@@ -177,10 +177,12 @@ const kindOf = (error: unknown): string | undefined =>
   error instanceof DataError ? error.kind : undefined;
 
 /** A failure as it is kept for the conversation: the server's error body and its operation. */
-function bodyOf(error: unknown, operation: Operation): Failed {
+export function bodyOf(error: unknown, operation: Operation): Failed {
   if (error instanceof DataError && error.kind) {
     return { error: error.message, kind: error.kind, ...(error.reason ? { reason: error.reason } : {}), operation };
   }
+  // The page says it in plain words: what went wrong is kept where it can be read, the console.
+  console.error("The memory task failed:", error);
   return { error: "The memory task failed.", kind: "internal", operation };
 }
 
