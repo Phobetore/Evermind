@@ -1616,6 +1616,26 @@ describe("what a clear, a forget and a claim write", () => {
     expect(await kept(store)).toEqual([]);
   });
 
+  test("nor does a clear of other days whose listing of the note and reading of it part, another clear of everything landing in between", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const [first, again, late] = [await openPage(store), await openPage(store), await openPage(store)];
+    await first.spend.clear(null);
+    vi.setSystemTime(Date.now() + 10 * 60_000);
+    let cleared = false;
+    late.before = async (call, key) => {
+      if (call !== "get" || key !== "meta/spending" || cleared) return;
+      cleared = true;
+      vi.setSystemTime(Date.now() + 1_000);
+      await again.spend.clear(null);
+      vi.setSystemTime(Date.now() + 1_000);
+    };
+    await late.spend.clear("2026-11-01");
+    expect(cleared).toBe(true);
+    expect(late.calls.filter(({ key }) => key === "meta/spending").map(({ call }) => call).slice(0, 2)).toEqual(["list", "get"]);
+    expect(store.peek("meta/spending")).not.toHaveProperty("all_server_at");
+  });
+
   test("a note written before the host's date of a clear of everything was kept still reads: that clear is judged by the devices' clocks", async () => {
     fakeClock();
     const store = new FakeStore();
