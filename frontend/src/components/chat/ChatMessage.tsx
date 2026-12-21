@@ -127,12 +127,26 @@ export function ChatMessage({
   const cut = isLast ? describeCut(message, t, repeats) : null;
   const cutAtCeiling = !isLast && isCutAtCeiling(message);
   const cutForRepeat = !isLast && stopped;
+
+  // The version the presses not yet answered left the arrows on: on a slow network a second press
+  // steps from there, not from the version the server last confirmed.
+  const asked = useRef<number | null>(null);
+  // A reply asked for here goes first: a press not yet sent is dropped as it is asked, before the
+  // page hears that the reply has begun.
+  const regenerate = () => {
+    asked.current = null;
+    onRegenerate();
+  };
+  const carryOn = () => {
+    asked.current = null;
+    onContinue();
+  };
   // The gesture that was missing the day a reply is cut at 1,024: nobody has to know where the
   // setting is. Each button only where the page can do what it says, and not while a reply is
   // being written.
   const helps: Record<CutAction, (() => unknown) | undefined> = {
-    extend: busy ? undefined : onContinue,
-    retry: busy ? undefined : onRegenerate,
+    extend: busy ? undefined : carryOn,
+    retry: busy ? undefined : regenerate,
     longHere: busy ? undefined : onLongHere,
     letEvermind: onLetEvermind,
     letEvermindRetry: busy ? undefined : onLetEvermindRetry,
@@ -147,6 +161,8 @@ export function ChatMessage({
   const offered = cut ? cut.actions.filter((action) => helps[action] !== undefined) : [];
 
   async function help(action: CutAction) {
+    // Each but lifting a ceiling asks for a reply.
+    if (action !== "letEvermind") asked.current = null;
     setHelping(action);
     try {
       await helps[action]?.();
@@ -166,16 +182,14 @@ export function ChatMessage({
     swiping.current = false;
   }, [message.active_index]);
 
-  // The version the presses not yet answered left the arrows on: on a slow network a second press
-  // steps from there, not from the version the server last confirmed. One change is on its way at a
-  // time, and only the last version asked for follows it, so that the server ends on that one.
-  const asked = useRef<number | null>(null);
+  // One change of version is on its way at a time, and only the last version asked for follows it,
+  // so that the server ends on that one.
   const sending = useRef(false);
   const latestSwipe = useRef(onSwipe);
   useEffect(() => {
     latestSwipe.current = onSwipe;
   });
-  // A reply asked for again goes first: a press not yet sent is dropped.
+  // A reply started elsewhere (a message sent) goes first too, once the page hears of it.
   useEffect(() => {
     if (busy) asked.current = null;
   }, [busy]);
@@ -272,13 +286,13 @@ export function ChatMessage({
               <div className="flex flex-wrap items-center justify-end gap-0.5 pointer-coarse:gap-0">
                 {/* On a message of the person's, the reply it is waiting for. Never on a greeting: it answers nothing. */}
                 {!message.meta?.greeting && (
-                  <IconButton ref={replyRef} title={t("chat.message.regenerateTitle")} onClick={onRegenerate}>
+                  <IconButton ref={replyRef} title={t("chat.message.regenerateTitle")} onClick={regenerate}>
                     <RefreshCcw className="h-3.5 w-3.5" />
                   </IconButton>
                 )}
                 {/* Not under a reply that repeats itself, or was stopped for it: it is written again. */}
                 {!isUser && !stopped && !repeats && (
-                  <IconButton title={t("chat.message.continueTitle")} onClick={onContinue}>
+                  <IconButton title={t("chat.message.continueTitle")} onClick={carryOn}>
                     <StepForward className="h-3.5 w-3.5" />
                   </IconButton>
                 )}
@@ -416,7 +430,10 @@ export function ChatMessage({
               disabled={busy || (message.active_index === variants.length - 1 && (!isLast || Boolean(message.meta?.greeting)))}
               onClick={() => {
                 if (at() < variants.length - 1) void swipe(at() + 1);
-                else if (isLast && !message.meta?.greeting) onRegenerate();
+                // A new reply only from the last version the server holds (the button is disabled
+                // there on a greeting or an older reply), never past one that a press not yet
+                // answered is on its way to: that press would cost a reply nobody saw coming.
+                else if (asked.current === null) onRegenerate();
               }}
               aria-label={t("chat.message.nextVariantAriaLabel")}
             >
