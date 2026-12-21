@@ -5,14 +5,24 @@ import { expect, test } from "vitest";
 
 const src = fileURLToPath(new URL("../..", import.meta.url));
 
+// Each file is read once for all the tests: every test reads them all, some with three patterns,
+// and a thousand reads passed five seconds while the rest of the suite kept the disk busy.
+let listed: string[] | undefined;
+const texts = new Map<string, string>();
+
 /** Every source file under `src/`, by its path from there, with forward slashes. */
 function sources(): string[] {
-  return readdirSync(src, { recursive: true, encoding: "utf8" })
+  listed ??= readdirSync(src, { recursive: true, encoding: "utf8" })
     .filter((path) => /\.tsx?$/.test(path))
     .map((path) => relative(src, join(src, path)).split(sep).join("/"));
+  return listed;
 }
 
-const read = (path: string) => readFileSync(join(src, path), "utf8");
+function read(path: string): string {
+  let text = texts.get(path);
+  if (text === undefined) texts.set(path, (text = readFileSync(join(src, path), "utf8")));
+  return text;
+}
 
 // The host's SDK is a moving address on its platform: one file reaching for it keeps a change
 // there a change in one place, and keeps it out of the self-hosted build.
