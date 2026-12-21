@@ -6,6 +6,7 @@ import type { Character, CharacterTile, CharacterWithLore, LoreEntry, NoteRole }
 import { EXCERPT_RULE, cardExcerpt, cardsFound } from "@/engine/excerpt";
 import { pyStrip } from "@/engine/text";
 import { NEW_LORE_ENTRY } from "@/lib/loreEntry";
+import { oneLineText } from "@/lib/oneLineText";
 import type { DataSource } from "../contract";
 import { DataError } from "../errors";
 import type { Asking, LoreEntryInput, PortraitSizes, StoredCard } from "../types";
@@ -96,9 +97,10 @@ export function oneOf<T>(value: unknown, allowed: readonly T[]): T {
   return bad(`Input should be ${named.slice(0, -1).join(", ")} or ${named.at(-1)}`);
 }
 
-/** A name as `Field(min_length=1, max_length=200)` counts it: by code points, as Python does. */
+/** A name as the server's `Name` takes it: on one line first, so that a name of breaks alone is an
+ *  empty one, then `Field(min_length=1, max_length=200)`, by code points, as Python counts. */
 export function nameField(value: unknown): string {
-  const name = textField(value);
+  const name = oneLineText(textField(value));
   lengthWithin(name, 1, 200);
   return name;
 }
@@ -189,7 +191,11 @@ function fieldsOf(input: unknown, partial: boolean): Fields {
   if (given("name")) out.name = nameField(input.name);
   else if (!partial) bad("Field required");
   for (const name of TEXTS) take(name, textField, "");
-  if (typeof out.nickname === "string") lengthWithin(out.nickname, 0, 200);
+  if (typeof out.nickname === "string") {
+    const nickname = oneLineText(out.nickname);
+    lengthWithin(nickname, 0, 200);
+    out.nickname = nickname;
+  }
   for (const name of LISTS) take(name, textsField, []);
   // A page from before the rules leaves them out: its card keeps the old ones until it is re-read.
   take("card_rules", (v) => oneOf(v, [1, 2] as const), 1);

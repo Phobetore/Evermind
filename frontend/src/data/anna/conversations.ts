@@ -6,6 +6,7 @@ import { CLEARED_BACKDROP, backdropWrites, newPicture, noWallpaper, type Backdro
 import { branchTitle, openingGreetings, openingVariant, type GreetingCard } from "@/engine/chat";
 import { unansweredMeta } from "@/engine/service";
 import { codePoints, pyStrip } from "@/engine/text";
+import { oneLineTitle } from "@/lib/oneLineText";
 import type { DataSource } from "../contract";
 import { DataError } from "../errors";
 import type { Asking, ConversationInput, ConversationPatch } from "../types";
@@ -572,6 +573,8 @@ function checked(changes: ConversationPatch): { patch: ConversationPatch; backdr
   for (const name of ["title", "summary", "summary_was", "author_note"] as const) {
     if (given(changes[name])) patch[name] = textField(changes[name]);
   }
+  // As the server's `Title`: on one line, cut rather than refused past the bound of a name.
+  if (patch.title !== undefined) patch.title = oneLineTitle(patch.title);
   if (changes.persona_id !== undefined) patch.persona_id = changes.persona_id === null ? null : textField(changes.persona_id);
   const backdrop: BackdropFields = {};
   if (given(changes.backdrop)) backdrop.backdrop = oneOf(changes.backdrop, ["auto", "none", "image"] as const);
