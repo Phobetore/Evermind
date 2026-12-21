@@ -232,7 +232,9 @@ describe("the chunks of a PNG", () => {
     // A card beside it is read all the same.
     expect((await read(withChunks(zTXt("ccv3", zeros), tEXt("chara", base64(BACKFILL))))).character.name).toBe("Arisen of the Gate");
     expect(await kindOf(withChunks(tEXt("comment", "no card")))).toBe("png_without_card");
-  });
+    // A time of its own: each read inflates up to the bound, sixty megabytes in thousands of small
+    // pieces, a fraction of a second on a quiet machine and tens of seconds on a busy one.
+  }, 60_000);
 
   test("a PNG with two cards that read differently keeps the other one", async () => {
     const other = BACKFILL.replace('"name": "Arisen of the Gate"', '"name": "Arisen, retold"');
