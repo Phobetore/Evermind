@@ -350,6 +350,8 @@ protection.
 Running without Docker instead?
 `powershell -ExecutionPolicy Bypass -File .\scripts\prod.ps1 -Lan` (or
 `./scripts/prod.sh --lan`) does the same thing and prints the address for you.
+With a VPN on, that first address can be the VPN's own, which no other device
+reaches: the computer's other addresses are printed under it, to try in turn.
 Set `EVERMIND_GATE_PASSWORD` in your `.env` there too, in the Evermind folder.
 
 **Using a different port.** Evermind answers on port 3000, interface and API
