@@ -55,7 +55,9 @@ export function CardSummary({
 
   return (
     <Modal title={character.name} onClose={onClose}>
-      <div className="flex items-start gap-4">
+      {/* Under very large text on a phone the portrait leaves too little beside it: what the card
+          is goes under it. */}
+      <div className="flex flex-wrap items-start gap-4">
         <Avatar name={character.name} src={smallPortrait(character)} className="h-20 w-20 shrink-0 text-3xl" />
         <div className="min-w-0">
           <Tag tone={isScenario ? "arcane" : "ember"}>
@@ -74,8 +76,9 @@ export function CardSummary({
       )}
       <CardTags tags={character.tags} />
       <div className="mt-5 flex justify-end">
-        <Link to={`/characters/${character.id}`} className="btn btn-primary">
-          {t("chat.cardSummary.openButton")} <ArrowRight className="h-4 w-4" />
+        {/* Under very large text its words take two lines rather than run past the window. */}
+        <Link to={`/characters/${character.id}`} className="btn btn-primary whitespace-normal">
+          {t("chat.cardSummary.openButton")} <ArrowRight className="h-4 w-4 shrink-0" />
         </Link>
       </div>
     </Modal>

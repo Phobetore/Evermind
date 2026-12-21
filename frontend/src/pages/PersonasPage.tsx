@@ -145,7 +145,9 @@ function PersonaModal({ persona, onClose }: { persona: Persona | null; onClose: 
       onClose={onClose}
     >
       <div className="flex flex-col gap-4">
-        <div className="flex items-center gap-4">
+        {/* Under very large text on a phone the name's field goes under the portrait rather than
+            squeeze its label, push the window wider, or leave room for a letter or two of the name. */}
+        <div className="flex flex-wrap items-center gap-4">
           <button
             type="button"
             onClick={() => fileInput.current?.click()}
@@ -172,7 +174,7 @@ function PersonaModal({ persona, onClose }: { persona: Persona | null; onClose: 
               }
             }}
           />
-          <div className="flex-1">
+          <div className="min-w-[min(8em,100%)] flex-1">
             <Field label={t("personas.nameLabel")}>
               <input className="field" value={name} onChange={(e) => setName(e.target.value)} />
             </Field>
@@ -203,15 +205,17 @@ function PersonaModal({ persona, onClose }: { persona: Persona | null; onClose: 
           </p>
         )}
 
-        <div className="flex items-center justify-between pt-2">
+        {/* Under very large text on a phone the two buttons go one above the other, saving still on
+            the right; deleting's sides stop growing where they would take its word's room. */}
+        <div className="flex flex-wrap items-center justify-between gap-[min(0.5rem,8px)] pt-2">
           {persona ? (
-            <button className="btn btn-danger" onClick={remove}>
+            <button className="btn btn-danger px-[min(1.1rem,17.6px)]" onClick={remove}>
               <Trash2 className="h-4 w-4" /> {t("common.delete")}
             </button>
           ) : (
             <span />
           )}
-          <button className="btn btn-primary" onClick={save} disabled={saving}>
+          <button className="btn btn-primary ml-auto" onClick={save} disabled={saving}>
             {saving ? "…" : t("common.save")}
           </button>
         </div>
