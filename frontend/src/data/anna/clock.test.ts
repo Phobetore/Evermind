@@ -29,9 +29,11 @@ const writtenAgo = (store: FakeStore, ago: number) => new Date(store.now() - ago
 /** How far a time of `serverTime` is from the server's. */
 const offBy = (store: FakeStore, time: number) => Math.abs(time - store.now());
 
-/** Lets every answer already given reach its caller. */
+/** Lets every answer already given reach its caller. The answers come by promises, which a turn of
+ *  the loop lets through: a timer of 0 ms waits the system's tick (15.6 ms on Windows), and twenty
+ *  of them at each step took seconds, past the test's time on a busy machine. */
 const settle = async () => {
-  for (let i = 0; i < 20; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+  for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
 };
 
 describe("the server's dates", () => {
