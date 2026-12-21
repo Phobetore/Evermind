@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   answer, changeStore, closeWindow, conversationWith, entry, hostRuns, keep, makeConversation, open, openTab, scriptModel, speaks, stored, turnRoot,
 } from "./fixtures";
+import { stopControl } from "../e2e/fixtures";
 
 /** A reply written by the stand-in of the host's models, as a person sees it: word after word, on
  *  a page that is reloaded, closed, opened twice, and on a narrow phone. The model is asked once
@@ -33,7 +34,7 @@ test("a message gets its reply, written as it comes", async ({ page }) => {
   await expect(newest(page)).not.toContainText("Word 8.");
   await expect(stopButton(page)).toBeVisible();
   await expect(newest(page)).toContainText("Word 8.");
-  await expect(stopButton(page)).toHaveCount(0);
+  await expect(stopControl(page)).toHaveCount(0);
   await expect(messages(page)).toHaveCount(3);
 
   await page.reload();
@@ -51,7 +52,7 @@ test("stop keeps the words that arrived", async ({ page }) => {
 
   await expect(newest(page)).toContainText("Word 3.");
   await stopButton(page).click();
-  await expect(stopButton(page)).toHaveCount(0);
+  await expect(stopControl(page)).toHaveCount(0);
   await expect(messages(page)).toHaveCount(3);
   const reply = messages(page).nth(2);
   await expect(reply).toContainText("Word 1. Word 2. Word 3.");
@@ -61,6 +62,28 @@ test("stop keeps the words that arrived", async ({ page }) => {
   await expect(messages(page).nth(2)).toContainText("Word 3.");
   await expect(messages(page).nth(2)).not.toContainText("Word 40.");
   expect(await hostRuns(page)).toBe(1);
+});
+
+test("a stop heard at once never shows it is being asked", async ({ page }) => {
+  const convo = await makeConversation(page);
+  await scriptModel(page, "run", [{ ...slowly(40, 400), afterCancel: 0 }]);
+  await open(page, `/chat/${convo.id}`);
+  await send(page, "Tell me everything.");
+  await expect(newest(page)).toContainText("Word 3.");
+
+  // Every change of the page is looked at: a state shown for one frame is a flicker all the same.
+  await page.evaluate(() => {
+    const look = () => {
+      if (document.querySelector('button[title="Stopping…"], button[aria-label="Stopping…"]')) {
+        (window as { stoppingSeen?: boolean }).stoppingSeen = true;
+      }
+    };
+    new MutationObserver(look).observe(document.body, { subtree: true, childList: true, attributes: true });
+  });
+  await stopButton(page).click();
+  await expect(stopControl(page)).toHaveCount(0);
+  await expect(page.getByTitle("Send", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => (window as { stoppingSeen?: boolean }).stoppingSeen ?? false), "the stop flickered").toBe(false);
 });
 
 test("a reload while a reply is written shows it still coming, then whole", async ({ page }) => {
@@ -75,7 +98,7 @@ test("a reload while a reply is written shows it still coming, then whole", asyn
   await expect(newest(page)).toContainText("Word 1.");
   await expect(newest(page)).not.toContainText("Word 16.");
   await expect(newest(page)).toContainText("Word 16.", { timeout: 20_000 });
-  await expect(stopButton(page)).toHaveCount(0);
+  await expect(stopControl(page)).toHaveCount(0);
   await expect(messages(page)).toHaveCount(3);
   expect(await hostRuns(page)).toBe(1);
 });
@@ -92,7 +115,7 @@ test("a reply whose window was closed is found by the next one", async ({ page }
   await expect(messages(next)).toHaveCount(3, { timeout: 20_000 });
   await expect(messages(next).nth(2)).toContainText("Word 1. Word 2.");
   await expect(messages(next).nth(2)).toContainText("Word 12.");
-  await expect(stopButton(next)).toHaveCount(0);
+  await expect(stopControl(next)).toHaveCount(0);
   await next.reload();
   await expect(messages(next)).toHaveCount(3);
   await expect(messages(next).nth(2)).toContainText("Word 12.");
@@ -433,7 +456,7 @@ test.describe("a turn that ends, or waits, as on a server", () => {
     await expect(stopButton(page)).toBeVisible();
     // Looked at all along: what the model says again never shows, not even its first words.
     const seen = new Set<string>();
-    while (await stopButton(page).count()) {
+    while (await stopControl(page).count()) {
       seen.add(await newest(page).innerText().catch(() => ""));
       await page.waitForTimeout(100);
     }

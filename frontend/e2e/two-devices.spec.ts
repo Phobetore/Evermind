@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
 import { stopButton, writing } from "./connection";
-import { conversationWithReply, stopTurn } from "./fixtures";
+import { conversationWithReply, stopControl, stopTurn } from "./fixtures";
 
 /**
  * A conversation open on two devices, as on a phone and a PC side by side: the one in sight that
@@ -98,7 +98,7 @@ test("a hidden page asks the server nothing, and learns of the reply once in sig
     // More than a glance's time: hidden, the page asks nothing and shows nothing.
     await page.waitForTimeout(7_000);
     expect(asked() - before, "a hidden page asked how the turn stands").toBe(0);
-    await expect(stopButton(page)).toHaveCount(0);
+    await expect(stopControl(page)).toHaveCount(0);
 
     await page.evaluate(() => {
       (window as unknown as Woken).__hidden = false;

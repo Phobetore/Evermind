@@ -539,7 +539,7 @@ function ChatView({ id }: { id: string }) {
   const turn = useTurn(id, read, add, settled);
   // The facts the last reply went with, for the panel to mark.
   const sentFacts = useMemo(() => factsSent(messages), [messages]);
-  const { writing, text, since, lost, outcome, refused, stop, forget } = turn;
+  const { writing, text, since, lost, outcome, refused, stop, stopping, forget } = turn;
   // A model that writes its thinking into the reply reasons too, for the bubble and the screen reader
   // alike. Only a change of it draws this view again, not each word.
   const reasoning = useSyncExternalStore(text.subscribe, text.reasoning);
@@ -1426,6 +1426,7 @@ function ChatView({ id }: { id: string }) {
         <p role="status" aria-atomic="false" className="sr-only">
           {heard.said && t(`chat.stream.${heard.said}`, { name: character.name })}
           {heard.cut && ` ${heard.cut}`}
+          {busy && stopping && ` ${t("chat.input.stoppingTitle")}`}
           {toastHeard}
         </p>
         {/* Out of the scrolling: what failed may be far above, or in the header. */}
@@ -1439,6 +1440,7 @@ function ChatView({ id }: { id: string }) {
           conversationId={conversation.id}
           onSend={sendMessage}
           onStop={stop}
+          stopping={stopping}
           busy={busy && !lost}
           characterName={character.name}
           stopRef={stopButton}

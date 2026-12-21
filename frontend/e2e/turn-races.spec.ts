@@ -4,7 +4,7 @@ import {
   connectionBack, connectionDiesDuring, countingPosts, countingStreams, expectPickedUp, goWithinThePage,
   phoneComesBack, report, retryButton, stopButton, writing,
 } from "./connection";
-import { answerLost, chat, conversation, conversationWithReply, stopTurn, t, turnRunning } from "./fixtures";
+import { answerLost, chat, conversation, conversationWithReply, stopControl, stopTurn, t, turnRunning } from "./fixtures";
 
 /**
  * What happens when two things meant for the same turn, or for two turns, arrive in
@@ -57,7 +57,7 @@ test.describe("Stop", () => {
 
     const seen = ((await writing(page).textContent()) ?? "").replaceAll("*", "").trim();
     await stopButton(page).click();
-    await expect(stopButton(page)).toBeHidden();
+    await expect(stopControl(page)).toBeHidden();
     await expect.poll(() => turnRunning(request, convo.id), { timeout: 10_000 }).toBe(false);
 
     const reply = (await conversation(request, convo.id)).messages.at(-1);
@@ -71,7 +71,7 @@ test.describe("Stop", () => {
     await send(page, "Premier.");
     await expect(stopButton(page)).toBeVisible();
     await stopButton(page).click();
-    await expect(stopButton(page)).toBeHidden();
+    await expect(stopControl(page)).toBeHidden();
     await request.patch(`${API}/api/conversations/${convo.id}`, { data: { author_note: "" } });
 
     await send(page, "Second.");

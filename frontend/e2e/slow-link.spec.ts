@@ -3,7 +3,7 @@ import { API } from "../playwright.config";
 import {
   goWithinThePage, homeWifi, listen, phoneComesBack, report, retryButton, stopButton, writing,
 } from "./connection";
-import { chat, conversation, conversationWithReply, openPanel, readOf, stopTurn, turnRunning } from "./fixtures";
+import { chat, conversation, conversationWithReply, openPanel, readOf, stopControl, stopTurn, turnRunning } from "./fixtures";
 
 /**
  * A phone on the home Wi-Fi, which can be slow, drop, or take seconds to come back after the
@@ -357,7 +357,7 @@ test.describe("an answer that never comes", () => {
     await expect(page.locator(`[data-message-id="${reply.id}"]`)).toBeVisible();
     await given;
     await expect(report(page), "still said to be out of reach").toHaveCount(0, { timeout: 5_000 });
-    await expect(stopButton(page)).toHaveCount(0);
+    await expect(stopControl(page)).toHaveCount(0);
   });
 
   test("to how the reply stands is given up on, and asked again", async ({ page, request }) => {

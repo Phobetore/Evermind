@@ -61,15 +61,28 @@ describe("an error the server named", () => {
     ["model_rate_limited", "errors.modelRateLimited"],
     ["model_error", "errors.modelError"],
     ["model_no_credit", "errors.modelNoCredit"],
-    ["internal", "errors.internal"],
   ])("%s is %s, which quotes what the server said", (kind, key) => {
     const error = new DataError("Incorrect key.", { kind, status: 502 });
     expect(describeError(error, t)).toBe(`${key} {"message":"Incorrect key."}`);
   });
 
   test.each(["modelUnreachable", "modelAuthRefused", "modelNotFound", "modelRateLimited", "modelError",
-    "modelNoCredit", "internal"] as const)("errors.%s has a place for the server's words in every language", (key) => {
+    "modelNoCredit"] as const)("errors.%s has a place for the server's words in every language", (key) => {
     for (const locale of [en, fr, de, es]) expect(locale.errors[key]).toContain("{message}");
+  });
+
+  // What failed inside Evermind is a line of its database or of its code, in English: it is in the
+  // server's log, never on the page. One sentence: the banner it stands in offers to try again.
+  test.each(["en", "fr", "de", "es"] as const)("an internal error says not a word of what failed, in %s", (locale) => {
+    const say = (k: string, vars?: Record<string, string | number>) => translate(locale, k, vars);
+    const plain = translate(locale, "errors.internal");
+    expect(plain).toMatch(/^[^.]+\.$/);
+    const outcome = describeFailure({ kind: "internal", message: "database is locked" }, say);
+    const refusal = describeError(new DataError("database is locked", { kind: "internal", status: 500 }), say);
+    for (const said of [outcome, refusal]) {
+      expect(said).toBe(plain);
+      expect(said).not.toMatch(/database|locked|\{message\}/);
+    }
   });
 
   test.each([
