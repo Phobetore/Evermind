@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import type { Catalog } from "../src/data/anna/host";
+import { misfits, rootAt, wordPieces } from "../e2e/fixtures";
 import { answer, closeWindow, later, makeConversation, open, openPanel, scriptModel, seed, send, speaks, spent } from "./fixtures";
 import { CATALOG } from "./keys";
 
@@ -277,3 +278,25 @@ test("a card the assistant wrote says on her page what that took, once saved, an
   await expect(tookInAll(page)).toHaveText("0.52 Energy1 call");
   await expect(page.getByRole("heading", { name: "Mira" })).toBeVisible();
 });
+
+for (const locale of ["en", "fr", "de", "es"]) {
+  test(`a total of seven figures in Energy is drawn whole on a phone, in ${locale}`, async ({ page }) => {
+    const convo = await makeConversation(page);
+    // With the calls of the day the fixture adds to it: 1,234,567.89 in all.
+    await spent(page, { id: convo.id, title: "Harbour night", character: { id: convo.character_id, name: "Vane" } }, 1, [1_234_567.58]);
+    await speaks(page, locale);
+    const figures = new Intl.NumberFormat(locale, { minimumFractionDigits: 2 }).format(1_234_567.89);
+    for (const [width, height] of [[390, 844], [320, 640]] as const) {
+      for (const root of ["16px", "32px"]) {
+        const where = `at ${width}px, root ${root}`;
+        await page.setViewportSize({ width, height });
+        await page.goto("about:blank");
+        await open(page, "/spending?per=7");
+        await page.evaluate(rootAt, root);
+        await expect(total(page)).toContainText(figures);
+        expect.soft(await wordPieces(page, "[data-total]", figures), where).toEqual([figures]);
+        expect.soft(await misfits(page, "[data-total]", { words: true, syllables: true }), where).toEqual([]);
+      }
+    }
+  });
+}

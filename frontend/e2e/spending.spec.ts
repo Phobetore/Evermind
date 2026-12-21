@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { API } from "../playwright.config";
-import { MOCK, MOCK_ROOT, chat, forgetServices, inLocale, makeCharacter, misfits, rootAt, t } from "./fixtures";
+import { MOCK, MOCK_ROOT, chat, forgetServices, inLocale, makeCharacter, misfits, rootAt, t, wordPieces } from "./fixtures";
 import { answerSpending, dayBefore, inWords, month, nothing, year } from "./spending.fixture";
 
 /**
@@ -161,6 +161,30 @@ test("the five periods are in sight at 390 and at a 32 px root", async ({ page }
     await fits(page);
   }
 });
+
+for (const locale of ["en", "fr", "de", "es"]) {
+  test(`a total of seven figures is drawn whole on a phone, in money and in Energy, in ${locale}`, async ({ page }) => {
+    await inLocale(page, locale);
+    let currency = "USD";
+    await answerSpending(page, () => ({ ...month(), currency, total: 1_234_567.89 }));
+    // The figures as the page writes them, without their unit.
+    const figures = new Intl.NumberFormat(locale, { minimumFractionDigits: 2 }).format(1_234_567.89);
+    for (currency of ["USD", "energy"]) {
+      for (const [width, height] of [[390, 844], [320, 640]] as const) {
+        for (const root of ["16px", "32px"]) {
+          const where = `${currency} at ${width}px, root ${root}`;
+          await page.setViewportSize({ width, height });
+          await page.goto("about:blank");
+          await page.goto("/#/spending");
+          await page.evaluate(rootAt, root);
+          await expect(total(page)).toContainText(figures);
+          expect.soft(await wordPieces(page, "[data-total]", figures), where).toEqual([figures]);
+          expect.soft(await misfits(page, "[data-total]", { words: true, syllables: true }), where).toEqual([]);
+        }
+      }
+    }
+  });
+}
 
 /** How far the words of an element run past its own box, or the box past the one it is in, in px. */
 const runsOut = (element: Locator) => element.evaluate((el) => {
