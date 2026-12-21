@@ -68,6 +68,7 @@ export function ChatInput({
   characterName,
   stopRef,
   say,
+  onPenned,
   above,
   status,
 }: {
@@ -82,6 +83,8 @@ export function ChatInput({
   stopRef?: React.Ref<HTMLButtonElement>;
   /** Says something in passing, over the box: a draft come back, the pen failing. */
   say: (text: string) => void;
+  /** A press of the pen is over, whatever came of it: what the conversation has cost may have moved. */
+  onPenned?: () => void;
   /** Lines the conversation shows over the box, out of the story that scrolls. */
   above?: React.ReactNode;
   /** The line under the box. */
@@ -275,6 +278,7 @@ export function ChatInput({
         else say(said);
       }
     }
+    onPenned?.();
     setGhostwriting(false);
   }
 

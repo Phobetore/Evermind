@@ -93,6 +93,21 @@ test("two replies, a line written for the person and Remember are each counted, 
   ]);
 });
 
+test("a line written for the person counts at once in the panel left open beside the conversation", async ({ page }) => {
+  test.skip(test.info().project.name === "phone", "On a phone the panel stands over the box: it is closed for the pen, and reads its line again as it opens.");
+  const convo = await conversationWhereHostLists(page, SMALL);
+  await scriptModel(page, "run", [bread]);
+  await scriptModel(page, "stream", [{ pieces: ["I sit ", "down."], credits: 0.31, usage: { prompt: 900, completion: 8 } }]);
+  await open(page, `/chat/${convo.id}`);
+  await send(page, "Is there bread?", 3);
+  await openPanel(page);
+  const line = page.locator("[data-spent-line]");
+  await expect(line).toHaveText("This conversation: 0.36 Energy since the start");
+  await page.getByTitle("Write my reply for me (editable before sending)").click();
+  await expect(page.locator("textarea").first()).toHaveValue("I sit down.");
+  await expect(line).toHaveText("This conversation: 0.67 Energy since the start");
+});
+
 test("each period counts its own days, and each split the calls of the period", async ({ page }) => {
   const { title } = await conversationOver(page, 45);
   await open(page, "/spending");
