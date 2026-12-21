@@ -766,6 +766,30 @@ describe("answers lost and a storage that fails", () => {
     expect(await counted(store)).toBe(0);
   });
 
+  test("nor does an end owed whose refusal the host could not date: a clear noted since may have come before it", async () => {
+    slowClock();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    // Its beginning dated already, the page never asked the host's time: it cannot when the storage refuses all.
+    const line = begun("a1", { server_at: "2026-12-05T10:00:00.000000" });
+    await page.spend.begin(line);
+    await settled();
+    let down = true;
+    page.before = (call) => {
+      if (down) page.host.failNext(call, "transport");
+    };
+    let ending: Promise<Line | null> | null = page.spend.end(over(line));
+    void ending.then(() => (ending = null));
+    while (ending) await pass(1_000);
+    expect(page.spend.owes()).toBe(true);
+    await (await openPage(store)).spend.clear(null);
+    expect(lineIn(await kept(store), "a1").map(({ outcome }) => outcome)).toEqual(["running"]);
+    down = false;
+    await pass(25_000);
+    expect(lineIn(await kept(store), "a1").map(({ outcome }) => outcome)).toEqual(["whole"]);
+    expect(page.spend.owes()).toBe(false);
+  });
+
   test("but an end owed of a call still under way as that clear was made stays, and counts", async () => {
     slowClock();
     const store = new FakeStore();
