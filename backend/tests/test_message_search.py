@@ -4,6 +4,7 @@ fast enough for every message of a base."""
 import asyncio
 import random
 import time
+from collections.abc import Callable
 
 from app.services import message_search
 from app.services.card_text import fold
@@ -84,15 +85,26 @@ def _french_messages(count: int, length: int = 2000) -> list[str]:
     return messages
 
 
-def _looking(words: str, texts: list[str]) -> float:
-    """The shortest of three looks at every text for words none of them holds."""
-    holds = message_search.holder(words)
-    best = float("inf")
-    for _ in range(3):
-        start = time.perf_counter()
-        assert not any(holds(text) for text in texts), words
-        best = min(best, time.perf_counter() - start)
+def _fastest(runs: dict[str, Callable[[], object]], rounds: int = 7) -> dict[str, float]:
+    """The shortest time of each run over seven rounds, each round running every one of them in
+    turn: a burst of another process slows the runs it falls on, not every run of one of them."""
+    best = dict.fromkeys(runs, float("inf"))
+    for _ in range(rounds):
+        for name, run in runs.items():
+            start = time.perf_counter()
+            run()
+            best[name] = min(best[name], time.perf_counter() - start)
     return best
+
+
+def _looking(words: str, texts: list[str]) -> Callable[[], None]:
+    """A look at every text for words none of them holds."""
+    holds = message_search.holder(words)
+
+    def look() -> None:
+        assert not any(holds(text) for text in texts), words
+
+    return look
 
 
 def test_no_word_takes_longer_to_look_for_than_another_in_french():
@@ -102,10 +114,11 @@ def test_no_word_takes_longer_to_look_for_than_another_in_french():
     # curly; pasted from a line said, words end with its closing quote, which most messages hold.
     texts = _french_messages(1500)
     assert all(not text.isascii() for text in texts)
-    plain = _looking("zz", texts)
-    for words in ("soupirail", "sang", "s'en va", "s’en va", "s’approche de la porte", "sors ! »",
-                  "essai", "ecureuil", "eloise"):
-        assert _looking(words, texts) < 1.6 * plain + 0.01, words
+    words = ("soupirail", "sang", "s'en va", "s’en va", "s’approche de la porte", "sors ! »", "essai",
+             "ecureuil", "eloise")
+    times = _fastest({"zz": _looking("zz", texts)} | {w: _looking(w, texts) for w in words})
+    for w in words:
+        assert times[w] < 1.6 * times["zz"] + 0.01, w
 
 
 def test_a_passage_pasted_whole_is_looked_for_at_once():
@@ -115,12 +128,11 @@ def test_a_passage_pasted_whole_is_looked_for_at_once():
                 "Greek": "Η πόρτα του φάρου άνοιξε αργά, και ο άνεμος μπήκε μέσα. " * 40}
     for script, passage in passages.items():
         message_search.holder(passage[:12])  # what is built once for all, built
-        start = time.perf_counter()
-        message_search.holder(passage[:12])
-        word = time.perf_counter() - start
-        start = time.perf_counter()
-        message_search.holder(passage[:2000])
-        assert time.perf_counter() - start < 3 * word + 0.05, script
+        # A passage a character shorter at each round: none is built from what an earlier one left.
+        cuts = iter(range(2000, 0, -1))
+        times = _fastest({"word": lambda: message_search.holder(passage[:12]),
+                          "passage": lambda: message_search.holder(passage[:next(cuts)])})
+        assert times["passage"] < 3 * times["word"] + 0.05, script
 
 
 def test_words_that_fold_to_nothing_find_nothing():
