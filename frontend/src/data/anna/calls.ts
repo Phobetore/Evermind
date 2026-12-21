@@ -85,8 +85,9 @@ export type Recording = {
 };
 
 type Ask = { id: string; model: string; tokens_in: number | Promise<number> } & Pick<Asked, "at" | "day" | "attempt">;
-/** What the root of a turn says of a call its page made: in which session, and what had come of it. */
-type Taken = { session: string | null; text: string; named: boolean };
+/** What the root of a turn says of a call its page made: in which session, and what had come of it; `alive`: the
+ *  host's time when it was last written, as the page that takes the turn over read it, null when not told. */
+type Taken = { session: string | null; text: string; named: boolean; alive: number | null };
 
 /** The end of a call the host says it never had. */
 const NEVER_HAD: CallEnd = { type: "failed", error: new DataError("The host never had this call.", { cause: { code: "not_found" } }) };
@@ -214,7 +215,7 @@ function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, tak
         // An estimate never takes the place of an end, which may say what the host did. And a call the host
         // never had has a line only if one was put down.
         const said = thrownAway ? { ...line, outcome: "discarded" as const } : line;
-        const standing = end(said, { over: taken !== null, first: !heard, begun: none });
+        const standing = end(said, { over: taken !== null, first: !heard, begun: none, ...(taken?.alive != null ? { alive: taken.alive } : {}) });
         written = standing.then(() => said);
         return standing;
       })();
@@ -238,9 +239,10 @@ const asError = (error: unknown): DataError => (error instanceof DataError ? err
 export const recording = (who: Who, ask: Pick<Ask, "model" | "tokens_in"> & Partial<Ask>): Recording =>
   recorder(who, { id: kv.id32(), attempt: 0, ...nowHere(), ...ask }, null);
 
-/** The ask under way of a turn taken over, whose page is gone; null when its root says nothing of one. */
-export const takenOver = (who: Who, turn: TurnRecord): Recording | null => turn.asked ? recorder(
-  who, { id: turn.run_id, model: turn.model, ...turn.asked }, { session: turn.session, text: turn.partial, named: turn.stream_id !== null },
+/** The ask under way of a turn taken over, whose page is gone; null when its root says nothing of one. `alive`: the
+ *  host's time when that root was last written, which tells a clear made since its page went, whatever its clock. */
+export const takenOver = (who: Who, turn: TurnRecord, alive: number | null = null): Recording | null => turn.asked ? recorder(
+  who, { id: turn.run_id, model: turn.model, ...turn.asked }, { session: turn.session, text: turn.partial, named: turn.stream_id !== null, alive },
 ) : null;
 
 /** Ends the line of a reply already in the story, written by a page that went before it let the turn go: that

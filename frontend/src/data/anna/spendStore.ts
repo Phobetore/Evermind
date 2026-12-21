@@ -181,8 +181,9 @@ const ended = new Set<string>();
 const begins = new Map<string, Promise<void>>();
 /** How a call is ended. `over`: another page made it, and this one takes it over. `first`: only if nobody
  *  has ended it, as an estimate never takes the place of what the host said. `begun`: only where its
- *  beginning is kept, for a call the host never had. */
-export type Ending = { over?: boolean; first?: boolean; begun?: boolean };
+ *  beginning is kept, for a call the host never had. `alive`: of one taken over, the host's time when the
+ *  page that made it was last heard of, after its call had begun: when its root was last written. */
+export type Ending = { over?: boolean; first?: boolean; begun?: boolean; alive?: number | null };
 
 /** The ends not written yet. */
 const owed = new Map<string, { line: Line; how: Ending }>();
@@ -368,11 +369,19 @@ export async function countedFrom(): Promise<{ at: string | null; day: string | 
 }
 
 /** Whether a line found nowhere is one that a clear took, which its end must not bring back: this page had
- *  ended it already; or it takes over a call that a clear since its beginning covers. */
-async function wasCleared({ id, started_at, day }: Line, { over }: Ending): Promise<boolean> {
+ *  ended it already; or it takes over a call that a clear since its beginning covers. By the host's clock when
+ *  it is known when the call's page was last heard of, two devices' clocks being as far apart as anyone set
+ *  them: the last clear, noted later than that, of everything or of the days before one after this call's; one
+ *  noted before, while that page was still there, took none of a call under way. Else, or for a clear of
+ *  everything made before a later one of the days before another, by the clocks of the devices that began the
+ *  call and made the clear. */
+async function wasCleared({ id, started_at, day }: Line, { over, alive = null }: Ending): Promise<boolean> {
   if (ended.has(id) || !over) return ended.has(id);
-  const { all, part } = await readNoted();
-  return (all !== undefined && started_at < all) || (part !== undefined && day < part.before && started_at < part.at);
+  const { noted: { since, all, part }, at } = await notedWhen();
+  const byDevices = (all !== undefined && started_at < all) || (part !== undefined && day < part.before && started_at < part.at);
+  if (alive === null || at === null) return byDevices;
+  if (at <= alive || since === undefined) return false;
+  return all === since || (part !== undefined && part.at === since && day < part.before) || (all !== undefined && started_at < all);
 }
 
 /** Ends a line in its place; null when it is nowhere, or when an earlier write of
@@ -408,12 +417,17 @@ async function clearedSinceRefused({ day }: Line, at: number | null): Promise<bo
   return all === since || (part?.at === since && day < part.before);
 }
 
-/** What the clears noted, when the last of them was noted later than `at` by the host's clock; null when none was. */
-async function notedSince(at: number): Promise<Noted | null> {
+/** What the clears noted, and the host's time when the last of them was; null when that cannot be told. */
+async function notedWhen(): Promise<{ noted: Partial<Noted>; at: number | null }> {
   const noted = await orNone(kv.read<Noted>(keys.spending), null);
   const listed = noted && (await kv.listed(keys.spending));
-  const when = serverMs(listed?.updated_at ?? null);
-  return noted && when !== null && when > at ? noted.value : null;
+  return { noted: noted?.value ?? {}, at: serverMs(listed?.updated_at ?? null) };
+}
+
+/** What the clears noted, when the last of them was noted later than `at` by the host's clock; null when none was. */
+async function notedSince(after: number): Promise<Noted | null> {
+  const { noted, at } = await notedWhen();
+  return at !== null && at > after && noted.since !== undefined ? (noted as Noted) : null;
 }
 
 /** The host's time when this page first looked for the line of a call whose end it owes, and found it nowhere; null when

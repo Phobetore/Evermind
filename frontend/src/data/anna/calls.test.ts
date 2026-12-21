@@ -825,6 +825,25 @@ describe("a turn whose window closed", () => {
     expect(await onceEach(store)).toMatchObject([{ outcome: "whole", cost: PAID }]);
   });
 
+  test("by a page whose clock is behind, begun after everything was cleared and its line never put down, is written by the window that takes it over", async () => {
+    const { store, a, id } = await scene({ skew: -2 * HOUR });
+    const clearer = await windowOn(store);
+    await settled(clearer.data.spending!.clear({ dryRun: false }));
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    // Nothing of its calls reaches Spending.
+    a.host.beforeCall = (call, key) => (call === "set" && key.startsWith("spend/") ? new Promise<void>(() => {}) : undefined);
+    store.model.queue("run", { pieces: words(60), every: 500, usage: COUNTED });
+    await send(a, id);
+    await until(() => (rootOf(store, id).turn?.partial ?? "").length > 20);
+    a.host.halt();
+    await vi.advanceTimersByTimeAsync(70 * SECOND);
+    const b = await windowOn(store);
+    await b.clock.serverTime();
+    await seen(b, id);
+    await quiet();
+    expect((await linesOf(store)).map(({ outcome }) => outcome)).toEqual(["whole"]);
+  });
+
   test("though its page is back leaves the line to the window that has the turn", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: words(240), every: 500, usage: COUNTED });

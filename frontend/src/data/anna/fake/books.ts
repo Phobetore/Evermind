@@ -137,9 +137,11 @@ function together(some: readonly [from: number, to: number][], since: number, un
 export const atWork = new AsyncLocalStorage<{ writer: Writer; work: Work | null }>();
 
 /** What a clear notes of itself: when the last of everything was, and the last of the days before one. */
-type Cleared = { all?: string; part?: { at: string; before: string } };
+type Cleared = { since?: string; all?: string; part?: { at: string; before: string } };
 const covers = ({ all, part }: Cleared, { started_at, day }: Line): boolean =>
   (all !== undefined && started_at < all) || (part !== undefined && day < part.before && started_at < part.at);
+/** Whether the clear a note says, of everything or of the days before one, takes the calls of a line's day. */
+const takesItsDay = ({ since, all, part }: Cleared, { day }: Line): boolean => since !== undefined && (all === since || (part !== undefined && part.at === since && day < part.before));
 
 /** Why a call has no line, or one that is not ended: what it is not held to have. */
 type Excuse = "cleared" | "left to a clear" | "too slow a link" | "its page closed" | "its page closed once its root let it go" | "its page closed and its conversation went";
@@ -179,8 +181,8 @@ export class Books {
   /** Each time a clear took lines from a key its page was writing under: whose it was, and who cleared it. */
   private readonly clearedOf: { of: Writer; by: Writer; order: number }[] = [];
   private readonly landings = new Map<string, Landing[]>();
-  /** What was noted of the clears, each time it was. */
-  private readonly noted: { clears: Cleared; order: number }[] = [];
+  /** What was noted of the clears, each time it was, and the host's time then. */
+  private readonly noted: { clears: Cleared; order: number; at: number }[] = [];
   /** Each turn its root ever named, by its run, and the run each root names now. */
   private readonly turns = new Map<string, Turn>();
   private readonly naming = new Map<string, string>();
@@ -228,8 +230,8 @@ export class Books {
           this.makes(writer, id, who, ask.attempt ?? 0, day);
           return heard(id, real.recording(who, { ...ask, id, at, day }));
         },
-        takenOver: (who, turn) => {
-          const call = real.takenOver(who, turn);
+        takenOver: (who, turn, alive) => {
+          const call = real.takenOver(who, turn, alive);
           return call && heard(turn.run_id, call);
         },
       }),
@@ -428,7 +430,7 @@ export class Books {
     const { work: its = null, looks = [] } = this.works.get(asked) ?? {};
     if (key === "meta/spending") {
       if (call !== "set") return;
-      this.noted.push({ clears: this.store.peek(key) as Cleared, order: this.order });
+      this.noted.push({ clears: this.store.peek(key) as Cleared, order: this.order, at: this.store.now() });
       if (its?.clear && !its.noted) {
         its.noted = true;
         this.clears++;
@@ -648,7 +650,9 @@ export class Books {
     // A deletion under way may have left the root behind: its story goes first.
     const went = turn !== undefined && this.store.peek(keys.story(call.conversation!)) === undefined;
     if (turn && !turn.letGo && !went) return null;
-    const covered = ({ line, how, over }: Called["ends"][number]) => how.over === true && this.noted.some(({ clears, order }) => order < over && covers(clears, line));
+    // By the devices' clocks, or by the host's from when the root of its turn was last written.
+    const covered = ({ line, how, over }: Called["ends"][number]) => how.over === true && this.noted.some(({ clears, order, at }) => order < over
+      && (covers(clears, line) || (typeof how.alive === "number" && at > how.alive && takesItsDay(clears, line))));
     // Whoever took it over, and found it nowhere, owes nothing of a call the host told it that it never had, nor of
     // one a clear covers.
     const owesNone = (writer: Writer) => {

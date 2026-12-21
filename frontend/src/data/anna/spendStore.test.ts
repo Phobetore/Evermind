@@ -4,7 +4,7 @@ import { FakeHost, FakeStore } from "./fake/store";
 import { apart, begun, instant, kept, openPage, over, type Page } from "./fake/spendPage";
 import { prng } from "./fake/storm";
 import { detailFromMeta, growthFromMeta, linesIn, modelsServed, sinceFromMeta, summaryFromMeta, totalFromMeta, type Clocks } from "./metaRules";
-import { detailOf, periodOf, sinceOf, summaryOf, totalOf, type Things } from "./spendingRules";
+import { daysAfter, detailOf, periodOf, sinceOf, summaryOf, totalOf, type Things } from "./spendingRules";
 import { DAY_MOST, fitted, LINE_MAX, NAME_MAX, USAGE_RAW_MAX, type DayRoot, type Line } from "./spendLines";
 import { sumsOf } from "./spendStore";
 
@@ -1441,6 +1441,39 @@ describe("what a clear, a forget and a claim write", () => {
     await other.spend.clear("2026-12-01");
     await other.spend.end(over(last), { over: true });
     expect((await kept(store)).map(({ root }) => Object.keys(root.lines))).toEqual([["first"]]);
+  });
+
+  test.each([90_000, 5 * 60_000, 2 * HOUR, 48 * HOUR].flatMap((skew) => [[skew, "everything"], [skew, "the days before the next"]] as const))(
+    "a call of a device %i ms ahead, ended then cleared of %s, is left nowhere by a page on time that takes it over: by the host's clock, the clear came after its page was last heard of",
+    async (skew, what) => {
+      fakeClock();
+      const store = new FakeStore();
+      const first = await openPage(store, { skew });
+      const line = begun("y", {}, Date.now() + skew);
+      await first.spend.begin(line);
+      await first.spend.end(over(line));
+      await first.kv.idle();
+      // When the root of its turn was last written, as the page that takes the turn over reads it.
+      const alive = Date.now();
+      vi.setSystemTime(Date.now() + 60_000);
+      expect(await (await openPage(store)).spend.clear(what === "everything" ? null : daysAfter(line.day, 1))).toBe(1);
+      vi.setSystemTime(Date.now() + 60_000);
+      await (await openPage(store)).spend.end(over(line, { outcome: "stopped" }), { over: true, alive });
+      expect(await kept(store)).toEqual([]);
+    },
+  );
+
+  test.each([-90_000, -2 * HOUR, -48 * HOUR])("a call of a device %i ms behind, begun after everything was cleared, its line never put down, is written by the page that takes it over", async (skew) => {
+    fakeClock();
+    const store = new FakeStore();
+    await (await openPage(store)).spend.clear(null);
+    vi.setSystemTime(Date.now() + 60_000);
+    // Its page went before anything of it landed.
+    const line = begun("z", {}, Date.now() + skew);
+    const alive = Date.now() + 5_000;
+    vi.setSystemTime(Date.now() + 70_000);
+    await (await openPage(store)).spend.end(over(line, { outcome: "stopped" }), { over: true, alive });
+    expect(lineIn(await kept(store), "z").map(({ outcome }) => outcome)).toEqual(["stopped"]);
   });
 
   test("and is ended once its beginning lands, though it came after that clear", async () => {

@@ -25,7 +25,7 @@ import { DataError } from "../errors";
 import type { Asking, TurnRequest } from "../types";
 import { asCounted, endedByStory, forConversation, forTurn, heardBy, recording, takenOver, type Recording, type Who } from "./calls";
 import { isId, stamp } from "./characters";
-import { age, fresh } from "./clock";
+import { age, fresh, serverMs } from "./clock";
 import { mono } from "./host";
 import { countedBefore, learn, learnReasons, readLearned, servedBefore, thoughtFirst } from "./hostModel";
 import * as kv from "./kv";
@@ -897,7 +897,7 @@ function resume(id: string, seen: TurnRecord, updatedAt: string | null, stopped 
   // Counted from its last beat, before this page's own follow it.
   const { seconds } = secondsSince(id, seen, updatedAt);
   const began = seconds === undefined ? null : mono() - seconds * 1000;
-  const taking = takeBack(id, seen, stopped, began).catch(() => {}).finally(() => {
+  const taking = takeBack(id, seen, stopped, began, serverMs(updatedAt)).catch(() => {}).finally(() => {
     resuming.delete(id);
     unhold();
   });
@@ -905,8 +905,9 @@ function resume(id: string, seen: TurnRecord, updatedAt: string | null, stopped 
   return taking;
 }
 
-/** The turn taken over in the root, then read back from what its root carried: never sent again. */
-async function takeBack(id: string, seen: TurnRecord, stopped: boolean, began: number | null): Promise<void> {
+/** The turn taken over in the root, then read back from what its root carried: never sent again. `alive`: the
+ *  host's time when that root was last written by the page that went. */
+async function takeBack(id: string, seen: TurnRecord, stopped: boolean, began: number | null, alive: number | null): Promise<void> {
   const rec = await root.takeOver(id, seen);
   if (!rec) return;
   // `stopped`: its call is ended there and then, whatever came of it.
@@ -928,16 +929,16 @@ async function takeBack(id: string, seen: TurnRecord, stopped: boolean, began: n
     // Refused for good, as the end of the turn would be: nothing is added to the reply, and no more
     // is paid for it.
     if (rec.session) void cancelRun(rec.session, rec.run_id);
-    return done(endOf(rec, refusedBy(error), false), takenOver(forTurn(id, rec, null), rec), true);
+    return done(endOf(rec, refusedBy(error), false), takenOver(forTurn(id, rec, null), rec, alive), true);
   }
   let inputs: Awaited<ReturnType<typeof readInputs>> | null = null;
   try {
     inputs = await readInputs(id);
   } catch (error) {
-    if (kindOf(error) === "not_found") return done(null, takenOver(forTurn(id, rec, null), rec), true);
+    if (kindOf(error) === "not_found") return done(null, takenOver(forTurn(id, rec, null), rec, alive), true);
     // Read back all the same: the end is written once whatever, by its key.
   }
-  const call = takenOver(forTurn(id, rec, inputs), rec);
+  const call = takenOver(forTurn(id, rec, inputs), rec, alive);
   // Written already by the page that led it, which went before it let the turn go: let go with the
   // end that page said beside the turn, and nothing read back from the host.
   if (before?.written
