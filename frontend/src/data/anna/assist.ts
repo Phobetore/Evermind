@@ -106,6 +106,14 @@ const starts = new Map<string, Promise<string>>();
 const notFound = () => new DataError("No card being written has this id.", { kind: "not_found", resource: "assist", status: 404 });
 const kindOf = (error: unknown) => (error as { kind?: unknown } | null)?.kind;
 const passing = (error: unknown) => ["network", "conflict", "rate_limited"].includes(kindOf(error) as string);
+
+/** A failure as the card keeps it. One of no kind of its own is said in plain words on the page:
+ *  its own words, a line of code or of the browser, are kept where they can be read, the console. */
+export function failureOf(error: unknown): { kind: string; message: string | undefined } {
+  const kind = kindOf(error) as string | undefined;
+  if (kind === undefined) console.error("The card could not be finished:", error);
+  return { kind: kind ?? "internal", message: (error as Error)?.message };
+}
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -306,7 +314,7 @@ async function writeEnd(job: Job, end: AssistRoot): Promise<void> {
         return;
       }
       if (!passing(error)) {
-        const refusal = { kind: (kindOf(error) as string | undefined) ?? "internal", message: (error as Error)?.message };
+        const refusal = failureOf(error);
         job.end = { ...end, error: end.error ?? bodyOf(refusal) };
         return;
       }
@@ -337,7 +345,7 @@ async function readStream(job: Job, request: PlainCall): Promise<Job["failure"]>
       }
     }
   } catch (error) {
-    failure = { kind: (kindOf(error) as string | undefined) ?? "internal", message: (error as Error)?.message };
+    failure = failureOf(error);
   }
   if (showsThinking(job.text, thought, stop)) learnReasons(served, request.model ?? DEFAULT_MODEL);
   return failure;

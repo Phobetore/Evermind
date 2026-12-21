@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { estimateTokens } from "@/engine/tokens";
 import type { AssistState } from "../types";
-import { TEXT_MAX } from "./assist";
+import { failureOf, TEXT_MAX } from "./assist";
 import { FakeHost, FakeStore, type Call, type Link } from "./fake/store";
 import { sizeOf } from "./kv";
 import { openWindow } from "./fake/window";
@@ -756,3 +756,17 @@ const STOP_WAIT = MINUTE;
 
 /** A date as the storage writes it. */
 const stamp = (ms: number) => new Date(ms).toISOString().replace("Z", "") + "000";
+
+test("a card that fails for a reason of no kind is said in plain words, and its own words go to the console", () => {
+  const said = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    expect(failureOf(new Error("database is locked"))).toEqual({ kind: "internal", message: "database is locked" });
+    expect(said.mock.calls.flat().map(String).join(" ")).toContain("database is locked");
+    // One of a kind of its own is the page's to say: nothing goes to the console.
+    said.mockClear();
+    expect(failureOf({ kind: "storage_full", message: "Full." })).toEqual({ kind: "storage_full", message: "Full." });
+    expect(said).not.toHaveBeenCalled();
+  } finally {
+    said.mockRestore();
+  }
+});
