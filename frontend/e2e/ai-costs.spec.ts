@@ -43,6 +43,15 @@ async function aiOf(request: APIRequestContext, id: string): Promise<Ai> {
   return ais.find((ai) => ai.id === id)!;
 }
 
+/** Once `calls` calls of this AI have their end written. A reply's turn can end before the end of its
+ *  call is: on a busy machine the database holds that write back, and it is written a moment later. */
+async function endsWritten(request: APIRequestContext, id: string, calls: number) {
+  await expect.poll(async () => (await (await request.get(`${API}/api/spending/total?model=${id}`)).json()).calls, {
+    message: "the ends of the calls written",
+    timeout: 30_000,
+  }).toBe(calls);
+}
+
 /** A conversation answered by this AI under Balanced, whose replies the mock answers as `said`. */
 async function conversationOn(request: APIRequestContext, ai: Ai, said: string) {
   const card = await makeCharacter(request);
@@ -72,6 +81,7 @@ test("replies charged three times the price say so, and every estimate follows",
   await expect(page.locator("[data-paid]")).toHaveCount(0);
 
   for (let n = 0; n < 6; n++) await chat(request, { conversation_id: convo.id, mode: "send", content: `Turn ${n}.` });
+  await endsWritten(request, ai.id, 6);
   const paid = await aiOf(request, ai.id);
   expect(paid.price.paid).toEqual({ ratio: 3, n: 6, read: 3, written: 3 });
   const sentence = t("ai.paidMore", { count: 6, ratio: 3, service: `⁨${paid.service.name}⁩` });
@@ -133,6 +143,7 @@ test("a row of a service's list already among the ais is that ai: what it was ch
   const ai = (await made.json()).models[0] as Ai;
   const convo = await conversationOn(request, ai, "MOCK_READS_10000 MOCK_SAYS_rain MOCK_COSTS_3009");
   for (let n = 0; n < 6; n++) await chat(request, { conversation_id: convo.id, mode: "send", content: `Turn ${n}.` });
+  await endsWritten(request, ai.id, 6);
   const paid = await aiOf(request, ai.id);
   expect(paid.price.paid).toEqual({ ratio: 3, n: 6, read: 3, written: 3 });
 
@@ -283,6 +294,7 @@ test("thirty calls of a cheap model are each said, with none 'less than'", async
     const convo = await conversationOn(request, ai, "MOCK_SAYS_rain MOCK_COSTS_400");
     for (let n = 0; n < 5; n++) await chat(request, { conversation_id: convo.id, mode: "send", content: `Turn ${n}.` });
   }
+  await endsWritten(request, ai.id, 30);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/#/spending");
   await expect(page.locator("[data-total]")).toHaveText("$0.012");

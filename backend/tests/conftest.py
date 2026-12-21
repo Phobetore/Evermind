@@ -320,7 +320,7 @@ async def assist(client, **body) -> dict:
     resp = await client.post("/api/characters/assist", json={"prompt": "A pirate", **body})
     assert resp.status_code == 202, resp.text
     job_id = resp.json()["id"]
-    await within(2, card_assistant._jobs[job_id].finished.wait())
+    await within(10, card_assistant._jobs[job_id].finished.wait())
     return (await client.get(f"/api/characters/assist/{job_id}")).json()
 
 

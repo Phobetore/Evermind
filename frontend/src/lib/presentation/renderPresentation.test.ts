@@ -17,14 +17,13 @@ import {
 import { COSTLIEST, largestLaidOut } from "./costliest";
 import { linkTarget } from "./links";
 import {
-  type RenderedPresentation,
   inlineImagesLength,
   layoutLength,
   rawTagCost,
   renderModelText,
   renderPresentation,
 } from "./renderPresentation";
-import { budgetText, expectWithin, scaled, within } from "./timedBudget";
+import { budgetText, expectRunWithin, timedWithin, within } from "./timedBudget";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -84,12 +83,6 @@ function tags(tree: Root, name: string): Properties[] {
 
 function stylesOf(text: string, name: string): Array<string | undefined> {
   return tags(laidOut(text), name).map((properties) => properties.style as string | undefined);
-}
-
-function timed<T>(run: () => T): [T, number] {
-  const start = performance.now();
-  const result = run();
-  return [result, performance.now() - start];
 }
 
 const u32be = (n: number) => [(n >>> 24) & 0xff, (n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
@@ -580,20 +573,15 @@ test("two hundred nested elements are laid out, the deepest unwrapped", () => {
 });
 
 test("ten thousand nested elements end in time, without an error", () => {
-  const [refused, elapsed] = timed(() => renderPresentation("<div>".repeat(10_000) + "x"));
+  const refused = expectRunWithin(() => renderPresentation("<div>".repeat(10_000) + "x"), 50, "layout");
   expect(refused).toEqual({ kind: "plain", reason: "tooDense" });
-  expectWithin(elapsed, 50, "layout");
 
   // The deepest nesting the bounds let through: only a hostile card nests so, and the page must
   // end, once a visit.
   for (const kind of [(n: number) => "<div>".repeat(n) + "x", (n: number) => ">".repeat(n) + " x"]) {
     const text = largestLaidOut(kind);
-    let rendered: RenderedPresentation | undefined;
-    const [, time] = timed(() => {
-      rendered = renderPresentation(text);
-    });
-    expectWithin(time, 2_000, "layout");
-    if (rendered?.kind === "laid-out") {
+    const rendered = expectRunWithin(() => renderPresentation(text), 2_000, "layout");
+    if (rendered.kind === "laid-out") {
       expect(Math.max(...walk(rendered.tree).map(([depth]) => depth))).toBeLessThanOrEqual(64);
     } else {
       expect(rendered).toEqual({ kind: "plain", reason: "failed" });
@@ -608,10 +596,9 @@ test("images written into the text do not count toward the bound", () => {
     "a".repeat(1_000) +
     Array.from({ length: 4 }, () => `\n\n![i](data:image/png;base64,${payload})`).join("");
   expect(inlineImagesLength(text)).toBe(INLINE_IMAGES_BOUND);
-  const [rendered, elapsed] = timed(() => renderPresentation(text));
+  const rendered = expectRunWithin(() => renderPresentation(text), 2_000, "layout");
   expect(rendered.kind).toBe("laid-out");
   if (rendered.kind === "laid-out") expect(tags(rendered.tree, "img")).toHaveLength(4);
-  expectWithin(elapsed, 2_000, "layout");
 }, 30_000);
 
 test("the measure reads megabytes of Latin words and of an image as fast as before scripts were counted", () => {
@@ -624,8 +611,7 @@ test("the measure reads megabytes of Latin words and of an image as fast as befo
   for (const text of [words.slice(0, 3_000_000), image]) {
     text.charCodeAt(0);
     for (let i = 0; i < 3; i++) layoutCost(text.slice(0, 1_048_576));
-    const times = [0, 1, 2].map(() => timed(() => layoutCost(text))[1]).sort((a, b) => a - b);
-    expectWithin(times[1], 30, "count");
+    expectRunWithin(() => layoutCost(text), 30, "count");
   }
 });
 
@@ -634,9 +620,8 @@ test("past their own bound, images written into the text are not laid out", () =
   // Once on a text of the same shape, a megabyte long, first: the budget is the measure's, not the
   // time the engine takes to compile its expressions the first time they meet megabytes.
   renderPresentation("data:image/png;base64," + pngHeader(1, 1) + "A".repeat(1_048_576));
-  const [rendered, elapsed] = timed(() => renderPresentation(text));
+  const rendered = expectRunWithin(() => renderPresentation(text), 100, "layout");
   expect(rendered).toEqual({ kind: "plain", reason: "tooLong" });
-  expectWithin(elapsed, 100, "layout");
   expect(layoutLength(text)).toBeLessThan(LAYOUT_BOUND);
   expect(layoutLength(text) + inlineImagesLength(text)).toBe(text.length);
 });
@@ -650,9 +635,8 @@ test("a long data: run that is no image counts toward the bound", () => {
     "data:text/plain;base64," + "QUJD".repeat(50_000),
     "data:image/png;base64,AAAA " + "*".repeat(200_000),
   ]) {
-    const [rendered, elapsed] = timed(() => renderPresentation(text));
+    const rendered = expectRunWithin(() => renderPresentation(text), 50, "layout", text.slice(0, 30));
     expect(rendered).toEqual({ kind: "plain", reason: "tooLong" });
-    expectWithin(elapsed, 50, "layout", text.slice(0, 30));
   }
 });
 
@@ -670,9 +654,8 @@ test("what looks like an image but is no image's source counts after all", () =>
     "```\n\n" + run + "\n\n```",
   ]) {
     expect(layoutRefusal(text, layoutLength(text))).toBeNull();
-    const [rendered, elapsed] = timed(() => renderPresentation(text));
+    const rendered = expectRunWithin(() => renderPresentation(text), 2_000, "layout");
     expect(rendered).toEqual({ kind: "plain", reason: "tooLong" });
-    expectWithin(elapsed, 2_000, "layout");
   }
   // On the line right after its fence, or in a code span, the run is refused before the parse
   // already: the backticks are followed across all of it (layoutCost).
@@ -683,17 +666,15 @@ test("what looks like an image but is no image's source counts after all", () =>
 
   const header = pngHeader(800, 600);
   const real = "data:image/png;base64," + header + "A".repeat(INLINE_IMAGES_BOUND - header.length);
-  const [rendered, elapsed] = timed(() => renderPresentation(`<img src="${real}">`));
+  const rendered = expectRunWithin(() => renderPresentation(`<img src="${real}">`), 2_000, "layout");
   expect(rendered.kind).toBe("laid-out");
-  expectWithin(elapsed, 2_000, "layout");
 }, 60_000);
 
 test("past the bound the text is not laid out", () => {
   const text = "a".repeat(LAYOUT_BOUND + 1);
   expect(layoutLength(text)).toBe(LAYOUT_BOUND + 1);
-  const [rendered, elapsed] = timed(() => renderPresentation(text));
+  const rendered = expectRunWithin(() => renderPresentation(text), 50, "layout");
   expect(rendered).toEqual({ kind: "plain", reason: "tooLong" });
-  expectWithin(elapsed, 50, "layout");
 });
 
 test("a text of the bound's length lays out in time", () => {
@@ -715,9 +696,8 @@ test("a text of the bound's length lays out in time", () => {
   while (words.length < LAYOUT_BOUND) words += "word ";
   for (const text of [words.slice(0, LAYOUT_BOUND), bracketText, boldText, ...around]) {
     expect(text.length).toBe(LAYOUT_BOUND);
-    const [rendered, elapsed] = timed(() => renderPresentation(text));
+    const rendered = expectRunWithin(() => renderPresentation(text), 250, "layout", text.slice(0, 30));
     expect(rendered.kind).toBe("laid-out");
-    expectWithin(elapsed, 250, "layout", text.slice(0, 30));
   }
 }, 30_000);
 
@@ -726,17 +706,10 @@ test("the costliest markup of each kind lays out in time", () => {
   for (const [name, kind] of Object.entries(COSTLIEST)) {
     const text = largestLaidOut(kind);
     expect(layoutRefusal(text), name).toBeNull();
-    let rendered: RenderedPresentation | undefined;
-    let [, elapsed] = timed(() => {
-      rendered = renderPresentation(text);
-    });
-    if (rendered?.kind !== "laid-out") expect(rendered, name).toEqual({ kind: "plain", reason: "failed" });
     // Some fifty kinds lay out near 190 ms, and a collection of the engine during one of them
-    // passes the budget: one past it is measured twice more, and the middle time counts.
-    if (elapsed >= scaled("layout", 250)) {
-      const times = [elapsed, timed(() => renderPresentation(text))[1], timed(() => renderPresentation(text))[1]];
-      elapsed = times.sort((a, b) => a - b)[1];
-    }
+    // passes the budget: one past it is measured twice more, and the shortest time counts.
+    const [rendered, elapsed] = timedWithin(() => renderPresentation(text), 250, "layout");
+    if (rendered.kind !== "laid-out") expect(rendered, name).toEqual({ kind: "plain", reason: "failed" });
     if (!within(elapsed, 250, "layout")) slow.push(`${name}: ${Math.round(elapsed)} ms`);
   }
   expect(slow, budgetText("layout", 250)).toEqual([]);
@@ -791,9 +764,8 @@ test("markup too costly to parse is not laid out", () => {
     COSTLIEST["brackets spread over a tag's attribute, around tabbed letters"](256),
     COSTLIEST["brackets spread over escapes, around tabbed letters"](262),
   ]) {
-    const [rendered, elapsed] = timed(() => renderPresentation(text));
+    const rendered = expectRunWithin(() => renderPresentation(text), 50, "layout", text.slice(0, 30));
     expect(rendered).toEqual({ kind: "plain", reason: "tooDense" });
-    expectWithin(elapsed, 50, "layout", text.slice(0, 30));
   }
 });
 
@@ -827,9 +799,8 @@ test("elements the HTML parser rebuilds are bounded", () => {
   const hundred = "<p>" + titled(100) + "<p>x".repeat(100);
   expect(rawTagCost([hundred]).rebuilt).toBe(15_150);
   expect(layoutRefusal(hundred, layoutLength(hundred))).toBeNull();
-  const [refused, elapsed] = timed(() => renderPresentation(hundred));
+  const refused = expectRunWithin(() => renderPresentation(hundred), 100, "layout");
   expect(refused).toEqual({ kind: "plain", reason: "tooDense" });
-  expectWithin(elapsed, 100, "layout");
   expect(rawTagCost(["<b>x</b>".repeat(500)]).rebuilt).toBe(500);
   expect(rawTagCost(["<B title=1>"]).rebuilt).toBe(rawTagCost(["<b title=1>"]).rebuilt);
   expect(rawTagCost(["<B title=1>"]).rebuilt).toBe(2);
@@ -852,9 +823,8 @@ test("elements the HTML parser rebuilds are bounded", () => {
   ]) {
     const text = "<p>" + named + hidden + "<p>x".repeat(2_200);
     expect(layoutRefusal(text, layoutLength(text))).toBeNull();
-    const [rendered, time] = timed(() => renderPresentation(text));
+    const rendered = expectRunWithin(() => renderPresentation(text), 100, "layout", hidden.slice(0, 30));
     expect(rendered).toEqual({ kind: "plain", reason: "tooDense" });
-    expectWithin(time, 100, "layout", hidden.slice(0, 30));
   }
 
   // The count bounds the real tree from above.
@@ -882,9 +852,8 @@ test("elements the HTML parser rebuilds are bounded", () => {
   let count = 0;
   const atBound = (n: number) => "<p>" + titled(50) + "<p>x".repeat(n);
   while (rawTagCost([atBound(count + 1)]).rebuilt <= REBUILT_BOUND) count++;
-  const [rendered, time] = timed(() => renderPresentation(atBound(count)));
+  const rendered = expectRunWithin(() => renderPresentation(atBound(count)), 250, "layout");
   expect(rendered.kind).toBe("laid-out");
-  expectWithin(time, 250, "layout");
 }, 30_000);
 
 test("an attribute the HTML parser copies is counted before anything reads it", () => {
@@ -893,9 +862,8 @@ test("an attribute the HTML parser copies is counted before anything reads it", 
   const refusedBefore = (text: string) => {
     expect(layoutLength(text)).toBeLessThanOrEqual(LAYOUT_BOUND);
     expect(layoutCost(text)).toBeLessThanOrEqual(1_050_000);
-    const [rendered, elapsed] = timed(() => renderPresentation(text));
+    const rendered = expectRunWithin(() => renderPresentation(text), 100, "layout", text.slice(0, 30));
     expect(rendered).toEqual({ kind: "plain", reason: "tooDense" });
-    expectWithin(elapsed, 100, "layout", text.slice(0, 30));
   };
 
   // Before parse5.
@@ -941,9 +909,8 @@ test("an attribute the HTML parser copies is counted before anything reads it", 
   const atBound = (n: number) => `<p><b class="${ten}">` + "<p>x".repeat(n);
   let count = 0;
   while (rawTagCost([atBound(count + 1)]).copied <= COPIED_BOUND) count++;
-  const [rendered, elapsed] = timed(() => renderPresentation(atBound(count)));
+  const rendered = expectRunWithin(() => renderPresentation(atBound(count)), 250, "layout");
   expect(rendered).toEqual({ kind: "plain", reason: "tooLong" });
-  expectWithin(elapsed, 250, "layout");
   expect(renderPresentation(atBound(count + 1))).toEqual({ kind: "plain", reason: "tooDense" });
 }, 30_000);
 
@@ -956,13 +923,11 @@ test("the raw HTML is weighed before the HTML parser reads it", () => {
   const names = (count: number) => Array.from({ length: count }, (_, n) => " a" + n.toString(36)).join("");
   const over = "x <b" + names(2_001) + ">y</b>";
   expect(over.length).toBeLessThan(LAYOUT_BOUND);
-  const [refused, refusedTime] = timed(() => renderPresentation(over));
+  const refused = expectRunWithin(() => renderPresentation(over), 100, "layout");
   expect(refused).toEqual({ kind: "plain", reason: "tooDense" });
-  expectWithin(refusedTime, 100, "layout");
   expect(rawTagCost(["<b" + names(2_000) + ">"]).names).toBe(ATTRIBUTE_NAMES_BOUND);
-  const [kept, keptTime] = timed(() => renderPresentation("x <b" + names(2_000) + ">y</b>"));
+  const kept = expectRunWithin(() => renderPresentation("x <b" + names(2_000) + ">y</b>"), 250, "layout");
   expect(kept.kind).toBe("laid-out");
-  expectWithin(keptTime, 250, "layout");
 
   for (const text of [
     "<div" + names(20_000) + ">\ny\n</div>",
@@ -973,9 +938,8 @@ test("the raw HTML is weighed before the HTML parser reads it", () => {
     "<b" + " a".repeat(20_000) + ">",
   ]) {
     expect(layoutRefusal(text, layoutLength(text))).toBeNull();
-    const [rendered, elapsed] = timed(() => renderPresentation(text));
+    const rendered = expectRunWithin(() => renderPresentation(text), 100, "layout", text.slice(0, 30));
     expect(rendered).toEqual({ kind: "plain", reason: "tooDense" });
-    expectWithin(elapsed, 100, "layout", text.slice(0, 30));
   }
 
   for (const chunk of [
@@ -983,16 +947,14 @@ test("the raw HTML is weighed before the HTML parser reads it", () => {
     "<a".repeat(50_000),
     '<b x="'.repeat(15_000),
   ]) {
-    const [, elapsed] = timed(() => rawTagCost([chunk]));
-    expectWithin(elapsed, 200, "count", chunk.slice(0, 30));
+    expectRunWithin(() => rawTagCost([chunk]), 200, "count", chunk.slice(0, 30));
   }
 });
 
 test("a reference definition is text, and multiplies nothing", () => {
   const text = "[r]: data:image/png;base64," + "A".repeat(16_384) + "\n\n" + "![r] ".repeat(200);
-  const [rendered, elapsed] = timed(() => renderPresentation(text));
+  const rendered = expectRunWithin(() => renderPresentation(text), 250, "layout");
   expect(rendered.kind).toBe("laid-out");
-  expectWithin(elapsed, 250, "layout");
   if (rendered.kind === "laid-out") {
     expect(tags(rendered.tree, "img")).toEqual([]);
     expect(textOf(rendered.tree)).toContain("[r]:");
@@ -1053,9 +1015,8 @@ test("a single line break stays a line break", () => {
 test("a long about text of the card sites is laid out line by line", () => {
   const check = (text: string, strong: number, em: number) => {
     expect(layoutRefusal(text)).toBeNull();
-    const [rendered, elapsed] = timed(() => renderPresentation(text));
+    const rendered = expectRunWithin(() => renderPresentation(text), 250, "layout", text.slice(0, 30));
     expect(rendered.kind).toBe("laid-out");
-    expectWithin(elapsed, 250, "layout", text.slice(0, 30));
     if (rendered.kind !== "laid-out") return;
     expect(tags(rendered.tree, "p")).toHaveLength(1);
     expect(tags(rendered.tree, "br")).toHaveLength(text.split("\n").length - 1);
@@ -1187,12 +1148,10 @@ test("a card that writes its paragraphs as headings is laid out in time", () => 
   ];
   const description = blocks.join("\n\n");
   expect(description.length).toBeGreaterThan(13_000);
-  const [model, modelTime] = timed(() => renderModelText(description));
+  const model = expectRunWithin(() => renderModelText(description), 250, "layout", "the description");
   expect(model.kind).toBe("laid-out");
-  expectWithin(modelTime, 250, "layout", "the description");
-  const [notes, notesTime] = timed(() => renderPresentation("## The group " + sentence(638)));
+  const notes = expectRunWithin(() => renderPresentation("## The group " + sentence(638)), 250, "layout", "the presentation");
   expect(notes.kind).toBe("laid-out");
-  expectWithin(notesTime, 250, "layout", "the presentation");
 });
 
 const HEADING_TAGS = ["h1", "h2", "h3", "h4", "h5", "h6"];

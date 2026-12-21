@@ -5,15 +5,29 @@ import { expect, test } from "vitest";
 
 const frontend = fileURLToPath(new URL("..", import.meta.url));
 
+// Each folder is listed and each file read once for all the tests: the first two read every file
+// of src/, and their reads passed five seconds while the rest of the suite kept the disk busy.
+const listed = new Map<string, string[]>();
+const texts = new Map<string, string>();
+
 /** Every file under a folder of frontend/, by its path from frontend/, with forward slashes. */
 function filesOf(folder: string, pattern = /\.(tsx?|css|html|json)$/): string[] {
   const root = join(frontend, folder);
-  return readdirSync(root, { recursive: true, encoding: "utf8" })
+  let all = listed.get(folder);
+  if (all === undefined) {
+    all = readdirSync(root, { recursive: true, encoding: "utf8" });
+    listed.set(folder, all);
+  }
+  return all
     .filter((path) => pattern.test(path))
     .map((path) => relative(frontend, join(root, path)).split(sep).join("/"));
 }
 
-const read = (path: string) => readFileSync(join(frontend, path), "utf8");
+function read(path: string): string {
+  let text = texts.get(path);
+  if (text === undefined) texts.set(path, (text = readFileSync(join(frontend, path), "utf8")));
+  return text;
+}
 const isTest = (path: string) => path.endsWith(".test.ts");
 
 const MARK = "evermind-platform-probe";

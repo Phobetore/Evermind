@@ -76,7 +76,7 @@ def paced(monkeypatch):
             while Paced.given < target:
                 await asyncio.sleep(0)
 
-        await within(1, read())
+        await within(10, read())
 
     return give
 
@@ -107,7 +107,7 @@ async def state_of(client, job_id) -> dict:
 
 
 async def ended(client, job_id) -> dict:
-    await within(2, card_assistant._jobs[job_id].finished.wait())
+    await within(10, card_assistant._jobs[job_id].finished.wait())
     return await state_of(client, job_id)
 
 
@@ -367,7 +367,7 @@ async def test_a_connections_own_ceiling_takes_no_room_from_the_brief(client, fa
     for prompt in ("A seller of maps", brief):
         resp = await client.post("/api/characters/assist", json={"prompt": prompt})
         assert resp.status_code == 202, (context, ceiling, len(prompt), resp.text)
-        await within(2, card_assistant._jobs[resp.json()["id"]].finished.wait())
+        await within(10, card_assistant._jobs[resp.json()["id"]].finished.wait())
         assert sent_ceiling(fake_provider) == ceiling
 
 

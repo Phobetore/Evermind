@@ -19,6 +19,9 @@ async def read_them():
 
 async def test_one_that_waits():
     reading = asyncio.create_task(read_them(), name="the reader")
+    # Asleep well past the half second, and not only until hangs.py has spoken: faulthandler
+    # prints the threads' stacks at the same moment, and on Windows a stack read while its thread
+    # runs can bring the process down (an access violation, seen once in five loaded runs).
     await asyncio.wait({reading}, timeout=2)
     reading.cancel()
 '''

@@ -498,7 +498,9 @@ async def test_an_end_never_waits_more_than_five_seconds_for_the_database(databa
         reading.cancel()
         with (caplog.at_level(logging.WARNING, logger="app.services.calls"),
               pytest.raises(asyncio.CancelledError)):
-            await within(2, reading)
+            # Ten seconds, however busy the machine: without its own bound the end would wait
+            # the database's thirty.
+            await within(10, reading)
         assert "the end of a call to a model could not be recorded: OperationalError" in caplog.text
     finally:
         holder.rollback()

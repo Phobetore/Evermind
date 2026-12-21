@@ -1,12 +1,6 @@
 import { expect, test } from "vitest";
 import { LAYOUT_BOUND, LAYOUT_COST_BOUND, PLAIN_PART, layoutCost, layoutRefusal, plainCuts, plainPart } from "./bounds";
-import { expectWithin } from "./timedBudget";
-
-function timed<T>(run: () => T): [T, number] {
-  const start = performance.now();
-  const result = run();
-  return [result, performance.now() - start];
-}
+import { expectRunWithin } from "./timedBudget";
 
 test("a long plain text is cut into parts, never inside a character", () => {
   const whole = "a".repeat(PLAIN_PART);
@@ -31,11 +25,9 @@ test("a long plain text is cut into parts, never inside a character", () => {
   // repeat() makes a rope that the first read flattens, megabytes copied in one go: done before
   // the clock starts, so that only the walk is timed.
   huge.charCodeAt(0);
-  const [cuts, walked] = timed(() => plainCuts(huge));
-  expectWithin(walked, 500, "count", "the walk");
-  const [part, elapsed] = timed(() => plainPart(huge, 70, cuts));
+  const cuts = expectRunWithin(() => plainCuts(huge), 500, "count", "the walk");
+  const part = expectRunWithin(() => plainPart(huge, 70, cuts), 5, "count", "a part");
   expect(part.part.length).toBe(PLAIN_PART);
-  expectWithin(elapsed, 5, "count", "a part");
 });
 
 test("a plain part ends sooner where the browser would lay it out slowly", () => {
@@ -195,8 +187,7 @@ test("the cost of a text is counted without parsing it", () => {
     "![\t".repeat(1_000_000) + "]".repeat(1_000_000),
     "\\`` ".repeat(1_000_000),
   ]) {
-    const [, elapsed] = timed(() => layoutCost(text));
-    expectWithin(elapsed, 500, "count", text.slice(0, 20));
+    expectRunWithin(() => layoutCost(text), 500, "count", text.slice(0, 20));
   }
 
   expect(layoutRefusal("a".repeat(LAYOUT_BOUND + 1))).toBe("tooLong");
