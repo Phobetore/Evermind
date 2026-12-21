@@ -717,6 +717,40 @@ describe("answers lost and a storage that fails", () => {
     expect(await written()).toBe("whole");
   });
 
+  /** The small listings the timer's tries ask the storage for, one each. */
+  const tries = (page: Page) => page.calls.filter(({ call, key }) => call === "list" && key === "meta/").length;
+
+  test("the timer tries an end given up exactly thirty times, each a small listing, and none after", LONG, async () => {
+    const { page } = await owing();
+    page.before = (call) => page.host.failNext(call, "transport");
+    const before = tries(page);
+    await pass(12 * 60_000);
+    expect(tries(page) - before).toBe(30);
+    await pass(30 * 60_000);
+    expect(tries(page) - before).toBe(30);
+  });
+
+  test("an end given up after the timer stopped trying starts it again: both are written by it once the storage answers", LONG, async () => {
+    const { store, page } = await owing();
+    let down = true;
+    page.before = (call) => {
+      if (down) page.host.failNext(call, "transport");
+    };
+    await pass(12 * 60_000);
+    expect(vi.getTimerCount()).toBe(0);
+    const line = begun("a2");
+    void page.spend.begin(line);
+    await pass(15_000);
+    let ending: Promise<Line | null> | null = page.spend.end(over(line));
+    void ending.then(() => (ending = null));
+    while (ending) await pass(1_000);
+    down = false;
+    await pass(25_000);
+    expect((await kept(store)).flatMap(({ root }) => Object.values(root.lines).map(({ id, outcome }) => `${id}:${outcome}`)).sort())
+      .toEqual(["a1:whole", "a2:whole"]);
+    expect(page.spend.owes()).toBe(false);
+  });
+
   test("an end owed goes with a clear made elsewhere after its call ended, as it would have had it landed", async () => {
     const { store, page, written } = await owing();
     await pass(10_000);
@@ -801,6 +835,31 @@ describe("answers lost and a storage that fails", () => {
     down = false;
     await pass(25_000);
     expect(lineIn(await kept(store), "a1").map(({ outcome }) => outcome)).toEqual(["whole"]);
+  });
+
+  test("but a call ended, then cleared, stays cleared when another page takes it over whose storage refuses at first to say what the clears noted", async () => {
+    slowClock();
+    const store = new FakeStore();
+    const [first, clearer] = [await openPage(store), await openPage(store)];
+    const line = begun("a1");
+    await first.spend.begin(line);
+    await first.spend.end(over(line));
+    await pass(60_000);
+    await clearer.spend.clear(null);
+    expect(lineIn(await kept(store), "a1")).toEqual([]);
+    const taker = await openPage(store);
+    let refused = 0;
+    taker.before = (call, key) => {
+      if (call === "get" && key === "meta/spending" && ++refused <= 6) taker.host.failNext(call, "transport");
+    };
+    let ending: Promise<Line | null> | null = taker.spend.end(over(line, { outcome: "stopped" }), { over: true });
+    void ending.then(() => (ending = null));
+    while (ending) await pass(1_000);
+    await pass(2 * 60_000);
+    expect(refused).toBeGreaterThan(6);
+    expect(taker.spend.owes()).toBe(false);
+    expect(lineIn(await kept(store), "a1")).toEqual([]);
+    expect(await counted(store)).toBe(0);
   });
 
   test("nor does one go with a clear of the days before its own, made since, though everything was cleared before it ended", async () => {
