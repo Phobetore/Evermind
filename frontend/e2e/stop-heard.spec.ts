@@ -23,7 +23,7 @@ async function slowStops(page: Page, id: string) {
   const held: Route[] = [];
   let asked = 0;
   await page.route(`**/api/conversations/${id}/turn`, (route) => {
-    if (route.request().method() !== "DELETE") return route.continue();
+    if (route.request().method() !== "DELETE") return route.fallback();
     asked += 1;
     held.push(route);
   });
@@ -36,10 +36,14 @@ async function slowStops(page: Page, id: string) {
 }
 
 /** A reply still being written, on a page in `locale`. */
-async function writing(page: Page, request: Parameters<typeof conversationWithReply>[0], locale = "en") {
+async function writing(
+  page: Page, request: Parameters<typeof conversationWithReply>[0], locale = "en",
+  beforeSend: (id: string) => Promise<void> = async () => {},
+) {
   const convo = await conversationWithReply(request, { slowly: true });
   await inLocale(page, locale);
   await page.goto(`/#/chat/${convo.id}`);
+  await beforeSend(convo.id);
   await page.locator("textarea").first().fill("Slowly now.");
   await sendOf(page, locale).click();
   await expect(stopOf(page, locale)).toBeVisible();
@@ -126,6 +130,90 @@ test("a stop is not held against a reply begun elsewhere before the page looked 
   await expect(stoppingOf(page)).toHaveCount(0);
   await stopOf(page).click();
   await expect.poll(stops.asked, { message: "a tap on Stop was ignored" }).toBe(2);
+  await stops.hear();
+  await stopTurn(request, id);
+});
+
+/** The page's reads of how its reply stands, each answered by the test once `holding`, and its
+ *  stream of words always cut: the page asks how the reply stands again, a second later. */
+async function heldReads(page: Page, id: string) {
+  let holding = false;
+  const queue: Route[] = [];
+  const waiters: ((route: Route) => void)[] = [];
+  await page.route(`**/api/conversations/${id}/turn/stream`, (route) => route.abort("connectionreset"));
+  await page.route(`**/api/conversations/${id}/turn`, (route) => {
+    if (!holding || route.request().method() !== "GET") return route.fallback();
+    const waiter = waiters.shift();
+    if (waiter) waiter(route);
+    else queue.push(route);
+  });
+  return {
+    hold: () => {
+      holding = true;
+    },
+    /** The next read the page sends, once it does. */
+    next: () => new Promise<Route>((resolve) => {
+      const waiting = queue.shift();
+      if (waiting) resolve(waiting);
+      else waiters.push(resolve);
+    }),
+    /** The rest go through. */
+    release: async () => {
+      holding = false;
+      for (const route of queue.splice(0)) await route.fallback();
+    },
+  };
+}
+
+/** How a reply stands, as the server says it while one is written: `message_id` null in the moment
+ *  between a turn beginning and its message being named. */
+const running = (messageId: string | null) => ({
+  running: true, message_id: messageId, text: "", revision: null, thinking: false, seconds: 1,
+});
+
+test("a stop asked of the page's own reply holds while the server has not named its message yet", async ({ page, request }) => {
+  let reads!: Awaited<ReturnType<typeof heldReads>>;
+  const id = await writing(page, request, "en", async (convo) => {
+    reads = await heldReads(page, convo);
+    reads.hold();
+  });
+  const stops = await slowStops(page, id);
+  // Asked while the page knows its reply only as the one it began.
+  await stopOf(page).click();
+  await (await reads.next()).fulfill({ json: running(null) });
+  const named = page.waitForResponse(async (r) => r.request().method() === "GET"
+    && new URL(r.url()).pathname.endsWith(`/api/conversations/${id}/turn`)
+    && !!(await r.json().catch(() => ({}))).message_id);
+  await reads.release();
+  await named;
+
+  await expect(stoppingOf(page), "the stop was forgotten on the reply it was asked of").toBeVisible();
+  await stops.hear();
+  await stopTurn(request, id);
+  await expect(stopControl(page)).toHaveCount(0);
+});
+
+test("a stop is forgotten when the next reply is read before the server has named its message", async ({ page, request }) => {
+  let reads!: Awaited<ReturnType<typeof heldReads>>;
+  const shown = page.waitForResponse(async (r) => r.request().method() === "GET"
+    && new URL(r.url()).pathname.includes("/turn")
+    && !!(await r.json().catch(() => ({}))).message_id);
+  const id = await writing(page, request, "en", async (convo) => {
+    reads = await heldReads(page, convo);
+  });
+  await shown;
+  const stops = await slowStops(page, id);
+  reads.hold();
+  await stopOf(page).click();
+  await expect(stoppingOf(page)).toBeVisible();
+
+  // The reply shown ended elsewhere, and the next one is read in its first moment, then named.
+  await (await reads.next()).fulfill({ json: running(null) });
+  await (await reads.next()).fulfill({ json: running("b".repeat(32)) });
+
+  await expect(stopOf(page), "the stop asked of the reply before is held against the next one").toBeVisible();
+  await expect(stoppingOf(page)).toHaveCount(0);
+  await reads.release();
   await stops.hear();
   await stopTurn(request, id);
 });

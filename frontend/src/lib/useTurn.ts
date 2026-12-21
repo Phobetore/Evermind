@@ -272,9 +272,11 @@ export function useTurn(
           setOutcome(null);
           text.set(state.text);
           // Another reply than the one shown, begun since that one ended: a stop asked of the one
-          // before is not asked of it. The "" of a turn just begun here is the same turn, its id not
-          // known yet.
-          if (shown.current.writing !== "" && state.message_id !== shown.current.writing) {
+          // before is not asked of it. Only once the page shows an id: the "" of a turn just begun
+          // here, and the null of one the server has not named yet, are the same turn, its id not
+          // known yet. A reply read in that first moment, while the page still shows the one before,
+          // is another all the same.
+          if (shown.current.writing && state.message_id !== shown.current.writing) {
             stopAsked.current = false;
             setStopping(false);
           }
