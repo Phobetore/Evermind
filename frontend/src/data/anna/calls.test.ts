@@ -844,6 +844,28 @@ describe("a turn whose window closed", () => {
     expect((await linesOf(store)).map(({ outcome }) => outcome)).toEqual(["whole"]);
   });
 
+  test("by a page whose clock is ahead, ended then cleared before its turn was let go, stays cleared when another window takes it over", async () => {
+    const { store, a, id } = await scene({ skew: HOUR });
+    // Its page goes as it lets its turn go: the root still names the call, as it was last written while the reply came.
+    a.host.beforeCall = (call, key, asked) =>
+      call === "set" && key === `t/${id}` && (asked as { value?: Root }).value?.turn === null ? new Promise<void>(() => {}) : undefined;
+    store.model.queue("run", { pieces: words(8), every: 500, usage: COUNTED });
+    await send(a, id);
+    await until(async () => (await linesOf(store)).some(({ outcome }) => outcome === "whole"));
+    a.host.halt();
+    const clearer = await windowOn(store);
+    await vi.advanceTimersByTimeAsync(10 * SECOND);
+    await settled(clearer.data.spending!.clear({ dryRun: false }));
+    expect(await linesOf(store)).toEqual([]);
+    await vi.advanceTimersByTimeAsync(70 * SECOND);
+    const b = await windowOn(store);
+    await b.clock.serverTime();
+    await seen(b, id);
+    await quiet();
+    expect(rootOf(store, id).turn).toBeNull();
+    expect(await linesOf(store)).toEqual([]);
+  });
+
   test("though its page is back leaves the line to the window that has the turn", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: words(240), every: 500, usage: COUNTED });
