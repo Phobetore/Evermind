@@ -53,7 +53,8 @@ export function ChatMessage({
   busy: boolean;
   /** Its Regenerate button, for the focus to come back to once a reply is written. */
   replyRef?: React.Ref<HTMLButtonElement>;
-  onSwipe: (index: number) => void;
+  /** False when the server did not take the change. */
+  onSwipe: (index: number) => Promise<boolean> | void;
   onRegenerate: () => void;
   onContinue: () => void;
   /** Whether the server took it: if not, the rewrite stays open. `index` is the version it was opened on. */
@@ -165,10 +166,39 @@ export function ChatMessage({
     swiping.current = false;
   }, [message.active_index]);
 
-  function swipe(index: number) {
+  // The version the presses not yet answered left the arrows on: on a slow network a second press
+  // steps from there, not from the version the server last confirmed. One change is on its way at a
+  // time, and only the last version asked for follows it, so that the server ends on that one.
+  const asked = useRef<number | null>(null);
+  const sending = useRef(false);
+  const latestSwipe = useRef(onSwipe);
+  useEffect(() => {
+    latestSwipe.current = onSwipe;
+  });
+  // A reply asked for again goes first: a press not yet sent is dropped.
+  useEffect(() => {
+    if (busy) asked.current = null;
+  }, [busy]);
+
+  async function swipe(index: number) {
     swiping.current = true;
-    onSwipe(index);
+    asked.current = index;
+    if (sending.current) return;
+    sending.current = true;
+    try {
+      while (asked.current !== null) {
+        const sent: number = asked.current;
+        const taken = await latestSwipe.current(sent);
+        // Refused or lost, the arrows are back on what the server holds, and so is the next press.
+        if (taken === false || asked.current === sent) asked.current = null;
+      }
+    } finally {
+      sending.current = false;
+    }
   }
+
+  /** The version the next press steps from. */
+  const at = () => asked.current ?? message.active_index;
 
   async function save() {
     if (editing !== null && (await onEdit(draft, editing))) closeEditor();
@@ -370,7 +400,9 @@ export function ChatMessage({
               ref={previous}
               className="rounded p-1.5 transition-colors hover:text-parchment disabled:opacity-30 md:p-0.5 pointer-coarse:p-3.5 md:pointer-coarse:p-3.5"
               disabled={message.active_index === 0 || busy}
-              onClick={() => swipe(message.active_index - 1)}
+              onClick={() => {
+                if (at() > 0) void swipe(at() - 1);
+              }}
               aria-label={t("chat.message.prevVariantAriaLabel")}
             >
               <ChevronLeft className="h-4 w-4" />
@@ -383,8 +415,8 @@ export function ChatMessage({
               className="rounded p-1.5 transition-colors hover:text-parchment disabled:opacity-30 md:p-0.5 pointer-coarse:p-3.5 md:pointer-coarse:p-3.5"
               disabled={busy || (message.active_index === variants.length - 1 && (!isLast || Boolean(message.meta?.greeting)))}
               onClick={() => {
-                if (message.active_index < variants.length - 1) swipe(message.active_index + 1);
-                else onRegenerate();
+                if (at() < variants.length - 1) void swipe(at() + 1);
+                else if (isLast && !message.meta?.greeting) onRegenerate();
               }}
               aria-label={t("chat.message.nextVariantAriaLabel")}
             >
