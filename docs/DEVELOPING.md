@@ -410,7 +410,10 @@ creates, one for each day (`spend/{day}/{w}`), as no write of the storage is ref
 the key is already there; near `DAY_MOST` (65,536 bytes) it goes on in another. What the lines
 of a key add up to is in its metadata, written with them: a period is read by a listing a
 month, or by one of all there is since the start, and no value. `meta/spending` says since when
-calls are counted, and what was cleared last.
+calls are counted, and what was cleared last; once a clear of the days before one follows a clear
+of everything, it keeps the host's date of that clear of everything, by which a page that takes a
+call over judges it whatever the devices' clocks. A note written before that date was kept is
+read as it was: that clear by the devices' clocks.
 
 The line is put down as the call leaves, `running`, and ended in its place. The call never
 waits for it, and is never refused nor changed for it. A page that takes a turn over ends the
