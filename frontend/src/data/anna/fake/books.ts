@@ -7,7 +7,9 @@
  *      hand and counted (Excuse):
  *      - one a clear took, or that another page took over, found nowhere and left so, as a clear since covers it; and
  *        one left running, of a page closed since, whose beginning was on its way as a clear took its end, which
- *        another page had written: it lands only then, when a phone slept in between;
+ *        another page had written: it lands only then, when a phone slept in between; and the copy left running
+ *        that its own page put down as it woke, after another took its call over and named it taken, when a clear
+ *        that had not seen that copy took the key naming it so;
  *      - one of a page whose link takes more than five seconds for each call of the storage: it creates no key;
  *      - one whose page closed before a write that held its line, or its end, landed, when nobody else can write
  *        it: a pass, a pen or a card; a turn's whose root named it no more, as the page that led it last had let it
@@ -95,6 +97,9 @@ export type Called = {
   /** The last clear that took it, when no line of it came since. `ended`: it took it as one that was. And whether its
    *  beginning, on its way by then, landed only after: nobody but its own page ends it again. */
   cleared: { by: Writer; ended: boolean; order: number } | null; late: boolean;
+  /** Whether a running line of it landed once a key had named it taken; and whether a clear took the key that named it
+   *  so, and had seen a running line of it then. */
+  copied: boolean; unmarked: { saw: boolean } | null;
 } & Ended;
 
 /** What each page does of the end of a call: one that took its turn over may do it all before the page that made it,
@@ -144,7 +149,7 @@ const covers = ({ all, part }: Cleared, { started_at, day }: Line): boolean =>
 const takesItsDay = ({ since, all, part }: Cleared, { day }: Line): boolean => since !== undefined && (all === since || (part !== undefined && part.at === since && day < part.before));
 
 /** Why a call has no line, or one that is not ended: what it is not held to have. */
-type Excuse = "cleared" | "left to a clear" | "too slow a link" | "its page closed" | "its page closed once its root let it go" | "its page closed and its conversation went";
+type Excuse = "cleared" | "its mark taken by a clear" | "left to a clear" | "too slow a link" | "its page closed" | "its page closed once its root let it go" | "its page closed and its conversation went";
 /** What a call lacks, and why. */
 export type Lacks = `no line: ${Excuse}` | `left running: ${Excuse}` | "a line and perhaps no call";
 /** Why the total a window holds is not the one read fresh. */
@@ -346,7 +351,7 @@ export class Books {
     const mark = markOf(who);
     const its: Called = {
       id, by, purpose: who.purpose, mark, conversation: who.conversation_id, attempt, day, made: ++this.order, host: null, sent: 0, left: 0,
-      landed: null, cleared: null, late: false, ...this.ending(id),
+      landed: null, cleared: null, late: false, copied: false, unmarked: null, ...this.ending(id),
     };
     this.trace?.(`  ${by.name} makes ${short(id)} ${who.purpose} ${attempt} under ${mark?.slice(0, 12)}\n`);
     if (this.calls.has(id)) this.wrong(`S6 ${short(id)} is made twice, the second time by ${by.name}`);
@@ -479,6 +484,12 @@ export class Books {
       const made = this.calls.get(id);
       if (made) made.cleared = { by: writer, ended: isOver(was) || this.taken.has(id), order: this.order };
     }
+    // A clear that takes the key naming a copy taken: whether it had seen that copy under way.
+    for (const id of its?.clear ? (before?.taken ?? []) : []) {
+      const made = this.calls.get(id);
+      if (!made || root?.taken.includes(id)) continue;
+      made.unmarked = { saw: [...(its!.seen?.values() ?? [])].some(({ lines }) => lines[id] !== undefined && !isOver(lines[id])) };
+    }
     if (!root) return;
     for (const id of root.taken) this.taken.add(id);
     for (const [id, line] of Object.entries(root.lines)) {
@@ -486,6 +497,7 @@ export class Books {
       if (!was) {
         const made = this.calls.get(id);
         if (made) {
+          if (!isOver(line) && this.taken.has(id)) made.copied = true;
           made.landed ??= this.order;
           made.late = !isOver(line) && made.cleared?.ended === true && its !== null && its.since < made.cleared.order;
           made.cleared = null;
@@ -603,8 +615,12 @@ export class Books {
       }
       const ended = its.filter(({ line }) => isOver(line));
       const running = its.filter(({ line }) => !isOver(line));
+      // A copy its own page put down as it woke, once another had taken its call over, whose mark went with a clear
+      // that never saw it: nothing names it a copy any more, and nobody looks for it.
+      const unmarked = call.copied && call.unmarked?.saw === false && !takenNow.has(call.id)
+        && call.ends.some(({ by, how }) => by !== call.by && how.over === true) && running.every(({ key }) => this.drawnBy.get(key) === call.by);
       if (!ended.length) {
-        const why = call.late && call.by.dead ? "cleared" : this.whyUnwritten(call, false);
+        const why = call.late && call.by.dead ? "cleared" : unmarked ? "its mark taken by a clear" : this.whyUnwritten(call, false);
         if (why) excuse(`left running: ${why}`);
         else this.wrong(`S1 ${said} is never ended, under ${running.map(({ key }) => key).join(" and ")}: ${call.ends.length} ends, ${how(call)}`);
       }
