@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import { API } from "../playwright.config";
 import { conversationWithReply, makeConversation, replyEnds, stopTurn } from "./fixtures";
 
@@ -59,4 +59,25 @@ test("a new conversation is named after its first message, as the server names i
   const title = page.getByTitle("Rename conversation", { exact: true });
   await expect(title).toHaveText("hello");
   await stopTurn(request, convo.id);
+});
+
+test("a renamed conversation shows the title as it was stored, in the chat and in the list", async ({ page, request }) => {
+  const convo = await makeConversation(request);
+  // What the page shows, whitespace and all: a tab would read as a space once collapsed.
+  const shown = (where: Locator) => where.evaluate((el) => el.textContent);
+
+  await page.goto(`/#/chat/${convo.id}`);
+  const header = page.getByTitle("Rename conversation", { exact: true });
+  await header.click();
+  await page.locator("h1 + input").fill("Evening\tat the inn");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => shown(header)).toBe("Evening at the inn");
+
+  await page.goto("/#/chat");
+  const row = page.locator(`main a[href$="/chat/${convo.id}"]`);
+  await row.getByRole("button", { name: "Rename" }).click();
+  await row.locator("input").fill("Morning\tby the sea");
+  await row.locator("input").press("Enter");
+  await expect.poll(async () => (await shown(row))?.includes("Morning by the sea")).toBe(true);
+  expect(await shown(row)).not.toContain("\t");
 });

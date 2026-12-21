@@ -58,9 +58,12 @@ export function ChatListPage() {
     const title = renameDraft.trim();
     setRenamingId(null);
     if (!title || title === convo.title) return;
-    if (await write(convo.id, () => data.conversations.update(convo.id, { title }))) {
+    // The title as it was stored, which the answer gives: a tab pasted in is a space there.
+    let stored = title;
+    const renamed = () => data.conversations.update(convo.id, { title }).then((c) => { stored = c.title; });
+    if (await write(convo.id, renamed)) {
       setConversations((prev) =>
-        prev ? prev.map((c) => (c.id === convo.id ? { ...c, title } : c)) : prev,
+        prev ? prev.map((c) => (c.id === convo.id ? { ...c, title: stored } : c)) : prev,
       );
     }
   }

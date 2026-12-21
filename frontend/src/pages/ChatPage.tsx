@@ -420,8 +420,12 @@ function ChatView({ id }: { id: string }) {
     const title = titleDraft.trim();
     setTitleDraft(null);
     if (!title || title === conversation.title) return;
-    if (await write(() => data.conversations.update(conversation.id, { title }))) {
-      setConversation((c) => (c ? { ...c, title } : c));
+    // The title as it was stored, which the answer gives: a tab pasted in is a space there, a long
+    // one is cut.
+    let stored = title;
+    const renamed = () => data.conversations.update(conversation.id, { title }).then((c) => { stored = c.title; });
+    if (await write(renamed)) {
+      setConversation((c) => (c ? { ...c, title: stored } : c));
     }
   }
 
