@@ -8,7 +8,6 @@ from pathlib import Path
 BACKEND = Path(__file__).parents[1]
 HANGS = '''
 import asyncio
-import threading
 
 async def pieces():
     await asyncio.Event().wait()
@@ -20,12 +19,10 @@ async def read_them():
 
 async def test_one_that_waits():
     reading = asyncio.create_task(read_them(), name="the reader")
-    # Until hangs.py has said where it waits, its timer then gone, however busy the machine;
-    # ten seconds at most.
-    for _ in range(200):
-        await asyncio.wait({reading}, timeout=0.05)
-        if not any(isinstance(thread, threading.Timer) for thread in threading.enumerate()):
-            break
+    # Asleep well past the half second, and not only until hangs.py has spoken: faulthandler
+    # prints the threads' stacks at the same moment, and on Windows a stack read while its thread
+    # runs can bring the process down (an access violation, seen once in five loaded runs).
+    await asyncio.wait({reading}, timeout=2)
     reading.cancel()
 '''
 
