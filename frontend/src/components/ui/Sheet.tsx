@@ -1,4 +1,5 @@
 import { useT } from "@/i18n/useT";
+import { closedByBrowser } from "@/lib/dialog";
 import { clsx } from "clsx";
 import { Loader2, X } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
@@ -10,7 +11,8 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
  *  page, for a setting judged on what is behind it. `alert`: what failed while it is open,
  *  drawn inside it (the page behind is out of reach and may be covered). `returnTo`: where the
  *  focus goes on closing when what opened the sheet is no longer in the page. `named`: the title is
- *  a name someone typed, isolated so that one written right to left keeps to itself. */
+ *  a name someone typed, isolated so that one written right to left keeps to itself. `held`: its cross drawn as
+ *  hearing nothing, while `onClose` does nothing. */
 export function Sheet({
   title,
   onClose,
@@ -20,6 +22,7 @@ export function Sheet({
   alert = null,
   returnTo,
   named = false,
+  held = false,
 }: {
   title: string;
   onClose: () => void;
@@ -29,6 +32,7 @@ export function Sheet({
   alert?: string | null;
   returnTo?: () => HTMLElement | null;
   named?: boolean;
+  held?: boolean;
 }) {
   const t = useT();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -55,6 +59,7 @@ export function Sheet({
         e.preventDefault();
         onClose();
       }}
+      onClose={() => closedByBrowser(dialog.current, onClose)}
       // The dialog covers the screen: a press on it, not on the sheet, is a press beside the sheet.
       // A touch screen has neither Escape nor a back gesture for a dialog.
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
@@ -80,7 +85,11 @@ export function Sheet({
           </div>
           <button
             onClick={onClose}
-            className="-mr-2 shrink-0 rounded-lg p-3 text-mist transition-colors hover:bg-ink-700 hover:text-parchment md:p-1.5 md:mt-1.5 md:pointer-coarse:p-3 md:pointer-coarse:mt-0"
+            aria-disabled={held || undefined}
+            className={clsx(
+              "-mr-2 shrink-0 rounded-lg p-3 text-mist transition-colors md:p-1.5 md:mt-1.5 md:pointer-coarse:p-3 md:pointer-coarse:mt-0",
+              held ? "cursor-not-allowed opacity-45" : "hover:bg-ink-700 hover:text-parchment",
+            )}
             aria-label={t("common.close")}
           >
             <X className="h-5 w-5" />

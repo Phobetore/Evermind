@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import type { ModelCall, Script } from "../src/data/anna/fake/model";
 import { AHEAD, KEEP, LOCALE, MODEL, STORE, WINDOW } from "./keys";
 
@@ -141,6 +141,36 @@ export async function conversationWith(page: Page, said: string[], fields: Recor
   return { ...read, messages: read.messages ?? [] };
 }
 
+/** Four calls a day for `days` days, today the last, kept as the page that made them would have: for this
+ *  conversation, whose last is at a price nobody knows; for another that is deleted, by a model that is
+ *  free; and for a card not saved yet. A reply takes a little more each day, or what `costs` says, today's first. */
+export function spent(page: Page, { id, title, character }: { id: string; title: string; character: { id: string; name: string } }, days = 30, costs: number[] = []) {
+  return seed(page, async ({ spend }, { id, title, character, days, costs }) => {
+    const here = { conversation_id: id, conversation_title: title, card_id: character.id, card_name: character.name };
+    const gone = { conversation_id: "0".repeat(32), conversation_title: "Long gone", card_id: "1".repeat(32), card_name: "Serana" };
+    const nobody = { conversation_id: null, conversation_title: null, card_id: null, card_name: null };
+    const two = (n: number) => String(n).padStart(2, "0");
+    for (let back = days - 1; back >= 0; back--) {
+      const now = new Date();
+      const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - back, 0, 5);
+      const day = `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+      const calls = [
+        { ...here, purpose: "reply", model_id: "qwen3.8-flash", model_name: "Qwen 3.8 Flash", cost: costs[back] ?? 41.35 + (days - back) / 100, cost_source: "computed", price_in: 129, price_out: 405 },
+        { ...here, purpose: "pen", model_id: "unlisted-model", model_name: null, cost: null, cost_source: "none", price_in: null, price_out: null },
+        { ...gone, purpose: "reply", model_id: "fake-free", model_name: "Fake Free", cost: 0, cost_source: "computed", price_in: 0, price_out: 0 },
+        { ...nobody, purpose: "card", job_id: "job-1", model_id: "qwen3.8-flash", model_name: "Qwen 3.8 Flash", cost: 0.31, cost_source: "reported", price_in: 129, price_out: 405 },
+      ];
+      await Promise.all(calls.map((call, n) => spend.end({
+        id: crypto.randomUUID().replace(/-/g, ""), day, attempt: 0, outcome: "whole", card_kind: "character", job_id: null, message_id: null, variant: null,
+        started_at: new Date(date.getTime() + n * 1_000).toISOString().replace("Z", "+00:00"), server_at: null,
+        ended_at: new Date(date.getTime() + n * 1_000 + 900).toISOString().replace("Z", "+00:00"),
+        model_asked: call.model_id, model_served: call.model_id, tokens_in: 2_000, tokens_out: 80, tokens_reasoning: 12, tokens_source: "server",
+        price_source: call.price_in === null ? null : "read", currency: "energy", cut: false, usage_raw: null, ...call,
+      } as never)));
+    }
+  }, { id, title, character, days, costs });
+}
+
 /** Gives this card a portrait drawn in the page, through the store, as the form would. */
 export function withPortrait(page: Page, characterId: string) {
   return seed(page, async ({ data }, id) => {
@@ -158,6 +188,27 @@ export function withPortrait(page: Page, characterId: string) {
 /** A page on the edition's origin, where its store can be reached: a new tab is on none. */
 async function onOrigin(page: Page): Promise<void> {
   if (page.url() === "about:blank") await page.goto("/seed.html");
+}
+
+const opener = (page: Page) => page.getByRole("button", { name: "Conversation memory and settings" });
+const closer = (page: Page) => page.getByRole("button", { name: "Close panel" });
+
+/** Opens the panel of the conversation on screen, when it is not open already. */
+export async function openPanel(page: Page): Promise<void> {
+  await expect(opener(page).or(closer(page)).first()).toBeVisible();
+  if (await opener(page).isVisible()) await opener(page).click();
+  await expect(closer(page)).toBeVisible();
+}
+
+/** Sends these words in the conversation on screen, and waits for the reply to be in its story, of `messages`
+ *  messages then. */
+export async function send(page: Page, words: string, messages: number): Promise<void> {
+  // On a phone the panel stands over the box.
+  if (test.info().project.name === "phone" && await closer(page).isVisible()) await closer(page).click();
+  await page.locator("textarea").first().fill(words);
+  await page.getByTitle("Send", { exact: true }).click();
+  await expect(page.locator("[data-message-id]")).toHaveCount(messages);
+  await expect(page.getByTitle("Stop generation")).toHaveCount(0);
 }
 
 /** What the stand-in of the host's models answers next to calls of this kind, after what it was

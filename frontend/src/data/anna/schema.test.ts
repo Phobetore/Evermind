@@ -91,6 +91,9 @@ describe("the shape of a root", () => {
     ["t/a/stop", { reply: 1 }],
     ["t/assist/a", { client_id: "c", page: "p", text: "" }],
     ["t/assist/a", { client_id: 1, page: "p", text: "", done: false }],
+    ["meta/spending", { since: null }],
+    ["spend/2026-12-05/0123456789ab", { day: "2026-12-05", w: "0123456789ab", lines: [], taken: [] }],
+    ["spend/2026-12-05/0123456789ab", { day: "2026-12-05", w: "0123456789ab", lines: {} }],
   ])("a root of the wrong shape is told as schema, and nothing is written: %s %j", async (key, value) => {
     const store = new FakeStore();
     const { storage } = new FakeHost(store);
@@ -124,6 +127,8 @@ describe("the shape of a root", () => {
     ["t/a", { turn: { run_id: "r" }, last: { kind: "model_empty" } }],
     ["t/a/stop", { reply: "r" }],
     ["t/assist/a", { client_id: null, page: "p", text: "", done: false }],
+    ["meta/spending", { since: "2026-12-05T10:00:00.000+00:00" }],
+    ["spend/2026-12-05/0123456789ab", { day: "2026-12-05", w: "0123456789ab", lines: {}, taken: [] }],
   ])("%s is well formed as %j", async (key, value) => {
     const { wellFormed } = await import("./schema");
     expect(wellFormed(key, value)).toBe(true);
@@ -152,7 +157,7 @@ describe("the shape of a root", () => {
     ];
     const roots = [
       keys.schema, keys.clock, keys.swept, keys.settings, keys.device, keys.character("a"), keys.persona("a"),
-      keys.story("a"), keys.memory("a"), keys.turn("a"), keys.turnStop("a"),
+      keys.story("a"), keys.memory("a"), keys.turn("a"), keys.turnStop("a"), keys.spending, keys.spendDay("2026-12-05", "0123456789ab"),
     ];
     for (const key of leaves) expect(isLeaf(key)).toBe(true);
     for (const key of roots) expect(isLeaf(key)).toBe(false);

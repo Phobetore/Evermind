@@ -32,6 +32,12 @@ function hex(digits: number): string {
 
 /** 12 hex digits at random: the part of a leaf's name, or of a write's, that no other has. */
 export const unique = (): string => hex(12);
+/** The first digits of the name of each write of this page: the last name of a root's list tells whether the
+ *  last to write it was this page or another. */
+const PAGE = hex(8);
+let calls = 0;
+/** The name of an update, 12 hex digits too, which no other has in the sixteen a root keeps. */
+const nameOfCall = (): string => PAGE + (calls++ & 0xffff).toString(16).padStart(4, "0");
 /** 32 hex digits, as the server's identifiers. */
 export const id32 = (): string => hex(32);
 
@@ -46,9 +52,15 @@ export type Listed = { key: string; etag: string; size_bytes: number; updated_at
  *  that does not write its root deletes the leaves it wrote. */
 export type Leaf = (key: string, value: unknown) => Promise<void>;
 type Change<T> = (current: T | null, leaf: Leaf) => T | undefined | Promise<T | undefined>;
-/** `signal`: nothing more is asked for once it is aborted, and the root is not written; a write on its way
+/** `passing`: the root is not kept in memory, but for one this page holds already: for what rewrites
+ *  many it will not read again. `turn`: how long, in ms, it waits behind this page's earlier writes of the
+ *  key, of which one that nobody answers takes twenty minutes; past it, it is `NotSent`. `lighter`: the write
+ *  takes something away, and must go through on a full storage, which refuses what makes a value grow: the list
+ *  of writes gives up its oldest names for its own, and for what the sums take more. Only where a change made
+ *  twice changes nothing: a list that gives up names no longer tells of an older write whose answer was lost.
+ *  `signal`: nothing more is asked for once it is aborted, and the root is not written; a write on its way
  *  by then goes on. */
-type Options<T> = { create?: boolean; meta?: (value: T) => Meta; signal?: AbortSignal };
+type Options<T> = { create?: boolean; meta?: (value: T) => Meta; passing?: boolean; turn?: number; lighter?: boolean; signal?: AbortSignal };
 type Updated<T> = { before: T | null; after: T | null; changed: boolean };
 
 /** Thrown by a `change` that does not find a leaf its root names: read fresh, it may be there. */
@@ -56,6 +68,23 @@ export class Missing extends Error {}
 
 /** A fault of the code, not of the storage: it is never tried again, and never a `DataError`. */
 class Misuse extends Error {}
+
+/** A write refused before anything of it was sent: this page's earlier write of the same key had no answer
+ *  yet, and its caller would not wait longer. `network` to whoever does not ask further. */
+export class NotSent extends DataError {
+  constructor() {
+    super("The storage has not answered an earlier write.", { kind: "network" });
+  }
+}
+
+/** A creation given up before it left, on a link too slow for it to leave soon after a read that saw its key absent:
+ *  nothing of it can land, nor of an update sent before it, which the key it was made on is no longer there for.
+ *  `network` to whoever does not ask further. */
+export class TooSlow extends DataError {
+  constructor() {
+    super("The link is too slow to send this.", { kind: "network" });
+  }
+}
 
 /** The storage codes Anna was measured to answer with. Anything else, with or without a code of its
  *  own, is a call whose outcome nobody knows. */
@@ -276,18 +305,31 @@ const cache = new Map<string, Kept>();
 /** One `update` or `remove` of a key at a time in this page: two would only race each other. */
 const turns = new Map<string, Promise<unknown>>();
 
-async function inTurn<T>(key: string, work: () => Promise<T>): Promise<T> {
-  const before = turns.get(key) ?? Promise.resolve();
+async function inTurn<T>(key: string, work: () => Promise<T>, within?: number): Promise<T> {
+  const ahead = turns.get(key);
+  const before = ahead ?? Promise.resolve();
   let done!: () => void;
   const gate = new Promise<void>((resolve) => (done = resolve));
   const mine = before.then(() => gate);
   turns.set(key, mine);
-  await before;
+  const leave = () => {
+    if (turns.get(key) === mine) turns.delete(key);
+  };
+  if (ahead && within !== undefined) {
+    try {
+      await asked(() => before, { within });
+    } catch {
+      // Those that came after it still wait for the one ahead of it.
+      done();
+      void mine.then(leave);
+      throw new NotSent();
+    }
+  } else await before;
   try {
     return await work();
   } finally {
     done();
-    if (turns.get(key) === mine) turns.delete(key);
+    leave();
   }
 }
 
@@ -304,10 +346,48 @@ function takeLine(): Promise<() => void> {
   return before.then(() => release);
 }
 
+/** What this page last read of a root: its etag, and the list of its last writes. */
+type Known = { etag: string; ops: string[] };
+
+/** Of each root this page has read, apart from `cache`, which is let go at each refusal and each answer lost.
+ *  Those read in passing are not kept here either: no more of them than of roots the page has held, at a few
+ *  hundred bytes each. */
+const lastKnown = new Map<string, Known>();
+
+let foundChanged: (key: string) => void = () => {};
+
+/** Has `listener` told of each root this page had that another has written, or deleted, since. A page is told
+ *  nothing by the storage: it finds out when it next reads the root, or is refused a write of it. */
+export function onWrittenElsewhere(listener: (key: string) => void): void {
+  foundChanged = listener;
+}
+
+/** What a read says of a root, or null when it is not there; `asOf`: what was known of it as the read left. The
+ *  last name in its list says whose write it is: this page's own say nothing new. */
+function learn(key: string, now: Known | null, asOf: Known | undefined): void {
+  const had = lastKnown.get(key);
+  // This page deleted it or read it again meanwhile: the answer may be older than that, unless it holds the
+  // last write found then.
+  const last = had?.ops.at(-1);
+  if (had !== asOf && !(now && last !== undefined && now.ops.includes(last))) return;
+  if (now) lastKnown.set(key, now);
+  else lastKnown.delete(key);
+  if (!had || had.etag === now?.etag || now?.ops.at(-1)?.startsWith(PAGE)) return;
+  try {
+    foundChanged(key);
+  } catch {
+    // Nothing of a read or of a write hangs on who is told.
+  }
+}
+
 /** `held`: the caller holds a place for this read already. `passing`: the root is not kept here, but
  *  for a newer value of one that is. */
 async function rawRead(key: string, gone?: () => boolean, held = false, passing = false, lane: Lane = "other"): Promise<Kept | null> {
+  const asOf = lastKnown.get(key);
   const got = await replayed((s) => s.get({ key }), gone, lane, held);
+  if (!isLeaf(key) && (!passing || lastKnown.has(key)) && (!got.exists || typeof got.etag === "string")) {
+    learn(key, got.exists ? { etag: got.etag!, ops: opsOf(got.value) } : null, asOf);
+  }
   if (!got.exists) {
     cache.delete(key);
     return null;
@@ -405,6 +485,18 @@ async function rawListed(key: string, gone?: () => boolean): Promise<Listed | nu
   return item ? { ...item, metadata: item.metadata ?? {} } : null;
 }
 
+/** Whether the storage answers one small listing, asked once and never again whatever comes of it: for what would ask
+ *  it a great deal more only once it does. */
+export async function answers(): Promise<boolean> {
+  try {
+    await opened();
+    await sent((s) => s.list({ prefix: "meta/", limit: 1 }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** The line of the listing for this exact key. */
 export async function listed(key: string, asking?: Asking): Promise<Listed | null> {
   return asked(async (gone) => {
@@ -466,13 +558,29 @@ export async function readAt<T>(
   return got ? { value: strip(got.value) as T, etag: got.etag } : null;
 }
 
+/** The line of the first key under the prefix its caller takes, in the order of the keys; null when there is
+ *  none. The first of all most often is, and is listed alone. */
+export async function firstUnder(prefix: string, takes: (item: { key: string }) => boolean = () => true): Promise<Listed | null> {
+  await opened();
+  for (let [cursor, limit] = [undefined as string | undefined, 1]; ; limit = Math.min(limit * 10, 500)) {
+    const page = await replayed((s) => s.list({ prefix, cursor, limit }));
+    const item = page.items.find(takes);
+    if (item || !page.next_cursor) return item ? { ...item, metadata: item.metadata ?? {} } : null;
+    cursor = page.next_cursor;
+  }
+}
+
 /** Every value under the prefix: only those whose etag changed since this page last saw them are
  *  read again. What is no longer listed is no longer kept. `asking` bounds the whole of it. */
 export async function readAll<T>(prefix: string, asking?: Asking): Promise<{ key: string; value: T; etag: string }[]> {
   return asked(async (gone) => {
     const items = await listKeys(prefix, gone);
     const there = new Set(items.map((item) => item.key));
-    for (const key of cache.keys()) if (key.startsWith(prefix) && !there.has(key)) cache.delete(key);
+    for (const key of cache.keys()) {
+      if (!key.startsWith(prefix) || there.has(key)) continue;
+      cache.delete(key);
+      lastKnown.delete(key);
+    }
     const got = await inBatches(items.map((item) => async () => {
       const read = await readAt<T>(item, { gone });
       return read ? { key: item.key, ...read } : null;
@@ -544,7 +652,14 @@ function weighed<T>(key: string, current: Kept | null, before: T | null, next: T
     throw new Misuse(`The change of ${key} gave back what is not an object.`);
   }
   if (sizeOf(next) > MAX_ROOT) throw failed("value_too_large", "Too large to be kept.");
-  const value: Stored = { ...(next as Stored), _ops: [...opsOf(current?.value), op].slice(-16) };
+  const ops = [...opsOf(current?.value), op].slice(-16);
+  const value: Stored = { ...(next as Stored), _ops: ops };
+  if (options.lighter && current && before !== null) {
+    const sums = options.meta ? sizeOf(options.meta(next)) - sizeOf(options.meta(before)) : 0;
+    let more = sizeOf(value) - sizeOf(current.value) + Math.max(0, sums);
+    // A name goes with its comma.
+    while (more > 0 && ops.length > 1) more -= sizeOf(ops.shift()) + 1;
+  }
   // Through JSON, as the storage keeps it: what it drops (a field left undefined) is not there to
   // be read again, and the page's next change must start from what is kept, not from what was given.
   const kept = JSON.parse(JSON.stringify(value)) as Stored;
@@ -556,7 +671,7 @@ function weighed<T>(key: string, current: Kept | null, before: T | null, next: T
 
 /** For the opening only, which every other call waits for. */
 export function updateBeforeOpening<T>(key: string, change: Change<T>, options: Options<T> = {}): Promise<Updated<T>> {
-  return inTurn(key, () => attempts(key, change, options));
+  return inTurn(key, () => attempts(key, change, options), options.turn);
 }
 
 /** The update, step by step: the numbers in the comments are its steps. While an
@@ -577,11 +692,12 @@ async function attempts<T>(key: string, change: Change<T>, options: Options<T>):
 async function attempted<T>(
   key: string, change: Change<T>, options: Options<T>, unknown: Unknown<T>[], unsure: () => boolean,
 ): Promise<Updated<T>> {
-  const call = unique();
+  const call = nameOfCall();
   let lastLost = false;
   let lastSlowedDown = false;
   let missingOnce = false;
   let slowOnce = false;
+  const passing = options.passing === true && !cache.has(key);
   // The leaves of an attempt that does not write its root go, but for the keys an attempt of
   // unknown outcome wrote too: those stay for as long as nobody knows.
   const drop = (leaves: Leaves) => dropLeaves(but(leaves, unknown.flatMap((u) => u.leaves)));
@@ -603,7 +719,7 @@ async function attempted<T>(
         readAt = now();
         // After an attempt nobody heard back from, a read that fails says nothing of that write:
         // `attempts` tells it as `network`.
-        current = await rawRead(key, gone);
+        current = await rawRead(key, gone, false, passing);
       }
 
       // 2. An attempt of this call whose outcome is unknown, found in the list of writes: it was
@@ -752,12 +868,12 @@ async function attempted<T>(
         if (reads === 6) {
           giveBack();
           await drop(fresh);
-          throw failed("network", "The link is too slow to send this.");
+          throw new TooSlow();
         }
         readAt = now();
         let again: Kept | null;
         try {
-          again = await rawRead(key, undefined, true);
+          again = await rawRead(key, undefined, true, passing);
         } catch (error) {
           giveBack();
           // The root did not go: nothing names these leaves.
@@ -795,7 +911,7 @@ async function attempted<T>(
           // The root is written. A read back that fails does not unsay it: the call ends as done.
           let back: Kept | null | undefined;
           try {
-            back = await rawRead(key, gone);
+            back = await rawRead(key, gone, false, passing);
           } catch (error) {
             // But for a root another window wrote in a shape nobody reads.
             if (error instanceof DataError && error.kind === "schema") throw error;
@@ -817,8 +933,8 @@ async function attempted<T>(
         } else {
           const written = await onTheLine(s, (s) => s.set({ key, value: kept, metadata, if_match: current.etag })).finally(giveBack);
           // An answer without an etag is nothing the next write could be conditional on.
-          if (typeof written?.etag === "string" && written.etag !== "") cache.set(key, { value: kept, etag: written.etag });
-          else cache.delete(key);
+          if (typeof written?.etag !== "string" || written.etag === "") cache.delete(key);
+          else if (!passing) cache.set(key, { value: kept, etag: written.etag });
         }
       } catch (error) {
         // 10.
@@ -876,8 +992,8 @@ export async function update<T>(key: string, change: Change<T>, options: Options
   return updateBeforeOpening(key, change, options);
 }
 
-/** False if the key was not there, or if `ifMatch` no longer matches. */
-export async function remove(key: string, options: { ifMatch?: string } = {}): Promise<boolean> {
+/** False if the key was not there, or if `ifMatch` no longer matches. `turn`: as for an update. */
+export async function remove(key: string, options: { ifMatch?: string; turn?: number } = {}): Promise<boolean> {
   await opened();
   return inTurn(key, async () => {
     let unanswered = false;
@@ -885,12 +1001,15 @@ export async function remove(key: string, options: { ifMatch?: string } = {}): P
       try {
         await sent((s) => s.delete(options.ifMatch === undefined ? { key } : { key, if_match: options.ifMatch }));
         cache.delete(key);
+        lastKnown.delete(key);
         return true;
       } catch (error) {
         const code = codeOf(error);
         if (code === "not_found") {
           cache.delete(key);
           // Gone after an attempt nobody heard back from: that attempt deleted it.
+          if (unanswered) lastKnown.delete(key);
+          else learn(key, null, lastKnown.get(key));
           return unanswered;
         }
         if (code === "precondition_failed") return false;
@@ -904,7 +1023,7 @@ export async function remove(key: string, options: { ifMatch?: string } = {}): P
       }
     }
     throw failed("network", "No answer from the storage.");
-  });
+  }, options.turn);
 }
 
 const pending = new Set<Promise<void>>();

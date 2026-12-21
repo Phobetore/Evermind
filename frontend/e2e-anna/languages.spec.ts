@@ -1,11 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import { misfits, t } from "../e2e/fixtures";
-import { NOT_HERE } from "../src/i18n/edition.fixture";
-import { conversationWith, makeCard, open, seed, speaks } from "./fixtures";
+import { besides, NOT_HERE, OF_ENERGY, OF_MONEY } from "../src/i18n/edition.fixture";
+import { conversationWith, makeCard, open, seed, speaks, spent } from "./fixtures";
 
-/** The screens of this edition opened in each of its languages, on a phone of 390 px then of 320:
- *  nothing runs past an edge, and nothing speaks of My AIs, of a server, of one AI among several or
- *  of a price, where the platform provides the one AI there is. */
+/** The screens of this edition opened in each of its languages, on a phone of 390 px then of 320, where
+ *  they are also drawn at the largest text: nothing runs past an edge, and nothing speaks of My AIs, of a
+ *  server, of one AI among several or of a price, where the platform provides the one AI there is. Of
+ *  Energy alone a price is said, by the sentences named for it. */
 
 const WIDTHS = [390, 320];
 
@@ -29,8 +30,10 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
       for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: 800 });
         expect.soft((await misfits(page, within)).filter((one) => !FINGER.test(one)), `${screen}, at ${width}px`).toEqual([]);
-        const line = (await words(page)).split("\n").filter((one) => NOT_HERE[locale].test(one));
-        expect.soft(line, `${screen}, at ${width}px`).toEqual([]);
+        const lines = (await words(page)).split("\n");
+        const priced = OF_ENERGY.map((key) => say(key));
+        expect.soft(lines.filter((one) => NOT_HERE[locale].test(besides(one, priced))), `${screen}, at ${width}px`).toEqual([]);
+        expect.soft(lines.filter((one) => OF_MONEY[locale].test(one)), `money in ${screen}, at ${width}px`).toEqual([]);
       }
     };
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -108,5 +111,108 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
     await expect(page.getByText(say("characters.assist.heading"))).toBeVisible();
     await page.getByRole("button", { name: say("characters.form.advancedSettingsToggle") }).click();
     await holds("a new card");
+  });
+
+  test(`the screens of Spending fit a phone, at the largest text too, and speak of Energy, in ${locale}`, async ({ page }, info) => {
+    test.skip(info.project.name !== "phone", "a phone's widths");
+    test.slow();
+    const say = (key: string, vars?: Record<string, string | number>) => t(key, vars, locale);
+    const own = (key: string) => say(`${key}@anna`);
+    const dialog = page.getByRole("dialog");
+    const priced = OF_ENERGY.map((key) => say(key));
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await speaks(page, locale);
+    const title = "An evening at the lighthouse, the night the lamp went out";
+    const convo = await conversationWith(page, ["Is there bread?", "There is."], { name: "Wilhelmina von Hohenstein" });
+    await seed(page, ({ data }, { id, title }) => data.conversations.update(id, { title }), { id: convo.id, title });
+    await spent(page, { id: convo.id, title, character: { id: convo.character_id, name: "Wilhelmina von Hohenstein" } }, 30,
+      // Amounts of every width: of two figures most days, of 132.67 in all today, and of 130,000 the day before.
+      [132.36, 129_999.69]);
+
+    /** The screen as it stands: at each width, then with a root of 32px, as the largest text of a phone
+     *  sets it. `holding`: what it must say, its words as this edition has them. */
+    const holds = async (screen: string, holding: string[] = [], within = "body") => {
+      for (const [width, root] of [[390, "16px"], [320, "16px"], [320, "32px"]] as const) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.evaluate((size) => (document.documentElement.style.fontSize = size), root);
+        // With motion reduced each change is a transition of a hundredth of a millisecond: over a frame later.
+        await page.waitForFunction((size) => getComputedStyle(document.documentElement).fontSize === size, root);
+        const where = `${screen}, at ${width}px, a root of ${root}`;
+        // Of Spending every word is looked at, its amounts above all: longer than one of money, and said large.
+        const spending = page.url().includes("/spending");
+        const found = await misfits(page, spending && within === "body" ? "main" : within, { words: spending || within.includes("data-spent-line") });
+        expect.soft(found.filter((one) => !FINGER.test(one)), where).toEqual([]);
+        const said = await words(page);
+        for (const one of holding) expect.soft(said.toLowerCase(), where).toContain(one.toLowerCase());
+        const lines = said.split("\n");
+        expect.soft(lines.filter((one) => NOT_HERE[locale].test(besides(one, priced))), where).toEqual([]);
+        expect.soft(lines.filter((one) => OF_MONEY[locale].test(one)), `money in ${where}`).toEqual([]);
+        // Spending names the models: elsewhere, "the AI" is the one there is.
+        if (spending) expect.soft(lines.filter((one) => /(?<!\p{L})(AIs?|IAs?|KIs?)(?!\p{L})/u.test(one)), `an AI in ${where}`).toEqual([]);
+      }
+      await page.evaluate(() => (document.documentElement.style.fontSize = ""));
+      await page.setViewportSize({ width: 390, height: 800 });
+    };
+    /** Spending opened there anew: the page already open would keep the cut it was on. */
+    const anew = async (route: string) => {
+      await open(page, route);
+      await page.reload();
+      await expect(page.locator("[data-total]")).toContainText("Energy");
+    };
+
+    await open(page, "/spending?per=30");
+    await expect(page.locator("[data-total]")).toContainText("Energy");
+    await holds("a month by model", [own("ai.priceNone"), own("spending.cut.model"), own("spending.free.title"), own("spending.free.service"), own("spending.outside").split("{money}")[1]]);
+    await page.getByRole("button", { name: say("spending.bars.before") }).click();
+    await holds("the bar of the day before", ["130"]);
+    await page.getByText(say("spending.how.title")).click();
+    await holds("how it is counted", [own("spending.how.text"), own("spending.source.reported"), own("spending.source.computed_read")]);
+    for (const per of ["7", "month", "last", "all"]) {
+      await page.getByRole("button", { name: say(`spending.period.${per}`), exact: true }).click();
+      await expect(page.locator("main [aria-busy=true]")).toHaveCount(0);
+      await holds(`the period ${per}`);
+    }
+    for (const cut of ["card", "conversation", "use"]) {
+      await page.getByRole("button", { name: say(`spending.cut.${cut}`), exact: true }).click();
+      await holds(`the cut ${cut}`, [own("spending.filter.all")]);
+    }
+
+    for (const [cut, key, holding] of [
+      ["model", "qwen3.8-flash", [own("spending.detail.read"), `Energy${say("money.measured").split(/\{\w+\}/)[1]}`]],
+      ["model", "unlisted-model", [own("ai.priceNone")]],
+      ["card", convo.character_id, [own("spending.detail.models"), own("ai.priceNone")]],
+      ["conversation", convo.id, [own("spending.detail.models"), own("spending.detail.growthWhy"), ...own("spending.detail.growth").split(/\{\w+\}/)]],
+      ["conversation", "0".repeat(32), [say("spending.forget"), own("ai.free").replace("\u00a0", " ")]],
+      ["use", "reply", [own("spending.detail.models")]],
+    ] as const) {
+      await anew(`/spending?per=30&cut=${cut}&key=${key}`);
+      await expect(page.locator("[data-line-detail] h3").first()).toBeVisible();
+      await expect(dialog.getByRole("button", { name: say("spending.setPrice") })).toHaveCount(0);
+      await holds(`a ${cut} opened`, [...holding], "[data-line-detail]");
+    }
+
+    await anew("/spending?per=30");
+    await page.getByRole("button", { name: say("spending.clear.open") }).click();
+    await dialog.getByRole("radio", { name: say("spending.clear.all") }).click();
+    await expect(dialog.locator("[aria-live=polite]")).toContainText("120");
+    await holds("the clear", [own("spending.clear.count").split("{last}")[1]], "dialog[open]");
+    await page.keyboard.press("Escape");
+
+    await open(page, "/settings");
+    await expect(page.locator("[data-spent-line]")).toContainText("Energy");
+    await holds("its section of the settings", [say("spending.title")], "section:has([data-spent-line])");
+    await open(page, `/characters/${convo.character_id}`);
+    await expect(page.locator("[data-spent-line]")).toContainText("Energy");
+    await holds("a card's page");
+    await holds("its line of Spending", [], "[data-spent-line]");
+    await open(page, `/chat/${convo.id}`);
+    await page.getByRole("button", { name: say("chat.header.memorySettingsAriaLabel") }).click();
+    await expect(page.locator("[data-spent-line]")).toContainText("Energy");
+    await holds("the panel", [], "aside:has(textarea)");
+    await holds("its line of Spending", [], "[data-spent-line]");
+    await open(page, "/chat");
+    await page.getByRole("button", { name: say("common.delete") }).click();
+    await expect(page.getByRole("alertdialog")).toContainText(say("spending.kept"));
+    await holds("the deletion of a conversation", [say("spending.forgetTick")], "[role=alertdialog]");
   });
 }

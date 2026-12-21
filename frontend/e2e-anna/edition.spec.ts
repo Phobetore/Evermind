@@ -2,14 +2,14 @@ import { expect, test, type Page } from "@playwright/test";
 import { makeCard, makeConversation, open, speaks } from "./fixtures";
 
 /** What the browser edition leaves out: the platform brings its own models, accounts and updates,
- *  so nothing of the services, the password, the spending or the update check is shown, and
- *  nothing broken stands in their place. */
+ *  so nothing of the services, the password or the update check is shown, and nothing broken stands
+ *  in their place. */
 
 /** Nothing on the page that belongs to the self-hosted edition. */
 async function nothingSelfHosted(page: Page) {
-  await expect(page.locator('a[href*="/settings/ai/"], a[href*="/spending"]')).toHaveCount(0);
+  await expect(page.locator('a[href*="/settings/ai/"]')).toHaveCount(0);
   await expect(page.locator("[data-ai-chip]")).toHaveCount(0);
-  for (const words of ["My AIs", "Sign out", "Spending", "Which AI answers?", "Add an AI"]) {
+  for (const words of ["My AIs", "Sign out", "Which AI answers?", "Add an AI"]) {
     await expect(page.getByText(words, { exact: true })).toHaveCount(0);
   }
 }
@@ -52,7 +52,7 @@ test("nothing of the self-hosted edition shows, and nothing broken in its place"
   await nothingSelfHosted(page);
 
   // An address of the self-hosted edition leads somewhere that works.
-  for (const route of ["/spending", "/settings/ai/anything", "/login"]) {
+  for (const route of ["/settings/ai/anything", "/login"]) {
     await open(page, route);
     await expect(page.locator("main")).not.toBeEmpty();
     await nothingSelfHosted(page);

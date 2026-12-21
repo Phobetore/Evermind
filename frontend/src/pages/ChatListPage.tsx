@@ -13,6 +13,8 @@ import { clearDraft, pruneDrafts } from "@/lib/drafts";
 import { describeError } from "@/lib/errors";
 import { TITLE_MAX } from "@/lib/oneLineText";
 import { personaPlayed } from "@/lib/persona";
+import { keptByThePage } from "@/lib/spending";
+import { onTaken, taking } from "@/lib/taking";
 import { isolated, smallPortrait, timeAgo } from "@/lib/utils";
 import type { Conversation, ConversationFound, Persona } from "@/types";
 import { BookOpenText, GitBranch, MessagesSquare, Pencil, PenLine, Search, Trash2 } from "lucide-react";
@@ -37,17 +39,19 @@ export function ChatListPage() {
   const [renameDraft, setRenameDraft] = useState("");
   const [withDraft, setWithDraft] = useState<Set<string>>(new Set());
   const [failure, setFailure] = useState<{ error: unknown } | null>(null);
-  // Said on the conversation it was asked of, until the next change.
-  const [writeError, setWriteError] = useState<{ id: string; error: unknown } | null>(null);
+  // Each said on the conversation it was asked of, until the next change.
+  const [writeErrors, setWriteErrors] = useState<{ id: string; error: unknown }[]>([]);
+
+  const failedOn = ({ id }: Conversation) => writeErrors.find((one) => one.id === id);
 
   /** A change asked of one conversation, and whether the server took it. */
   async function write(id: string, change: () => Promise<unknown>) {
-    setWriteError(null);
+    setWriteErrors([]);
     try {
       await change();
       return true;
     } catch (error) {
-      setWriteError({ id, error });
+      setWriteErrors([{ id, error }]);
       // It may have gone through all the same; a list that cannot be read either stays as it is.
       data.conversations.list().then(setConversations, () => {});
       return false;
@@ -85,6 +89,14 @@ export function ChatListPage() {
   useEffect(() => {
     load();
   }, []);
+  // A deletion begun here goes on though the list is left, and may end once it is back.
+  useEffect(() => onTaken(({ kind }) => kind === "conversation", ({ kind, id, gone, refused }) => {
+    if (refused.length) setWriteErrors((before) => [...refused, ...before]);
+    if (kind === "history") return;
+    if (kind === "conversation" && gone) setConversations((before) => before && before.filter((convo) => convo.id !== id));
+    // Refused, it may have gone through all the same.
+    data.conversations.list().then(setConversations, () => {});
+  }), []);
 
   // The titles and the characters' names are searched here, at once; the messages by the server, which
   // searches two characters or more, once the typing pauses. The previous question is dropped, and one
@@ -153,9 +165,17 @@ export function ChatListPage() {
         ? t("chatList.confirmDeleteWhat", { count, facts })
         : t("chatList.confirmDeleteMemory", { facts });
     const details = goes === null ? kept?.details : <><p>{goes}</p>{kept?.details}</>;
-    if (!(await confirm(question, { action: t("common.delete"), danger: true, details }))) return;
-    const forgetName = kept?.forgetName() ?? false;
-    if (await write(convo.id, () => data.conversations.remove(convo.id, { forgetName }))) {
+    const asked = { action: t("common.delete"), danger: true, details };
+    const gone = () => data.conversations.remove(convo.id, { forgetName: kept?.forgetName() ?? false });
+    if (keptByThePage()) {
+      // Its name is on a key for each day it was called on: the question stays while they are written,
+      // and says itself what fails, with nothing deleted then.
+      setWriteErrors([]);
+      const deletion = taking({ kind: "conversation", id: convo.id }, gone);
+      await confirm(question, { ...asked, work: deletion.work });
+      return deletion.left();
+    }
+    if (await confirm(question, asked) && await write(convo.id, gone)) {
       clearDraft(convo.id);
       load();
     }
@@ -318,12 +338,12 @@ export function ChatListPage() {
                 </button>
               </div>
               <FoundLine found={foundIn(convo)} words={typed} />
-              {writeError?.id === convo.id && (
+              {failedOn(convo) && (
                 <p
                   role="alert"
                   className="basis-full rounded-lg border border-blood/40 bg-blood/10 px-3 py-2 text-sm text-blood @max-[16rem]/row:order-last"
                 >
-                  {describeError(writeError.error, t)}
+                  {describeError(failedOn(convo)!.error, t)}
                 </p>
               )}
             </Link>

@@ -398,14 +398,15 @@ describe("a pen that repeats itself", () => {
     }
   });
 
-  test("a pen stopped writes nothing to the store and leaves no turn", async () => {
+  test("a pen stopped writes nothing to the store but the line of its call, and leaves no turn", async () => {
     const s = await scene();
-    const before = await server(s.store).list({ prefix: "" });
+    const all = async () => (await server(s.store).list({ prefix: "" })).items.filter(({ key }) => !/^(spend|meta)\//.test(key));
+    const before = await all();
     s.store.model.queue("stream", writes(LOOPING));
     s.calls.length = 0;
     await s.press("*Je ramasse la lettre.* ");
-    expect(s.calls.filter((call) => call === "set" || call === "delete" || call === "session" || call === "run")).toEqual([]);
-    expect(await server(s.store).list({ prefix: "" })).toEqual(before);
+    expect(s.calls.filter((call) => call === "delete" || call === "session" || call === "run")).toEqual([]);
+    expect(await all()).toEqual(before);
     expect(s.store.model.streams.at(-1)!.mark).toBeNull();
     expect((await s.data.turns.state(s.id)).running).toBe(false);
   });

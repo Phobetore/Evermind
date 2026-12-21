@@ -45,13 +45,16 @@ const spent = { total: 0.0021, currency: "USD", calls: 1, unpriced_calls: 0, fre
 const ended = { running: false, outcome: null, revision: 4, glance, spent } satisfies TurnState;
 
 test("a turn seen from start to end hands the page what its end carries", () => {
-  expect(endOf(ended, true)).toEqual({ glance, spent });
+  expect(endOf(ended, true)).toEqual({ seen: true, glance, spent });
 });
 
 test("a turn found over, as the page opens or its answer lost, hands nothing: the page reads", () => {
-  expect(endOf(ended, false)).toEqual({ glance: null, spent: null });
-  // A server that carries nothing at its end, as the browser edition.
-  expect(endOf({ running: false, outcome: null, revision: 4 }, true)).toEqual({ glance: null, spent: null });
+  expect(endOf(ended, false)).toEqual({ seen: false, glance: null, spent: null });
+});
+
+test("a turn seen to end that does not carry what it cost is told apart from one found over", () => {
+  // As the browser edition's, when it cannot tell.
+  expect(endOf({ running: false, outcome: null, revision: 4 }, true)).toEqual({ seen: true, glance: null, spent: null });
 });
 
 test("how a turn ended is said where it was asked for, and a closed window's end wherever the story is shown next", () => {

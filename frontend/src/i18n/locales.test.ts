@@ -169,6 +169,17 @@ describe("an edition's own wording", () => {
     }
   });
 
+  // Where the common sentence of a count has a form for one, the own wording has both: with one of them
+  // missing, a count would be said with the common words, or one call as several.
+  it("an edition variant of a count has the forms of the common sentence", () => {
+    for (const [name, locale] of Object.entries(languages)) {
+      const keys = new Set(flatten(locale).map(([key]) => key));
+      const counts = [...keys].filter((key) => key.endsWith("_one")).map((key) => key.slice(0, -"_one".length));
+      expect(counts.length).toBeGreaterThan(50);
+      expect(counts.filter((key) => keys.has(key + MARK) !== keys.has(`${key}_one${MARK}`)), name).toEqual([]);
+    }
+  });
+
   // What the browser edition alone says: its own variants, and what its storage refuses.
   const own = (locale: object) => flatten(locale).filter(([key]) =>
     key.endsWith(MARK) || /^errors\.(incomplete|valueTooLarge|tooLargeToKeep\..+|storageFull|storageBusy|conflict|schema|unavailable|windowClosed)$/.test(key));

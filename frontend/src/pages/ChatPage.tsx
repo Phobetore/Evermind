@@ -525,8 +525,12 @@ function ChatView({ id }: { id: string }) {
   const rewriting = useRef(false);
   // What the conversation has cost, as the last turn's end said it, for the panel's line.
   const [spent, setSpent] = useState<SpentTotal | null>(null);
+  // Counts the ends seen that did not say it, and the presses of the pen, which never do: the line of an open
+  // panel is then read again, or it would stay at what it was.
+  const [costUnsaid, setCostUnsaid] = useState(0);
   const settled = useCallback((ended: Ended) => {
     if (ended.spent) setSpent(ended.spent);
+    else if (ended.seen) setCostUnsaid((n) => n + 1);
     if (ended.glance && !(waySheetShown.current || aiSheetShown.current)) {
       glanceAsked.current += 1; // a short read sent before does not overwrite it
       setWhole(null);
@@ -1447,6 +1451,7 @@ function ChatView({ id }: { id: string }) {
           characterName={character.name}
           stopRef={stopButton}
           say={toast}
+          onPenned={() => setCostUnsaid((n) => n + 1)}
           above={<>{toastNode}{lostLine}</>}
           status={
             // On a touch screen the chips take the place of the keyboard's sentence. It steps aside while
@@ -1479,6 +1484,7 @@ function ChatView({ id }: { id: string }) {
           busy={busy}
           storyCuts={storyCuts}
           spent={spent}
+          costUnsaid={costUnsaid}
           sentFacts={sentFacts}
           takeFocus={panelByHand}
           onClose={() => showPanel(false)}

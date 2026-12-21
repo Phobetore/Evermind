@@ -401,6 +401,8 @@ Kept by the browser edition, and not in the file:
 - **what the device keeps** (`dev/all`): a message typed and not sent, the language, the
   display of each screen. A self-hosted Evermind keeps these in each browser too;
 - **what the page learned of the platform's models** (`hm/…`): it says nothing of another AI;
+- **what was spent** (`spend/…`), and what of it was cleared (`meta/spending`): a self-hosted
+  Evermind writes nothing of a file to its own Spending;
 - **a card marked for deletion** (`deleting`), with its conversations, and any conversation
   whose card is gone: the edition no longer shows them;
 - **the marks of a memory pass** (`running`, `failed`, `left`), and the changes of the story it
@@ -422,7 +424,7 @@ Kept by the browser edition, and not in the file:
   `recent`, `last_position`, `away`, `k`, `sliced`, `set`, `count`), its own marks (`meta/…`),
   and the ids of lorebook entries. What those pieces hold is in the file, put back together.
 
-The browser edition keeps no account of what was spent, and no vectors.
+The browser edition keeps no vectors.
 
 ## What a self-hosted Evermind fills in
 

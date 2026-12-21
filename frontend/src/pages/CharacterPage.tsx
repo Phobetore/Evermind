@@ -15,6 +15,7 @@ import { speakingName } from "@/engine";
 import { useT } from "@/i18n/useT";
 import { describeError } from "@/lib/errors";
 import { NO_PERSONA_NAME } from "@/lib/persona";
+import { onTaken } from "@/lib/taking";
 import { firstCodePoints, mediumPortrait, previewMacros, timeAgo } from "@/lib/utils";
 import type { Character, CharacterWithLore, Conversation } from "@/types";
 import { MessageCircle, Pencil, Star } from "lucide-react";
@@ -80,6 +81,14 @@ function CharacterDetail({ id }: { id: string }) {
       .catch((error) => setFailure({ error }));
     readConversations();
   }, [id, search, readConversations, received]);
+
+  // Her deletion, or that of one of her conversations, goes on though its window is left.
+  useEffect(() => onTaken((what) => what.kind === "card" && what.id === id, ({ kind, refused }) => {
+    if (refused.length) setFavoriteFailure(refused[refused.length - 1]);
+    if (kind === "history") return;
+    if (kind === "card") data.characters.get(id).then(received, (error) => setFailure({ error }));
+    readConversations();
+  }), [id, readConversations, received]);
 
   // For what the author shows the person (the tagline, the presentation): the persona they will
   // play, else the person reading.

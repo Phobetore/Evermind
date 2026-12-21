@@ -1,10 +1,11 @@
 import { useI18n } from "@/i18n/I18nProvider";
-import { amountText } from "@/lib/spending";
+import { moneyText } from "@/lib/spending";
 import { dayMonth } from "@/lib/utils";
 import type { Spending } from "@/types";
 import { clsx } from "clsx";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useRef, useState } from "react";
+import { Said } from "./Said";
 
 /** How far a press may stray and still be a tap, in pixels. */
 const SLOP = 10;
@@ -34,7 +35,8 @@ export function Bars({ series, currency }: { series: Spending["series"]; currenc
   const shown = points[Math.min(at, points.length - 1)];
   const legend = shown && t(series.step === "week" ? "spending.bars.week" : "spending.bars.day", {
     date: dayMonth(shown[0], locale),
-    money: amountText(shown[1] + shown[2], currency, locale, t),
+    // As the total is said: never nothing spent for calls that only had no price.
+    money: moneyText({ cost: shown[1] + shown[2], unpriced: shown[3], currency }, "total", locale, t),
   });
   const step = "flex size-[44px] shrink-0 items-center justify-center rounded-lg text-mist hover:text-parchment disabled:opacity-40";
 
@@ -89,7 +91,7 @@ export function Bars({ series, currency }: { series: Spending["series"]; currenc
           <ChevronLeft className="h-5 w-5" aria-hidden />
         </button>
         <p data-bars-legend aria-live="polite" className="min-w-0 flex-1 text-center text-sm text-parchment-dim break-words">
-          {legend}
+          {legend && <Said>{legend}</Said>}
         </p>
         <button type="button" className={step} aria-label={t("spending.bars.after")} disabled={at >= points.length - 1} onClick={() => setAt(at + 1)}>
           <ChevronRight className="h-5 w-5" aria-hidden />

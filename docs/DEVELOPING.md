@@ -180,9 +180,11 @@ three windows on one fake host, operations drawn from a seed, answers lost,
 windows stopped dead, and what must hold checked at the end. It plays the replies
 too: windows send (now and then a message sent again under its id), ask for new
 versions and more of a reply, stop, open a conversation and follow its reply,
-choose a version, ask the memory to remember or condense, and have a card
-written; some replies start to repeat themselves, and some that are asked to go on
-first say their end again, with another window looking on; windows close or reload in
+choose a version, ask the memory to remember or condense, press the pen, and have a
+card written; they open Spending over a period and what a conversation has cost,
+clear it, delete with and without the name, at times on a full storage, and save a
+card after its drafts; some replies start to repeat themselves, and some that are
+asked to go on first say their end again, with another window looking on; windows close or reload in
 the middle of a reply, phones sleep, two tabs share a window, each device keeps its
 own clock, set again now and then, and odd seeds give some windows slow links. Once
 everything settled, a fresh window opens each conversation, as a person coming back
@@ -196,39 +198,48 @@ stopped, that more of a reply never says that reply's end twice, that a reply fo
 the line it answers and leaves no message before it waiting, that the list counts the
 facts each conversation's panel shows, that a search finds what the stories say, that a
 card is found by the file it was read from, and that a stop is never refused for a race.
+It checks too that each call to a model leaves one line of Spending, ended once, with
+the sums that go with it. A call can be left without one, as when its page closed before
+it could write it: the storm works out why for that call, or fails, and
+`frontend/src/data/anna/fake/books.ts` says each rule and what it lets through.
 
-`npm test` plays 100 seeds, in under a minute. Before a change to the store or to
+`npm test` plays 80 seeds, in under a minute. Before a change to the store or to
 the replies is merged, play 5,000, with slow links on odd seeds and then with fast
-links everywhere. 5,000 seeds take about twenty-five minutes here, and a run stops
-at twenty, so each 5,000 is played in two parts of 2,500: `STORM_FROM` names the
+links everywhere. 5,000 seeds take about forty minutes here, and a run stops
+at twenty, so each 5,000 is played in four parts of 1,250: `STORM_FROM` names the
 first seed of a part.
 
 ```bash
-cd frontend && STORM_SEEDS=2500 npx vitest run src/data/anna/storm.test.ts
-cd frontend && STORM_FROM=2501 STORM_SEEDS=2500 npx vitest run src/data/anna/storm.test.ts
-cd frontend && STORM_SEEDS=2500 STORM_LINKS=fast npx vitest run src/data/anna/storm.test.ts
-cd frontend && STORM_FROM=2501 STORM_SEEDS=2500 STORM_LINKS=fast npx vitest run src/data/anna/storm.test.ts
+cd frontend
+for from in 1 1251 2501 3751; do STORM_FROM=$from STORM_SEEDS=1250 npx vitest run src/data/anna/storm.test.ts; done
+for from in 1 1251 2501 3751; do STORM_FROM=$from STORM_SEEDS=1250 STORM_LINKS=fast npx vitest run src/data/anna/storm.test.ts; done
 ```
 
 A run cut at twenty minutes is no pass: it fails on "every seed asked for was
 played", and says how many it played. A seed that fails is played again alone
 with `STORM_FROM=<seed> STORM_SEEDS=1`; the same seed always plays the same
-storm. A run of 100 seeds or more ends by saying how many conversations had a
+storm. A run of 80 seeds or more ends by saying how many conversations had a
 memory pass land between the two writes of a cut, how many replies were sent,
 taken over by another page, stopped for repeating themselves, continued after
-saying their end again or shown to another window as they said it, and how many
-passes of the memory were paid, and fails if no seed did each of these.
+saying their end again or shown to another window as they said it, how many
+passes of the memory were paid, how many calls a clear took from Spending, how many
+condensations reached a model, and how many conversations a window still held the cost
+of, with a call of its own added at an amount the host said, and fails if no seed did
+each of these. It says beside them how many calls have no line, or one left running,
+and why, and how many were ended twice at once.
 
 ## The browser edition
 
 The same interface, built for the Anna platform: its "server" lives in the page
 (`frontend/src/data/anna/`) and keeps everything in the platform's key-value
 storage, at most 262,144 bytes per value. It has no server of its own, and no
-services, keys, access password, update check or spending: the platform brings
-its own models and accounts, and updates the app itself. Which edition a build
-is gets chosen once, in `vite.config.ts`, and the other one's code never reaches
-the bundle. Its sentences do: the language files are shared, so the self-hosted
-bundle carries the browser edition's `@anna` sentences too, about 14 kB.
+services, keys, access password or update check: the platform brings its own
+models and accounts, and updates the app itself. Which edition a build is gets
+chosen once, in `vite.config.ts`, and the other one's code never reaches
+the bundle. The language files are shared: the browser edition's bundle has them
+whole, and the self-hosted build leaves out, as it reads them, the sentences that
+edition says in its own words (`@anna`, about 22 kB; `withoutAnnaWords` in
+`vite.config.ts`).
 
 ```bash
 cd frontend && npm run build:anna               # into frontend/dist-anna
@@ -240,7 +251,7 @@ fake of the platform's SDK (`vite.fake-sdk.config.ts`, from `frontend/e2e-anna/`
 at the address the page imports it from, and serves the folder with
 `vite preview` on `E2E_ANNA_PORT` (3097 by default). The fake keeps the store in
 the page's `localStorage`, so a reload finds it, and every test has a browser
-context, so a store, of its own: the files run side by side, in under two minutes.
+context, so a store, of its own: the files run side by side, in two to three minutes.
 A test sets up its data through the edition's own store, in `seed.html` on the
 same origin (`seed` in `e2e-anna/fixtures.ts`), never by clicking. CI runs the
 suite as "Anna edition".
@@ -258,11 +269,13 @@ A story is played there as on a server: it starts on the opening shown, its pers
 changes in the panel, it is branched, searched, remembered and played by the same
 ways, and the same screens show it. What this edition has not is not drawn at all,
 rather than drawn with nothing behind it: its source has no `data.connections`,
-`data.spending`, `data.access` nor `data.updates`, which each screen asks for first.
+`data.access` nor `data.updates`, which each screen asks for first.
 `src/i18n/browserEdition.test.ts` names the sentences that edition never shows, by
 what keeps each away, and fails on any other that speaks of My AIs, a server, one AI
 among several, a price, a payment or credits; `e2e-anna/languages.spec.ts` opens the
-screens in the four languages, at 390 and 320 px, and holds them to the same words. A
+screens in the four languages, at 390 and 320 px, and holds them to the same words. Only
+the sentences of Spending named in `OF_ENERGY` (`src/i18n/edition.fixture.ts`) may say a
+price, of Energy, and none of them names money or credits. A
 wording of its own whose common sentence says none of those words is named in the first,
 with what that sentence says wrong: whichever is taken away, a test fails.
 
@@ -382,6 +395,59 @@ reads the first time, none the second. A file imported again is known from the m
 of its card's key (`char/{id}`), which says the length and the SHA-256 of the text the
 card was read from: only a card that can be the same is read and compared.
 
+Each call to a model leaves one line in Spending, by the names of the server's columns
+(`src/data/anna/spendLines.ts`) and under its rules (`callRules.ts`, `spendingRules.ts`),
+recorded in `backend/tests/cases/calls_rules.json` and `spending.json`. The amounts are in
+Energy, which is what the platform takes for its models. A line has what the host said the
+call took, as it does of a plain call and of a plain stream; else, as the end of a session's
+turn never says it, what the model read and wrote at the price the host's list gives the
+model it served (`catalog.ts`); else it is unknown, and said so. A call turned away before a
+word took nothing.
+
+A line goes under the day it was on the device as the call began: a device whose clock is
+wrong puts it on a wrong day. Each page writes its own calls under a key that it alone
+creates, one for each day (`spend/{day}/{w}`), as no write of the storage is refused because
+the key is already there; near `DAY_MOST` (65,536 bytes) it goes on in another. What the lines
+of a key add up to is in its metadata, written with them: a period is read by a listing a
+month, or by one of all there is since the start, and no value. `meta/spending` says since when
+calls are counted, and what was cleared last.
+
+The line is put down as the call leaves, `running`, and ended in its place. The call never
+waits for it, and is never refused nor changed for it. A page that takes a turn over ends the
+line of its call: the root of the turn says when that call left and what its prompt was
+counted to be, and names the runs of its last turns, four at most, that the host never had:
+these add no line. One still `running` an hour after it began, by the host's time, or by the
+device's where the host had not told it, is counted as a server ends, when it next starts, one
+that a process killed left so: stopped, its prompt as it was estimated, at the price it began
+with, and nothing of what it wrote.
+
+In Spending a card goes by the name the latest of its calls copied, even renamed since, as a
+listing of the cards does not say how they are called; a model, by the one the host's list gave
+it then; a conversation, by its title of today for as long as it is there.
+
+What a server does in one request takes the page a write for each key. A clear and a deletion
+hold their window while they go, half a minute at most, and say in it what refuses them; left
+before their end they go on, and what refused them is said by the page that shows what they
+were to take (`keptByThePage` in `src/lib/spending.ts`, `src/lib/taking.ts`).
+
+Spending can show more than it should in four cases, and nothing is paid twice in any of them.
+A page frozen just after it sent its turn, and that wakes exactly as another takes the turn
+over, can leave two lines for one reply. A page that closes, or a phone that falls asleep,
+between telling the root that it is about to send and sending, leaves a line for a call that
+never was, estimated, when nobody takes the turn over before its session ends: the host can no
+longer say that it never had it. A reply stopped from another window while its own page
+slept, then cleared from Spending, may come back there when that page wakes. And a copy left
+`running` of a call whose end was cleared counts, an hour on, as a call stopped.
+
+It shows less than was taken while the end of a call is not written: its line, `running`,
+counts for nothing until an hour has gone by. Its page tries an end the storage refused again
+thirty times, twenty seconds apart, each time once the storage answers one call, and at once
+when it is back on the network or on the screen, writes another line, or reads Spending. A page
+closed before that leaves the line `running`, as does one closed within about five seconds of
+its call's end; an hour on, it counts as stopped: its prompt as it was estimated, and nothing
+of what was written. A link where each call of the storage takes some half a minute keeps no
+line.
+
 A conversation in sight that nobody touches asks the platform nothing on a timer, where
 the self-hosted page glances at its server every five seconds: each glance would be a
 listing of the storage. A reply begun in another window, or on another device, is seen,
@@ -394,8 +460,6 @@ What it does not do yet:
   `src/data/anna/model.ts`). The platform does not say how much that model reads at
   once: it is counted at 16,384 tokens (`HOST_WINDOW`), and the ways say how many
   messages are reread, never pages, a capacity or a price.
-- **Count what is spent.** A reply's credits are the platform's to tell; there is no
-  Spending.
 - **Import what a self-hosted Evermind holds.** What a person has there goes to one, and not
   the other way round. A card is exported to a file and imported from one, in both.
 
@@ -405,9 +469,9 @@ on while no page reads it. `e2e-anna/fixtures.ts` gives `scriptModel` (what the
 stand-in answers next, for each kind of call), `openTab` (another tab, as another
 window or as the same one), `closeWindow` (a window closed, the host's clock
 moved on before the next one opens), `keep` (how long the host keeps what can be
-read back) and `later`. Before a change to the replies is merged, play the storm
-at 5,000 seeds with the four commands under Tests: seeds 1 to 2,500 and 2,501 to
-5,000, each with slow links on odd seeds and then with fast links everywhere.
+read back), `later`, and `spent` (calls kept in Spending on the days before).
+Before a change to the replies is merged, play the storm at 5,000 seeds as said
+under Tests, with slow links on odd seeds and then with fast links everywhere.
 
 ### Packaging it for the platform
 
@@ -1067,9 +1131,10 @@ those copied names; only "Clear the history" removes rows.
 - **The page asks for little**: one request to open Spending, one to change
   period, one for a line's detail, and `/api/spending/total` for the lines under
   My AIs, an AI's page and a character's page. The panel of a conversation reads
-  its sum each time it opens, and again when a memory operation it shows ends;
-  in between it follows the `spent` that the end of each turn carries, and a read
-  sent before the last end it was given loses to it (`SpentLine`). The end
+  its sum each time it opens, again when a memory operation it shows ends, and
+  when a turn it saw ends without saying it; in between it follows the `spent`
+  that the end of each turn carries, and a read sent before the last end it was
+  given loses to it (`SpentLine`). The end
   of a turn (`services/turns.py`) also carries `glance`, so that a reply costs the
   page one request less than in 3.8.0. Both are `null` once the revision moved, a
   write went through the API (`app/writes.py`), or a memory operation ended
@@ -1288,8 +1353,10 @@ translation untouched.
 
 A sentence that is not true in the browser edition has that edition's own beside it,
 under `<key>@anna`, in the four languages: it is read there in place of the common one
-(`variantOf`), and never in the self-hosted edition. One is kept only for a sentence
-the browser edition shows (`src/i18n/browserEdition.test.ts` names those it never does).
+(`variantOf`), and never in the self-hosted edition, whose build leaves it out. One is
+kept only for a sentence the browser edition shows (`src/i18n/browserEdition.test.ts`
+names those it never does).
+That of a count has the forms of the common sentence, under `<key>_one@anna`.
 
 A sentence given a number as `{count}` can have a form for each plural category
 of its language, as `Intl.PluralRules` names them, under `<key>_one` and the like

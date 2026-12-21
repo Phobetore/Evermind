@@ -1,15 +1,19 @@
 import { Bars } from "@/components/spending/Bars";
 import { ClearSheet } from "@/components/spending/ClearSheet";
 import { CutList, type Opened } from "@/components/spending/CutList";
+import { LargeAmount } from "@/components/spending/LargeAmount";
 import { LineDetail, Sources } from "@/components/spending/LineDetail";
 import { choiceClass, Periods } from "@/components/spending/Periods";
+import { Said } from "@/components/spending/Said";
+import { held, WORKING, Working } from "@/components/ui/Held";
 import { LoadFailure } from "@/components/ui/LoadFailure";
 import { data, type Cut, type SpendingQuery } from "@/data";
 import { useI18n } from "@/i18n/I18nProvider";
 import { describeError } from "@/lib/errors";
 import {
-  daysOf, decimalOfDevice, keepPeriod, keptPeriod, localDate, moneyText, PERIODS, rangeOf, spendingShown, type Period,
+  daysOf, decimalOfDevice, keepPeriod, keptByThePage, keptPeriod, localDate, moneyText, PERIODS, rangeOf, spendingShown, type Period,
 } from "@/lib/spending";
+import { onTaken } from "@/lib/taking";
 import { dayMonth, downloadBlob, isolated } from "@/lib/utils";
 import type { Spending } from "@/types";
 import { clsx } from "clsx";
@@ -24,6 +28,12 @@ const WIDE = "(min-width: 64rem)";
 /** Long enough to read a line, as the conversation's own toasts. */
 const TOAST_MS = 4200;
 const CUTS: Cut[] = ["model", "card", "conversation", "use"];
+
+/** The page scrolls inside <main>. */
+function toTop() {
+  document.querySelector("main")?.scrollTo(0, 0);
+  window.scrollTo(0, 0);
+}
 
 /** Whether the entry before this one is the app's own. The router numbers the entries it makes from
  *  the tab's first one of the app (`idx` 0), and an entry replaced keeps its number: a replaced
@@ -95,8 +105,9 @@ function SpendingView() {
   const [per, setPer] = useState<Period>(asked);
   const [cut, setCut] = useState<Cut>(() => (addressCut !== null && CUTS.includes(addressCut) ? addressCut : "model"));
   const [model, setModel] = useState<Chosen | null>(null);
-  // Each answer with the question it answers: one of another period or AI is never shown as this one's.
-  const [answer, setAnswer] = useState<{ period: string; model: string; summary: Spending } | null>(null);
+  // Each answer with the question it answers: one of another period or AI, or of before a clear, is never shown as
+  // this one's.
+  const [answer, setAnswer] = useState<{ period: string; model: string; clears: number; summary: Spending } | null>(null);
   // A failure is `again` once anything is asked after it, until that is answered: no amount comes
   // back in its place, and no error stays in sight.
   const [failure, setFailure] = useState<{ query: string; error: unknown; again?: boolean } | null>(null);
@@ -106,8 +117,23 @@ function SpendingView() {
   const [hint, setHint] = useState<Opened | null>(null);
   const [clearing, setClearing] = useState(false);
   const [toast, setToast] = useState<{ text: string; at: number } | null>(null);
+  // The file being made, where the page makes it itself from each call of the period, and what refused the
+  // last one.
+  const [filing, setFiling] = useState(false);
+  const [unfiled, setUnfiled] = useState<{ error: unknown } | null>(null);
+  // What refused a clear whose window was left.
+  const [uncleared, setUncleared] = useState<{ error: unknown } | null>(null);
+  const shownStill = useRef(false);
+  useEffect(() => {
+    shownStill.current = true;
+    return () => {
+      shownStill.current = false;
+    };
+  }, []);
   // Each read of everything again: a line opened reads itself again with it.
   const [reads, setReads] = useState(0);
+  // Each clear: what was shown before it may be what it took.
+  const [clears, setClears] = useState(0);
   // The day the page was opened, or read again: the periods end on it.
   const [today, setToday] = useState(() => new Date());
   const range = rangeOf(per, today);
@@ -132,12 +158,12 @@ function SpendingView() {
     spending.summary(asking).then(
       (found) => {
         if (mine !== answered.current) return;
-        setAnswer({ period, model: modelId, summary: found });
+        setAnswer({ period, model: modelId, clears, summary: found });
         setFailure(null);
       },
       (error) => mine === answered.current && setFailure({ query, error }),
     );
-  }, [spending, from, to, modelId, period, query]);
+  }, [spending, from, to, modelId, period, query, clears]);
   useEffect(() => {
     read();
   }, [read, reads]);
@@ -173,21 +199,32 @@ function SpendingView() {
   }
 
   /** Each question asked from here leaves the failure before it to its answer. */
-  function askAgain() {
-    setFailure((before) => before && { ...before, again: true });
-  }
+  const askAgain = useCallback(() => setFailure((before) => before && { ...before, again: true }), []);
 
   function retry() {
     askAgain();
     read();
   }
 
-  /** Everything read again, today included: after a clear or a price that filled earlier calls. */
-  function readAgain() {
+  /** Everything read again, today included: after a clear or a price that filled earlier calls. After a clear, what
+   *  was shown waits in its room meanwhile, as for another period: it may be what went. After a price, it stays until
+   *  the new answer comes: it was true, only short of what the price added. */
+  const readAgain = useCallback((afterClear = false) => {
     askAgain();
+    if (afterClear) {
+      setRoom((before) => ({ all: allBox.current?.offsetHeight ?? before.all, list: listBox.current?.offsetHeight ?? before.list }));
+      setClears((n) => n + 1);
+    }
     setReads((n) => n + 1);
     setToday(new Date());
-  }
+  }, [askAgain]);
+
+  // What this page takes away of it, a clear or a name with its conversation, changes what is shown.
+  useEffect(() => onTaken(({ kind }) => kind === "history", ({ kind, refused }) => {
+    if (kind === "history") setUncleared(refused.at(-1) ?? null);
+    if (refused.length) toTop();
+    readAgain(kind === "history");
+  }), [readAgain]);
 
   /** The address without some of its words, in place: the entry stays what it was. */
   function dropFromAddress(...names: string[]) {
@@ -259,22 +296,37 @@ function SpendingView() {
   }
 
   async function exportFile() {
+    if (filing) return;
+    const here = keptByThePage();
+    if (here) {
+      setFiling(true);
+      setUnfiled(null);
+    }
     try {
       const { blob, filename } = await spending.exportCsv({ from, to }, { decimal: decimalOfDevice() });
       downloadBlob(blob, filename);
       say(t("spending.exported", { name: filename }));
     } catch (error) {
-      say(describeError(error, t));
+      // After a wait, a word in passing would go unread.
+      if (here) setUnfiled({ error });
+      else say(describeError(error, t));
     }
+    setFiling(false);
   }
 
   function cleared(deleted: number) {
+    // The page was left while it went.
+    if (!shownStill.current) return;
     setClearing(false);
     say(t("spending.cleared", { count: deleted }));
-    // The page scrolls inside <main>.
-    document.querySelector("main")?.scrollTo(0, 0);
-    window.scrollTo(0, 0);
-    readAgain();
+    toTop();
+    // Where the page itself cleared it, it was told, and reads already.
+    if (!keptByThePage()) readAgain(true);
+  }
+
+  function openClear() {
+    setUncleared(null);
+    setClearing(true);
   }
 
   const summary = answer?.summary ?? null;
@@ -283,7 +335,7 @@ function SpendingView() {
   const said = failed && !failed.again ? failed : null;
   // The answer of the period shown, whichever AI the lists are narrowed to: none while another
   // period is asked, or this one failed when read again.
-  const current = answer && answer.period === period && !(failed !== null && answer.model === modelId) ? answer.summary : null;
+  const current = answer && answer.period === period && answer.clears === clears && !(failed !== null && answer.model === modelId) ? answer.summary : null;
   const money = (cost: number, unpriced = 0) =>
     moneyText({ cost, unpriced, currency: summary?.currency ?? "USD" }, "total", locale, t);
   // A part of the total, which says "nothing" for nothing, never "$0".
@@ -305,8 +357,8 @@ function SpendingView() {
   } else {
     const shown = answer.summary;
     const empty = shown.calls === 0;
-    // Another period asked, or this one read again and failed: none of these amounts is its own.
-    const periodWaits = answer.period !== period || (failed !== null && answer.model === modelId);
+    // Another period asked, a clear made, or this one read again and failed: none of these amounts is its own.
+    const periodWaits = answer.period !== period || answer.clears !== clears || (failed !== null && answer.model === modelId);
     const listWaits = !periodWaits && answer.model !== modelId;
     const free = model !== null && (shown.free.some(([id]) => id === model.id)
       || (model.free && !shown.models.some(([id]) => id === model.id)));
@@ -314,23 +366,25 @@ function SpendingView() {
       <Held waiting={periodWaits} room={room.all} failure={said} onRetry={retry} className="flex flex-col gap-6">
         <div ref={allBox} className="flex flex-col gap-6">
           <section className="flex flex-col gap-1.5">
-            <p data-total className="font-display text-4xl font-semibold text-parchment [overflow-wrap:anywhere]">
-              {money(shown.total, shown.unpriced.calls)}
+            <p data-total className="@container font-display text-4xl font-semibold text-parchment [overflow-wrap:anywhere]">
+              <LargeAmount said={money(shown.total, shown.unpriced.calls)} currency={shown.currency} />
             </p>
-            {/* Not drawn when every call outside replies went to a free AI: it would only say nothing. */}
+            {/* Not drawn when every call outside replies went to a free AI: it would only say nothing. A word
+                longer than the screen holds, an amount of many figures or a long German one under the largest
+                text, is broken rather than run past its edge. */}
             {!empty && shown.outside_replies.free_calls < shown.outside_replies.calls && (
               <button
                 type="button"
                 data-outside
-                className="inline-flex min-h-11 items-center self-start text-left text-sm text-mist underline-offset-2 hover:text-parchment hover:underline"
+                className="inline-flex min-h-11 max-w-full items-center self-start text-left text-sm text-mist underline-offset-2 [overflow-wrap:anywhere] hover:text-parchment hover:underline"
                 onClick={() => setCut("use")}
               >
-                {t("spending.outside", { money: line(shown.outside_replies.cost, shown.outside_replies.unpriced_calls) })}
+                <Said>{t("spending.outside", { money: line(shown.outside_replies.cost, shown.outside_replies.unpriced_calls) })}</Said>
               </button>
             )}
             {!empty && shown.previous !== null && from !== undefined && (
               <p className="text-sm text-mist">
-                {t("spending.previous", { count: daysOf({ from, to }), money: line(shown.previous.cost, shown.previous.unpriced_calls) })}
+                <Said>{t("spending.previous", { count: daysOf({ from, to }), money: line(shown.previous.cost, shown.previous.unpriced_calls) })}</Said>
               </p>
             )}
             {(from === undefined || from < since) && (
@@ -365,7 +419,7 @@ function SpendingView() {
                     </select>
                     {model && !listWaits && shown.model_total !== null && (
                       <p className="text-sm text-parchment-dim [overflow-wrap:anywhere]">
-                        {t("spending.filter.with", {
+                        <Said>{t("spending.filter.with", {
                           name: isolated(model.name),
                           // A free AI never has an amount, not even nothing.
                           money: free
@@ -375,7 +429,7 @@ function SpendingView() {
                               unpriced: shown.models.find(([id]) => id === model.id)?.[10] ?? 0,
                               currency: shown.currency,
                             }, "line", locale, t),
-                        })}
+                        })}</Said>
                       </p>
                     )}
                   </div>
@@ -399,7 +453,7 @@ function SpendingView() {
                     beside
                     reread={reads}
                     onClose={closeLine}
-                    onRepriced={readAgain}
+                    onRepriced={() => readAgain()}
                     onForgot={forgot}
                   />
                 )}
@@ -421,6 +475,12 @@ function SpendingView() {
         <h1 className="font-display text-3xl font-semibold">{t("spending.title")}</h1>
       </div>
 
+      {uncleared && (
+        <p role="alert" className="rounded-lg border border-blood/40 bg-blood/10 px-3 py-2 text-sm text-blood [overflow-wrap:anywhere]">
+          {t("spending.clear.partly")} {describeError(uncleared.error, t)}
+        </p>
+      )}
+
       <Periods value={per} onChange={choosePeriod} />
 
       {body}
@@ -430,16 +490,23 @@ function SpendingView() {
           <ChevronRight className="h-4 w-4 shrink-0 transition-transform group-open:rotate-90" aria-hidden="true" />
           {t("spending.how.title")}
         </summary>
-        <div className="flex flex-col gap-4 border-t border-ink-700 px-4 py-4 text-sm leading-relaxed text-parchment-dim">
-          <p>{t("spending.how.text")}</p>
+        <div className="@container flex flex-col gap-4 border-t border-ink-700 px-4 py-4 text-sm leading-relaxed text-parchment-dim">
+          {/* A word the language file marks with a soft hyphen is cut there only under the largest text,
+              where no line holds it whole. */}
+          <p className="hyphens-none @max-[10rem]:hyphens-manual">{t("spending.how.text")}</p>
           {current && current.calls > 0 && <Sources sources={current.sources} money={(cost) => line(cost, 0)} />}
         </div>
       </details>
 
       <div className="flex flex-wrap gap-3">
-        <button type="button" className="btn btn-ghost max-w-full whitespace-normal" onClick={exportFile}>{t("spending.export")}</button>
-        <button type="button" className="btn btn-ghost max-w-full whitespace-normal" onClick={() => setClearing(true)}>{t("spending.clear.open")}</button>
+        <button type="button" className={clsx("btn btn-ghost max-w-full whitespace-normal", filing && WORKING)} {...held(filing)} onClick={exportFile}>
+          {filing && <Working />}
+          {t("spending.export")}
+        </button>
+        <button type="button" className="btn btn-ghost max-w-full whitespace-normal" onClick={openClear}>{t("spending.clear.open")}</button>
       </div>
+
+      {unfiled && <p role="alert" className="-mt-3 text-sm text-blood [overflow-wrap:anywhere]">{describeError(unfiled.error, t)}</p>}
 
       {/* The page's word in passing, at its foot: there before it has anything to say, as a screen
           reader only hears a change. */}
@@ -458,7 +525,7 @@ function SpendingView() {
           beside={false}
           reread={reads}
           onClose={closeLine}
-          onRepriced={readAgain}
+          onRepriced={() => readAgain()}
           onForgot={forgot}
         />
       )}

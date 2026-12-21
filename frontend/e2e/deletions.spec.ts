@@ -242,3 +242,26 @@ for (const locale of ["en", "fr", "de", "es"]) {
     }
   });
 }
+
+test("a deletion's window goes at the yes, before the server answers, with or without the name kept", async ({ page, request }) => {
+  for (const tick of [false, true]) {
+    const convo = await makeConversation(request);
+    await page.goto("/#/chat");
+    // Already there the second time, it would show the list it had.
+    await page.reload();
+    const row = page.locator(`main a[href$="/chat/${convo.id}"]`);
+    let answered = () => {};
+    const held = new Promise<void>((resolve) => (answered = resolve));
+    await page.route(`**/api/conversations/${convo.id}*`, async (route) => {
+      if (route.request().method() === "DELETE") await held;
+      await route.continue();
+    });
+    await row.getByRole("button", { name: t("common.delete"), exact: true }).click();
+    if (tick) await box(page).locator("label").click();
+    await answer(page, true);
+    await expect(box(page)).toHaveCount(0);
+    await expect(row).toBeVisible();
+    answered();
+    await expect(row).toHaveCount(0);
+  }
+});

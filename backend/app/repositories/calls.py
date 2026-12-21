@@ -201,18 +201,20 @@ async def _conversations(db, args: dict) -> tuple[list[list], list | None]:
 
 
 async def _series(db, p: "Period") -> list[list]:
-    """One bar a bucket: the replies, and the rest. The buckets are a table of bounds joined to
-    the rows, so that each is an index range."""
+    """One bar a bucket: the replies, the rest, and how many calls of both had no price, as their
+    amount alone would say nothing was spent. The buckets are a table of bounds joined to the
+    rows, so that each is an index range."""
     bounds = ", ".join("(?, ?, ?)" for _ in p.buckets)
     args = [value for i, (_, lo, hi) in enumerate(p.buckets) for value in (i, lo, hi)]
     rows = await _all(db, f"""
         WITH b(i, lo, hi) AS (VALUES {bounds})
         SELECT b.i, COALESCE(SUM(CASE WHEN {REPLIES} THEN {SPENT} END), 0),
-               COALESCE(SUM(CASE WHEN NOT ({REPLIES}) THEN {SPENT} END), 0)
+               COALESCE(SUM(CASE WHEN NOT ({REPLIES}) THEN {SPENT} END), 0),
+               COALESCE(SUM({UNPRICED}), 0)
         FROM b LEFT JOIN calls c
              ON c.started_at >= b.lo AND c.started_at < b.hi AND c.outcome <> 'running'
         GROUP BY b.i ORDER BY b.i""", tuple(args))
-    return [[p.buckets[r[0]][0], _rounded(r[1]), _rounded(r[2])] for r in rows]
+    return [[p.buckets[r[0]][0], _rounded(r[1]), _rounded(r[2]), r[3]] for r in rows]
 
 
 async def _billed_by(db, where: str, args: dict) -> dict[str | None, str]:

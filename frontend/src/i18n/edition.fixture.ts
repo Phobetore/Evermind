@@ -1,5 +1,39 @@
 import type { Locale } from "./config";
 
+/** The sentences of Spending that say a price, what is free or what was taken: there they speak of
+ *  Energy, and have no other way to say it. Each is let through `NOT_HERE` by its own key, and may
+ *  still hold none of the words of `OF_MONEY`. */
+export const OF_ENERGY: readonly string[] = [
+  "ai.priceNone@anna",
+  "spending.free.only@anna",
+  "spending.free.service@anna",
+  "spending.free.title@anna",
+  "spending.freeCalls@anna",
+  "spending.freeCalls_one@anna",
+  "spending.how.text@anna",
+  "spending.money.withUnpriced@anna",
+  "spending.money.withUnpriced_one@anna",
+  "spending.source.computed_read@anna",
+];
+
+/** A line of the page without the words of those sentences, given as the language files write them:
+ *  what was put in them stays, which must still be of Energy. */
+export function besides(line: string, sentences: readonly string[]): string {
+  return sentences.reduce((rest, said) => {
+    const words = said.split(/\{[^}]*\}/).map((some) => some.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    return rest.replace(new RegExp(words.join("(.+?)"), "giu"), (_, ...held) => held.slice(0, words.length - 1).join(" "));
+  }, line);
+}
+
+/** Money by its sign or its name, and credits, which Energy is not: in no sentence of the browser
+ *  edition. In German what is left of it is the "Energy-Guthaben", and no other Guthaben. */
+export const OF_MONEY: Record<Locale, RegExp> = {
+  en: /\p{Sc}|(?<!\p{L})(USD|EUR|euros?|dollars?|money|credits?)(?!\p{L})/iu,
+  fr: /\p{Sc}|(?<!\p{L})(USD|EUR|euros?|dollars?|argent|crédits?|credits?)(?!\p{L})/iu,
+  de: /\p{Sc}|(?<!\p{L})(USD|EUR|euros?|dollars?|geld|credits?|kredite?|(?<!Energy-)\p{L}*guthaben)(?!\p{L})/iu,
+  es: /\p{Sc}|(?<!\p{L})(USD|EUR|euros?|dólar|dólares|dinero|créditos?|credits?)(?!\p{L})/iu,
+};
+
 /** Words the browser edition has no use for, in each language: "My AIs", a server or a service, one
  *  AI among several or one to choose, a price, money or a payment. It has one AI, the platform's,
  *  which its sentences call "the AI" or "the model": "an AI", "this AI", "your models", "the AI you

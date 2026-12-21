@@ -1,7 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import type { Kind } from "@/types";
 import { DataError } from "../errors";
+import type { Cut } from "../types";
 import { checkedAssist } from "./assist";
+import * as callRules from "./callRules";
 import { checkedCard, checkedChange, cardOrder, stillAsRead, type CardRoot } from "./characters";
 import { activeAt, branchMeta, checkedPatch, checkedStart, conversationOrder, storyTitles } from "./conversations";
 import { isOfItsType } from "./imageCheck";
@@ -13,6 +16,8 @@ import { checkedFact, factCount, factOrder } from "./memories";
 import { CONTEXT_MARGIN, unwritten } from "./model";
 import * as pass from "./pass";
 import { checkedPersona, personaOrder } from "./personas";
+import * as rules from "./spendingRules";
+import { ENERGY, type Line } from "./spendLines";
 import { checkedWay, overridesField } from "./ways";
 import { WholeCharacters } from "./whole";
 
@@ -23,6 +28,7 @@ import { WholeCharacters } from "./whole";
  *  out the same ones (src/engine/cases.test.ts). */
 const PLAYED_BY_THE_PAGE = [
   "input_refusals.json", "list_orders.json", "branches.json", "card_saves.json", "memory_rules.json", "learning_rules.json",
+  "calls_rules.json", "spending.json",
 ];
 
 /** The functions of other files played here too: how a model's text is made whole and why an
@@ -90,6 +96,83 @@ function unwrittenOf(text: string, thought: number, stop: string | null) {
 /** The ids in the order the page's sort gives them. */
 const sortedIds = <T extends { id: string }>(rows: T[], order: (a: T, b: T) => number) => [...rows].sort(order).map((row) => row.id);
 
+/** The figures of a call, whole: a case names only those it is about, and the rest are the server's
+ *  defaults. */
+const figures = (some: unknown): callRules.CallFigures =>
+  ({ usage: {}, usage_final: false, chars_out: 0, thought_chars: 0, sent: false, cut: false, ...(some as object) });
+
+/** The calls of a case as this edition keeps them, each of the day it was in that zone: what a row says
+ *  otherwise than `like`; a column neither names is as the server's table leaves it. */
+const linesOf = (i: Record<string, unknown>): Line[] =>
+  (i.rows as Partial<Line>[]).map((row, n) => {
+    const line = {
+      id: `call-${n}`, started_at: "", server_at: null, ended_at: null, purpose: "reply", attempt: 0, outcome: "running",
+      conversation_id: null, conversation_title: null, card_id: null, card_name: null, card_kind: null, job_id: null, message_id: null,
+      variant: null, model_id: "", model_name: null, model_asked: "", model_served: null, tokens_in: 0, tokens_out: 0,
+      tokens_reasoning: null, tokens_source: "estimated", price_in: null, price_out: null, price_source: null, cost: null, cost_source: "none",
+      currency: ENERGY, cut: false, usage_raw: null, ...(i.like as Partial<Line>), ...row,
+      // A server's row names its service; a line here has none to name.
+      service_name: undefined,
+    } as const;
+    // A case that says no zone is of a rule that reads no day.
+    return { ...line, day: rules.dayOf(line.started_at, (i.tz ?? "UTC") as string) } as Line;
+  });
+
+const thingsOf = (things: Record<string, Record<string, unknown>>) => {
+  const of = (kind: string) => new Map(Object.entries(things[kind] ?? {}));
+  return { characters: of("characters"), conversations: of("conversations"), models: of("models") } as rules.Things;
+};
+
+/** An amount is the server's in its own currency. */
+const inDollars = <T extends { currency: string }>(answer: T) => ({ ...answer, currency: answer.currency === ENERGY ? "USD" : answer.currency });
+
+function spendingPeriod(first: string | null, last: string, since: rules.Since) {
+  const { covers, days, previous, step, buckets } = rules.periodOf(first, last, since);
+  return { covers, days, previous, step, buckets };
+}
+
+function spendingSummary(i: Record<string, unknown>) {
+  const lines = linesOf(i);
+  const noted = (i.settings as { spending_since?: string }).spending_since ?? null;
+  const since = rules.sinceOf(lines, noted, i.now as string, i.tz as string);
+  const period = rules.periodOf(i.first as string | null, i.last as string, since);
+  return inDollars(rules.summaryOf(lines, thingsOf(i.things as Parameters<typeof thingsOf>[0]), period, i.model as string | null, i.listed as number));
+}
+
+function spendingDetail(i: Record<string, unknown>) {
+  const lines = linesOf(i);
+  const period = rules.periodOf(i.first as string | null, i.last as string, rules.sinceOf(lines, null, i.now as string, i.tz as string));
+  return rules.detailOf(lines, thingsOf(i.things as Parameters<typeof thingsOf>[0]), i.cut as Cut, i.key as string, period, i.listed as number);
+}
+
+function spendingClear(i: Record<string, unknown>) {
+  const { gone, kept } = rules.clearOf(linesOf(i), i.before as string | null);
+  // Once it is done, calls are counted from now, or from the oldest one left.
+  const now = i.now as string;
+  return i.dry_run ? gone : { deleted: gone.calls, since: rules.sinceOf(kept, now, now, i.tz as string).at, left: kept.map(({ id }) => id) };
+}
+
+function spendingForget(i: Record<string, unknown>) {
+  const things = thingsOf(i.things as Parameters<typeof thingsOf>[0]);
+  const { changed, lines } = rules.forgetOf(linesOf(i), things, i.cut as "conversation" | "card", i.key as string);
+  return { forgotten: changed, names: lines.map((line) => [line.id, line.conversation_title, line.card_name, line.model_name]) };
+}
+
+function spendingClaim(i: Record<string, unknown>) {
+  const { changed, lines } = rules.claimOf(linesOf(i), i.job_ids as string[], i.card_id as string, i.name as string, i.kind as Kind);
+  return { claimed: changed, cards: lines.map((line) => [line.id, line.card_id, line.card_name, line.card_kind]) };
+}
+
+/** A server takes every call left running for over as it starts; a page, those too old to be under way:
+ *  the ones of a case all are, by either clock. */
+function afterStart(i: Record<string, unknown>) {
+  const now = Date.parse(i.now as string);
+  return linesOf(i).map((line) => rules.staleOf(line, now, now)).map((l) => [
+    l.id, l.started_at, l.ended_at, l.outcome, l.tokens_in, l.tokens_out, l.tokens_source, l.price_in, l.price_out, l.price_source, l.cost,
+    l.cost_source,
+  ]);
+}
+
 const ADAPTERS: Record<string, (input: Record<string, unknown>) => unknown> = {
   input_refusal: (i) => refusalOf(i.model as string, i.body),
   cards_order: (i) => sortedIds((i.cards as Rows).map((c) => ({ ...c, name: "C" })), cardOrder),
@@ -144,6 +227,35 @@ const ADAPTERS: Record<string, (input: Record<string, unknown>) => unknown> = {
   margin_for: (i) => learning.marginFor(i.model as learning.ModelRow, i.window as number),
   thinking_allowance: (i) => learning.thinkingAllowance(i.model as learning.ModelRow),
   reply_averages: (i) => learning.replyAverages(i.model as learning.ModelRow),
+  call_outcome: (i) => callRules.outcomeOf(
+    i.error as callRules.CallError, figures({ sent: i.sent }), { stopped: i.stopped as boolean, wrote: i.wrote as boolean },
+  ),
+  call_tokens: (i) => callRules.tokensOf(
+    figures(i.figures), { outcome: i.outcome as callRules.Outcome, prompt_estimate: i.prompt_estimate as number },
+  ),
+  call_pricing: (i) => callRules.pricingOf(i.model as callRules.PricedModel),
+  call_money: (i) => callRules.moneyOf(i.tokens as callRules.Tokens, i.pricing as callRules.Pricing),
+  call_cost: (i) => callRules.costOf(
+    figures(i.figures), i.tokens as callRules.Tokens, i.pricing as callRules.Pricing,
+    { outcome: i.outcome as callRules.Outcome, local: i.local as boolean },
+  ),
+  call_cut: (i) => callRules.cutOf(i.stop as string | null),
+  spending_period: (i) => spendingPeriod(
+    i.first as string | null, i.last as string, { at: i.since as string, day: rules.dayOf(i.since as string, i.tz as string) },
+  ),
+  spending_summary: spendingSummary,
+  spending_total: (i) => inDollars(rules.totalOf(linesOf(i), {
+    model: (i.model ?? undefined) as string | undefined, card: (i.card ?? undefined) as string | undefined,
+    conversation: (i.conversation ?? undefined) as string | undefined, days: i.days === "30" ? 30 : "all",
+    today: rules.dayOf(i.now as string, i.tz as string),
+  })),
+  spending_detail: spendingDetail,
+  spending_export: (i) => rules.csvOf(linesOf(i), i.first as string | null, i.last as string | null,
+    i.sheet ? { zone: i.tz as string, comma: i.decimal === "comma" } : null),
+  spending_clear: spendingClear,
+  spending_forget: spendingForget,
+  spending_claim: spendingClaim,
+  calls_after_start: afterStart,
 };
 
 const casesOf = (name: string) =>
@@ -191,6 +303,28 @@ describe("what a reply teaches, on averages kept as the page keeps them", () => 
       played += 1;
     }
     expect(played).toBeGreaterThan(15);
+  });
+});
+
+describe("a total that goes on with each call that ends", () => {
+  it("is at each step the one that all of them so far would make, on the calls of every case, in either order", () => {
+    const asked = { days: "all", today: "" } as const;
+    let played = 0;
+    for (const { input } of casesOf("spending.json").filter((c) => c.fn === "spending_total")) {
+      const lines = linesOf(input).filter((line) => line.outcome !== "running");
+      for (const some of [lines, [...lines].reverse()]) {
+        let told = rules.totalOf([], asked);
+        for (const [n, line] of some.entries()) {
+          told = rules.addLine(told, line);
+          const { total, ...counts } = rules.totalOf(some.slice(0, n + 1), asked);
+          expect(told).toMatchObject(counts);
+          // Rounded at each step, where the other is once.
+          expect(Math.abs(told.total - total)).toBeLessThanOrEqual((n + 1) * 1e-6);
+          played++;
+        }
+      }
+    }
+    expect(played).toBeGreaterThan(40);
   });
 });
 

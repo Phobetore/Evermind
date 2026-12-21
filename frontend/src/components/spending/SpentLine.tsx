@@ -6,6 +6,7 @@ import type { SpentTotal } from "@/types";
 import { ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
+import { Said } from "./Said";
 
 type Query = { model?: string; card?: string; conversation?: string; days: 30 | "all" };
 
@@ -16,7 +17,10 @@ type Query = { model?: string; card?: string; conversation?: string; days: 30 | 
  *  unpriced: a free AI's line would only say "$0". */
 export function SpentLine({ query, sentence, name, to, known, reread = 0, hideWhenNothing }: {
   query: Query;
-  sentence: "settings" | "ai" | "conversation" | "card";
+  /** `titled`: that of the settings, under a heading that already names Spending. It is there from the
+   *  first, as nothing else leads there: the line says that it waits for the amount, or that it could not
+   *  be read. */
+  sentence: "settings" | "titled" | "ai" | "conversation" | "card";
   name?: string;
   /** #/spending?cut=…&key=…&per=… */
   to: string;
@@ -35,6 +39,7 @@ export function SpentLine({ query, sentence, name, to, known, reread = 0, hideWh
   // Each read lands with what had been given when it was sent: one sent before the last amount
   // given is older than it.
   const [read, setRead] = useState<{ spent: SpentTotal; under: SpentTotal | null } | null>(null);
+  const [refused, setRefused] = useState<number | null>(null);
   const givenNow = useRef(given);
   useEffect(() => {
     givenNow.current = given;
@@ -47,7 +52,9 @@ export function SpentLine({ query, sentence, name, to, known, reread = 0, hideWh
     data.spending!.total({ model, card, conversation, days }).then((spent) => {
       if (!gone) setRead({ spent, under });
     }, () => {
-      // A line that leads somewhere is no place for a failure: it stays away.
+      // A line that leads somewhere is no place for a failure: it stays away, but for the one that is there
+      // from the first.
+      if (!gone) setRefused(reread);
     });
     return () => {
       gone = true;
@@ -55,13 +62,15 @@ export function SpentLine({ query, sentence, name, to, known, reread = 0, hideWh
   }, [shown, model, card, conversation, days, reread]);
   const spent = read && read.under === given ? read.spent : (given ?? read?.spent ?? null);
 
-  if (!spentLineShown(data, spent, hideWhenNothing) || !spent) return null;
-  const money = moneyText({ cost: spent.total, unpriced: spent.unpriced_calls, currency: spent.currency }, "total", locale, t);
-  const said = sentence === "settings"
-    ? `${t("spending.title")} · ${t("spending.link.settings", { money })}`
-    : sentence === "card"
-      ? t("spending.link.card", { name: isolated(name ?? ""), money })
-      : t(`spending.link.${sentence}`, { money });
+  const titled = sentence === "titled" && shown;
+  if (!titled && !spentLineShown(data, spent, hideWhenNothing)) return null;
+  const saying = ({ total, unpriced_calls, currency }: SpentTotal): string => {
+    const money = moneyText({ cost: total, unpriced: unpriced_calls, currency }, "total", locale, t);
+    if (sentence === "titled") return t("spending.link.settings", { money });
+    if (sentence === "settings") return `${t("spending.title")} · ${t("spending.link.settings", { money })}`;
+    return sentence === "card" ? t("spending.link.card", { name: isolated(name ?? ""), money }) : t(`spending.link.${sentence}`, { money });
+  };
+  const said = spent ? saying(spent) : t(refused === reread ? "spending.link.unread" : "common.loading");
   return (
     // The router's own address, without the "#" a hash router writes before it.
     <Link
@@ -70,7 +79,7 @@ export function SpentLine({ query, sentence, name, to, known, reread = 0, hideWh
       className="flex min-h-11 max-w-full items-center gap-1.5 text-sm text-mist hover:text-parchment"
     >
       {/* Goes to the next line, never cut: the amount is what the line is for. */}
-      <span className="min-w-0 [overflow-wrap:anywhere]">{said}</span>
+      <span className="min-w-0 [overflow-wrap:anywhere]"><Said>{said}</Said></span>
       <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
     </Link>
   );

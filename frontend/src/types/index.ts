@@ -457,8 +457,9 @@ export interface Spending {
   outside_replies: { cost: number; calls: number; unpriced_calls: number; free_calls: number };
   uses: [use: SpendingUse, cost: number, calls: number, retried: number, unpriced_calls: number,
     unpriced_tokens_in: number, unpriced_tokens_out: number, free_calls: number][];
-  /** A bar a day up to 31 days, a week beyond; `start` is the bar's first local day. */
-  series: { step: "day" | "week"; points: [start: string, cost_replies: number, cost_other: number][] };
+  /** A bar a day up to 31 days, a week beyond; `start` is the bar's first local day, and
+   *  `unpriced_calls` those of its calls that read something with no price for it. */
+  series: { step: "day" | "week"; points: [start: string, cost_replies: number, cost_other: number, unpriced_calls: number][] };
   /** Never a free one: those are in `free`. */
   models: [model_id: string | null, name: string | null, service_name: string | null, cost: number,
     cost_upstream: number, upstream: string | null, calls: number, replies: number, tokens_in: number,

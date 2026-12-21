@@ -32,10 +32,17 @@ export function twoFigures(value: number): { rounded: number; decimals: number }
   return { rounded, decimals: Math.max(2, decimalsOf(rounded)) };
 }
 
-/** Dollars for 100 messages, rounded to two significant figures: no cents from 10 up, and always
- *  cents below, at least two decimals and as many as the two figures need ("0,012 $"). */
-export function per100(value: number, locale: string): string {
-  if (!(value > 0)) return format(locale, 2).format(0);
+/** What 100 messages take, rounded to two significant figures, and the decimals that writes it: no
+ *  cents from 10 up, and always cents below, at least two decimals and as many as the two figures
+ *  need ("0,012"). */
+export function figuresOf100(value: number): { rounded: number; decimals: number } {
+  if (!(value > 0)) return { rounded: 0, decimals: 2 };
   const { rounded, decimals } = twoFigures(value);
-  return format(locale, rounded >= 10 ? 0 : decimals).format(rounded);
+  return { rounded, decimals: rounded >= 10 ? 0 : decimals };
+}
+
+/** Dollars for 100 messages. */
+export function per100(value: number, locale: string): string {
+  const { rounded, decimals } = figuresOf100(value);
+  return format(locale, decimals).format(rounded);
 }

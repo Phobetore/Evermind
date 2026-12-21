@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { API } from "../playwright.config";
 import { MOCK, MOCK_ROOT, chat, forgetServices, inLocale, makeCharacter, misfits, rootAt, t } from "./fixtures";
@@ -91,7 +91,7 @@ test("real replies are counted and priced", async ({ page, request }) => {
   }
 });
 
-test("an ai without a price says its tokens and takes one", async ({ page, request }) => {
+test("an ai without a price says its tokens and takes one, the amounts in sight while they are read again", async ({ page, request }) => {
   await request.delete(`${API}/api/spending`);
   const name = `Unpriced ${Date.now()}`;
   // A gateway of no known family, on a service of its own: never free, even at home.
@@ -111,11 +111,24 @@ test("an ai without a price says its tokens and takes one", async ({ page, reque
     await expect(row).toContainText("price not given");
     await expect(row).toContainText(/tokens read · \d+ written/);
 
+    // What the page reads again once the price filled the call is held: what it showed stays until it comes.
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    let held = false;
+    await onSummary(page, async (_, route) => {
+      held = true;
+      await released;
+      await route.fallback();
+    });
     await row.getByRole("button", { name: "Set the price" }).click();
     await detail(page).getByLabel("Read").fill("3");
     await detail(page).getByLabel("Written").fill("15");
     await detail(page).getByLabel("Written").press("Tab");
     await expect(detail(page)).toContainText("Also applied to your earlier call, which had no price.");
+    await expect.poll(() => held).toBe(true);
+    await expect(total(page)).toBeVisible();
+    await expect(page.locator("main [aria-busy=true]").filter({ hasText: "Loading…" })).toHaveCount(0);
+    release();
     await page.getByRole("button", { name: "Close" }).click();
     // A few hundred tokens at 3 and 15 the million: a fraction of a cent, said with its figures.
     await expect(line(page, name)).toContainText(/\$0\.00\d+/);
@@ -147,6 +160,38 @@ test("the five periods are in sight at 390 and at a 32 px root", async ({ page }
     }
     await fits(page);
   }
+});
+
+/** How far the words of an element run past its own box, or the box past the one it is in, in px. */
+const runsOut = (element: Locator) => element.evaluate((el) => {
+  const box = el.getBoundingClientRect();
+  let right = box.right;
+  const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    for (const r of range.getClientRects()) right = Math.max(right, r.right);
+  }
+  const room = el.parentElement!.getBoundingClientRect();
+  return Math.round(Math.max(right - box.right, box.right - room.right));
+});
+
+test("in German, what went outside replies and how it is counted fit 320 px at a 32 px root", async ({ page }) => {
+  await inLocale(page, "de");
+  await rootIs32(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await answerSpending(page);
+  await page.goto("/#/spending");
+  await expect(total(page)).toBeVisible();
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe("32px");
+  const outside = page.locator("[data-outside]");
+  await expect(outside).toContainText("außerhalb der Antworten");
+  expect(await runsOut(outside)).toBeLessThanOrEqual(0);
+  await page.getByText(t("spending.how.title", undefined, "de")).click();
+  const how = page.getByText(/^Ein Aufruf: eine Anfrage von Evermind/);
+  await expect(how).toBeVisible();
+  expect(await runsOut(how)).toBeLessThanOrEqual(0);
+  await fits(page);
 });
 
 for (const [locale, words] of [
@@ -292,12 +337,12 @@ test("deleted agrees with what each line is, in french", async ({ page }) => {
     return { ...s, models: s.models.map((m) => (m[0] === "ai-aurore" ? [...m.slice(0, 11), true] as typeof m : m)) };
   });
   await page.goto("/#/spending");
-  await expect(line(page, "Aurore")).toContainText("Auroresupprimée");
+  await expect(line(page, "Aurore")).toContainText("Aurore supprimée");
   await page.getByRole("button", { name: "Par personnage" }).click();
-  await expect(line(page, "Old friend")).toContainText("Old friendsupprimé");
+  await expect(line(page, "Old friend")).toContainText("Old friend supprimé");
   await expect(line(page, "Old friend")).not.toContainText("supprimée");
   await page.getByRole("button", { name: "Par conversation" }).click();
-  await expect(line(page, "Lost road")).toContainText("Lost roadsupprimée");
+  await expect(line(page, "Lost road")).toContainText("Lost road supprimée");
 });
 
 test("retried attempts agree with the calls they are of, in spanish", async ({ page }) => {
@@ -462,6 +507,25 @@ test("clearing needs a choice and says what goes", async ({ page }) => {
   expect(asked.clear.at(-1)!.searchParams.get("dry_run")).toBeNull();
   await expect.poll(() => asked.summary.length).toBe(summaries + 1);
   expect(await page.evaluate(() => [window.scrollY, document.querySelector("main")?.scrollTop ?? 0])).toEqual([0, 0]);
+});
+
+test("a history with nothing in it says so of everything, and of what came before a day", async ({ page }) => {
+  await answerSpending(page);
+  await page.route("**/api/spending**", async (route) => {
+    const url = new URL(route.request().url());
+    if (route.request().method() !== "DELETE" || url.searchParams.get("dry_run") !== "1") return route.fallback();
+    await route.fulfill({ contentType: "application/json", body: JSON.stringify({ calls: 0, first: null, last: null }) });
+  });
+  await page.goto("/#/spending");
+  await expect(total(page)).toBeVisible();
+  await page.getByRole("button", { name: "Clear the history…" }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("radio", { name: "Everything" }).check();
+  await expect(sheet).toContainText("Nothing to clear.");
+  await expect(sheet).not.toContainText("before this date");
+  await sheet.getByRole("radio", { name: "Before" }).check();
+  await sheet.locator("input[type=date]").fill(`${new Date().getFullYear()}-12-15`);
+  await expect(sheet).toContainText("Nothing to clear before this date.");
 });
 
 test.describe("on a device in Paris", () => {
@@ -1004,7 +1068,7 @@ test("how it is counted says where the amount comes from", async ({ page }) => {
   await expect(how.getByRole("heading", { name: t("spending.detail.sources") })).toBeVisible();
   // Each share that is not zero, as the detail of an AI says them.
   await expect(how.locator("li")).toHaveText([
-    "billed by the service: $1.44", "computed with the service's price: $0.0042", "estimated: $0.02",
+    "billed by the service: $1.44", "computed with the service's price: $0.0042", "estimated, among the computed amounts: $0.02",
   ]);
 });
 
@@ -1352,7 +1416,7 @@ test("clear stays off when nothing would go", async ({ page }) => {
   await page.getByRole("button", { name: "Clear the history…" }).click();
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("radio", { name: "Everything" }).check();
-  await expect(sheet).toContainText("Nothing to clear before this date.");
+  await expect(sheet).toContainText("Nothing to clear.");
   await expect(sheet.getByRole("button", { name: "Clear", exact: true })).toBeDisabled();
 });
 

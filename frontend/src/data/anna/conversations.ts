@@ -21,6 +21,8 @@ import { outlook } from "./prompt";
 import * as turnRoot from "./turnRoot";
 import { keys } from "./schema";
 import { search as searched } from "./search";
+import { forget as forgetName } from "./spendStore";
+import { letGo } from "./spentHere";
 import * as story from "./story";
 import { stopBeforeRemoving } from "./turns";
 import { chosen, offered, overridesField, overridesKept } from "./ways";
@@ -650,14 +652,17 @@ async function update(id: string, changes: ConversationPatch): Promise<Conversat
   return opened(id, false);
 }
 
-/** The root goes, which is the moment of the deletion; the rest goes after, by `kv.later`. */
-async function remove(id: string): Promise<void> {
+/** The root goes, which is the moment of the deletion; the rest goes after, by `kv.later`. Its calls stay in
+ *  Spending under its title, taken away first when it is asked to be: were that to fail, nothing would go. */
+async function remove(id: string, options?: { forgetName?: boolean }): Promise<void> {
   if (!isId(id)) throw notFound("conversation");
   // A reply being written ends first: nothing of it comes back once the story is gone.
   await stopBeforeRemoving(id);
+  if (options?.forgetName && (await kv.exists(keys.story(id)))) await forgetName("conversation", id, { conversations: new Map() });
   // False only when it was not there: an attempt of this same call that deleted it says true.
   if (!(await story.removeStory(id))) throw notFound("conversation");
   cardOf.delete(id);
+  letGo(id);
 }
 
 /** A new backdrop, or none: the image is kept by the update of the record, under a name drawn in

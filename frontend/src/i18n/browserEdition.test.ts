@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { describeFailure } from "@/lib/errors";
-import { NOT_HERE } from "./edition.fixture";
+import { NOT_HERE, OF_ENERGY, OF_MONEY } from "./edition.fixture";
 import de from "./locales/de.json";
 import en from "./locales/en.json";
 import es from "./locales/es.json";
@@ -23,19 +23,28 @@ const MARK = "@anna";
 /** The sentences the browser edition never shows, by what keeps each away. */
 const NEVER: Record<string, RegExp> = {
   // `data.connections`: no AI of the person's own, so no page, chip, choice nor ceiling of one. The
-  // words of the way back to Settings are the ways' page's too.
+  // words of a way back are the ways' page's and Spending's too, with those of a call of no price or free.
   "no AIs of the person's own":
-    /^(ai\.(?!add\.backToSettings$)|chat\.ai\.|chat\.truncated\.|chat\.tooLong$|chat\.unreplied\.(thoughtFixed|letEvermindRetry)$|settings\.defaultConnectionLabel$|characters\.assist\.connectionSelectTitle$|cards\.startChatModal\.(aiLabel|noConnectionOption|noConnectionWarning)$|ways\.longRoom\.)/,
+    /^(ai\.(?!add\.back(ToSettings)?$|free$|priceNone$)|chat\.ai\.|chat\.truncated\.|chat\.tooLong$|chat\.unreplied\.(thoughtFixed|letEvermindRetry)$|settings\.defaultConnectionLabel$|characters\.assist\.connectionSelectTitle$|cards\.startChatModal\.(aiLabel|noConnectionOption|noConnectionWarning)$|ways\.longRoom\.)/,
   // With no AI to say how much it reads, a way says what it rereads, and no more.
   "no reading capacity told":
     /^ways\.(bar\.|card\.(?!title$|askedOnly|askedAll$)|reading\.(?!lineNoSize)|sheet\.row$|chip\.fullAria)/,
-  "no Spending and no price": /^(money|spending)\./,
+  // What follows is of Spending, each sentence by its name: what the source never gives its screens
+  // (data/anna/spending.test.ts), or what they draw only beside an AI of the person's own.
+  "no AI whose messages are estimated before one is written": /^money\.(estimate|atLeast|upTo|underACent)$/,
+  "no price to type": /^(money\.measuredTyped|spending\.(setPrice|repriced|repriced_one|source\.computed_typed))$/,
+  "no key of one's own, which another service bills": /^spending\.(upstream|upstreamUnnamed)$/,
+  "no AI of one's computer or network": /^spending\.free\.(pc|network)$/,
+  "no AI deleted": /^spending\.gone\.model$/,
+  "no page of an AI": /^spending\.link\.ai$/,
+  "no cache told": /^spending\.(detail\.(cached|cached_one|atMostWhy)|money\.atMost)$/,
+  "no speed test": /^spending\.use\.speed$/,
   "no password": /^(login\.|settings\.access\.|errors\.(locked|wrongPassword|tooLarge|crossOrigin|unknownHost)$)/,
   "no version to look for": /^settings\.about\./,
   "no search by meaning": /^ways\.(exact\.passages|unavailable$)/,
   // Each failure this edition can name is read from its code below.
   "no model's server that could not be reached, refused a key or a name":
-    /^(chat\.modelSilent\.|chat\.unreplied\.hostedHint$|errors\.(noConnection|modelUnreachable|modelAuthRefused|modelNotFound|modelTooLong|keyNeeded|serviceInUse|badPeriod|notFound\.(connection|model))$)/,
+    /^(chat\.modelSilent\.|chat\.unreplied\.hostedHint$|errors\.(noConnection|modelUnreachable|modelAuthRefused|modelNotFound|modelTooLong|keyNeeded|serviceInUse|notFound\.(connection|model))$)/,
   "nothing to bring in from elsewhere": /^(settings\.import\.(?!title$)|errors\.import\.)/,
   // A reply that only thought carries no ceiling here, and one cut says which room it filled.
   "no ceiling told of a reply": /^chat\.(unreplied\.thought|message\.cutAtCeiling(Unset)?)$/,
@@ -54,20 +63,65 @@ const WRONG_THERE: Record<string, string> = {
   "ways.reminders.hint": "no old passage is looked for",
   "ways.made.readingAll": "read up to what the AI reads at once, which nothing else on the page says",
   "ways.card.askedAll": "read up to what the AI reads at once, which nothing else on the page says",
+  "ai.free": "an amount is Energy there, nothing of it included",
+  "spending.cut.model": "there is one AI, Anna's, and what is told apart is its models",
+  "spending.detail.models": "there is one AI, Anna's, and what is told apart is its models",
+  "spending.detail.read": "a line is a model's there, not an AI's",
+  "spending.freeCalls_one": "what is free is a model, not an AI",
+  "spending.free.title": "what is free is a model, not an AI",
+  "spending.free.service": "Anna is named as everywhere there, never as a service",
+  "spending.outside": "no speed is ever tested",
+  "spending.detail.growthWhy": "what a message weighs is Energy, and in German the sentence says it costs",
 };
 
 const reasons = Object.entries(NEVER);
 const neverShown = (key: string) => reasons.some(([, keys]) => keys.test(key));
 
+/** The words of a sentence, without the names of what is put in it: "{money}" is an amount of Energy. */
+const wordsOf = (sentence: string) => sentence.replace(/\{[^}]*\}/g, "{}");
+
+/** The sentences this edition shows in a language, each by its key as this edition reads it. */
+function shownIn(locale: object): [key: string, sentence: string][] {
+  const entries = new Map(flatten(locale));
+  return [...entries.keys()].filter((key) => !key.endsWith(MARK) && !neverShown(key))
+    .map((key) => variantOf(key, "anna", (own) => entries.has(own))).map((key) => [key, wordsOf(entries.get(key)!)]);
+}
+
 describe("what the browser edition says", () => {
   it.each(Object.entries(languages))("names no AI among several, no server and no price, in %s", (name, locale) => {
-    const entries = new Map(flatten(locale));
-    const shown = [...entries.keys()]
-      .filter((key) => !key.endsWith(MARK) && !neverShown(key))
-      .map((key) => [key, entries.get(variantOf(key, "anna", (own) => entries.has(own)))!] as const);
+    const shown = shownIn(locale);
     expect(shown.length).toBeGreaterThan(500);
     const pattern = NOT_HERE[name as keyof typeof NOT_HERE];
-    expect(shown.filter(([, sentence]) => pattern.test(sentence)).map(([key, sentence]) => `${key}: ${sentence}`)).toEqual([]);
+    expect(shown.filter(([key, sentence]) => pattern.test(sentence) && !OF_ENERGY.includes(key))
+      .map(([key, sentence]) => `${key}: ${sentence}`)).toEqual([]);
+  });
+
+  it("lets a price of Energy be said only by the sentences named, each of which needs it", () => {
+    const shown = Object.entries(languages).map(([name, locale]) => [name as keyof typeof NOT_HERE, new Map(shownIn(locale))] as const);
+    expect(OF_ENERGY.filter((key) => !shown.every(([, entries]) => entries.has(key))), "never shown, or not its own wording").toEqual([]);
+    expect(OF_ENERGY.filter((key) => !shown.some(([name, entries]) => NOT_HERE[name].test(entries.get(key)!))), "needs nothing").toEqual([]);
+    expect([...new Set(OF_ENERGY)]).toEqual([...OF_ENERGY]);
+  });
+
+  it.each(Object.entries(languages))("names no money and no credits, not even where a price is said, in %s", (name, locale) => {
+    const pattern = OF_MONEY[name as keyof typeof OF_MONEY];
+    expect(shownIn(locale).filter(([, sentence]) => pattern.test(sentence)).map(([key]) => key)).toEqual([]);
+  });
+
+  it.each<[keyof typeof OF_MONEY, string[], string[]]>([
+    ["en", ["$2", "2 €", "₹2", "2 dollars", "in EUR", "your credits"], ["your Energy balance in Anna", "at Anna's price", "The story credited to her"]],
+    ["fr", ["2 $", "2 euros", "de l'argent", "vos crédits"], ["votre solde d'Energy", "au prix d'Anna", "un bijou argenté"]],
+    ["de", ["2 $", "Ihr Guthaben", "Anna-Guthaben", "Ihre Credits", "das Geld"], ["Ihrem Energy-Guthaben in Anna", "zu Annas Preis"]],
+    ["es", ["2 $", "2 dólares", "su dinero", "sus créditos"], ["su saldo de Energy", "el precio de Anna"]],
+  ])("money and credits are told by their names and signs, and what is left of one's Energy is not, in %s", (name, told, not) => {
+    expect(told.filter((sentence) => !OF_MONEY[name].test(sentence))).toEqual([]);
+    expect(not.filter((sentence) => OF_MONEY[name].test(sentence))).toEqual([]);
+  });
+
+  it.each(Object.entries(languages))("no sentence of the browser edition's Spending says AI, in %s", (_name, locale) => {
+    const said = shownIn(locale).filter(([key]) => /^(spending|money)\.|^ai\.(free|priceNone|add\.back)(@|$)/.test(key));
+    expect(said.length).toBeGreaterThan(60);
+    expect(said.filter(([, sentence]) => /(?<!\p{L})(AIs?|IAs?|KIs?)(?!\p{L})/u.test(sentence)).map(([key, sentence]) => `${key}: ${sentence}`)).toEqual([]);
   });
 
   it.each<[keyof typeof NOT_HERE, string[], string[]]>([
@@ -141,7 +195,7 @@ describe("what the browser edition says", () => {
       const entries = flatten(locale);
       const common = new Map(entries);
       return entries.map(([key]) => key).filter((key) => key.endsWith(MARK)).map((key) => key.slice(0, -MARK.length))
-        .filter((key) => !NOT_HERE[name as keyof typeof NOT_HERE].test(common.get(key)!));
+        .filter((key) => !NOT_HERE[name as keyof typeof NOT_HERE].test(wordsOf(common.get(key)!)));
     });
     expect([...new Set(untold)].sort()).toEqual(Object.keys(WRONG_THERE).sort());
   });

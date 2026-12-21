@@ -20,6 +20,8 @@ import { cardFile, findOriginal, rereadPlan, type ExportWarning, type FoundCard,
 import { draftHeld, newLoreEntry, NO_LORE_DRAFT, readLoreDraft, type LoreDraft } from "@/lib/loreEntry";
 import { usePlaceholderRoom } from "@/lib/placeholderRoom";
 import { savePortrait } from "@/lib/portraitSizes";
+import { keptByThePage } from "@/lib/spending";
+import { taking } from "@/lib/taking";
 import { describeError, isUnanswered } from "@/lib/errors";
 import { downloadBlob, isolated, newId } from "@/lib/utils";
 import type { Ai, CharacterWithLore, LoreEntry, NoteRole } from "@/types";
@@ -451,15 +453,24 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
       : count
         ? t("characters.form.confirmDeleteWith", { name, count })
         : t("characters.form.confirmDeleteAlone", { name });
-    if (!(await confirm(question, asked))) return;
-    const forgetName = kept?.forgetName() ?? false;
-    try {
-      await data.characters.remove(initial.id, { forgetName });
-      letGo();
-      navigate("/");
-    } catch (e) {
-      setError(describeError(e, t));
+    const gone = () => data.characters.remove(initial.id, { forgetName: kept?.forgetName() ?? false });
+    if (keptByThePage()) {
+      // Her name is on a key for each day she was called on, as her conversations' titles are: the question
+      // stays while they are written, and says itself what fails, with nothing deleted then.
+      const deletion = taking({ kind: "card", id: initial.id }, gone);
+      const done = await confirm(question, { ...asked, work: deletion.work });
+      deletion.left();
+      if (!done) return;
+    } else {
+      if (!(await confirm(question, asked))) return;
+      try {
+        await gone();
+      } catch (e) {
+        return setError(describeError(e, t));
+      }
     }
+    letGo();
+    navigate("/");
   }
 
   async function exportCard(format: "json" | "png") {

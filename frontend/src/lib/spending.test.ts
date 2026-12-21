@@ -1,10 +1,13 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { translate } from "@/i18n/translate";
 import {
-  amountText, daysOf, decimalOfDevice, duringText, keepPeriod, keptPeriod, localDate, measuredText, moneyText, pagesOf, rangeOf,
+  amountText, daysOf, decimalOfDevice, duringText, keepPeriod, keptByThePage, keptPeriod, localDate, measuredText, moneyText, pagesOf, rangeOf,
   servicesOf, spendingShown, zoneOfDevice,
 } from "./spending";
+import { per100 } from "./money";
 import { dayMonth } from "./utils";
+import { ENERGY } from "@/data/anna/spendLines";
+import { data as http } from "@/data/http";
 
 // Every day here is a day in Paris, set before anything reads a date: the clocks go back there on
 // 25 October 2026, and a call at 23:30 is the next day in UTC.
@@ -96,6 +99,14 @@ describe("the row rule", () => {
     expect(amountText(1234.5, "USD", "en", en)).toBe("$1,234.50");
     expect(amountText(0.1, "USD", "en", en)).toBe("$0.10");
     expect(amountText(0, "USD", "en", en)).toBe("$0");
+  });
+
+  test("an amount of Energy is written in Energy, never as a currency, by the same figures", () => {
+    const said = (cost: number, locale: string, t = en) => amountText(cost, ENERGY, locale, t);
+    expect([18.424, 1234.5, 0.1, 0, 0.0324].map((cost) => said(cost, "en")))
+      .toEqual(["18.42", "1,234.50", "0.10", "0", "0.032"].map((amount) => `${amount}${NBSP}Energy`));
+    expect([0.303354, 0.00004].map((cost) => said(cost, "fr", fr))).toEqual([`0,30${NBSP}Energy`, `moins de 0,0001${NBSP}Energy`]);
+    expect(moneyText({ cost: 2, unpriced: 0, currency: ENERGY }, "total", "fr", fr)).toBe(`2,00${NBSP}Energy`);
   });
 
   test("under ten cents, two significant figures: what a cheap model really cost", () => {
@@ -195,12 +206,29 @@ describe("the tokens of a line", () => {
 
 describe("the measured figure", () => {
   test("what a hundred replies cost, from how many, and whose price", () => {
-    expect(measuredText({ cost: 4.9, n: 100, typed: false }, "en", en))
+    expect(measuredText({ cost: 4.9, n: 100, typed: false }, "USD", "en", en))
       .toBe("$4.90 per 100 messages, from your last 100 replies");
-    expect(measuredText({ cost: 4.9, n: 100, typed: true }, "en", en))
+    expect(measuredText({ cost: 4.9, n: 100, typed: true }, "USD", "en", en))
       .toBe("$4.90 per 100 messages, from your last 100 replies, with your price");
-    expect(measuredText({ cost: 0.0123, n: 34, typed: false }, "fr", fr))
+    expect(measuredText({ cost: 0.0123, n: 34, typed: false }, "USD", "fr", fr))
       .toBe(`0,012${NBSP}$ les 100 messages, d'après vos 34 dernières réponses`);
+  });
+
+  test("the self-hosted edition writes dollars as before, as an estimate writes them", () => {
+    for (const cost of [0, 0.00002, 0.0123, 0.5, 4.96, 9.96, 10, 18.4, 1234]) {
+      for (const [locale, t] of [["en", en], ["fr", fr]] as const) {
+        expect(measuredText({ cost, n: 34, typed: false }, "USD", locale, t), `${cost} ${locale}`)
+          .toBe(t("money.measured", { amount: per100(cost, locale), count: 34 }));
+      }
+    }
+  });
+
+  test("in Energy, two significant figures too: two decimals at least under ten, none from ten", () => {
+    const said = (cost: number) => measuredText({ cost, n: 34, typed: false }, ENERGY, "en", en);
+    expect([0.0123, 4.96, 9.96, 30.3354, 1234].map(said)).toEqual(["0.012", "5.00", "10", "30", "1,200"].map(
+      (amount) => `${amount}${NBSP}Energy per 100 messages, from your last 34 replies`));
+    expect(measuredText({ cost: 30.3354, n: 1, typed: false }, ENERGY, "fr", fr))
+      .toBe(`30${NBSP}Energy les 100 messages, d'après votre dernière réponse`);
   });
 });
 
@@ -226,6 +254,14 @@ describe("the period kept on this device", () => {
     broken = true;
     expect(() => keepPeriod("7")).not.toThrow();
     expect(keptPeriod()).toBe("30");
+  });
+});
+
+describe("where what was spent is kept", () => {
+  test("by the server, in the self-hosted edition, whose screens wait for nothing more; by the page in the browser's", () => {
+    expect(http.edition).toBe("http");
+    expect(keptByThePage(http)).toBe(false);
+    expect(keptByThePage({ edition: "anna" })).toBe(true);
   });
 });
 

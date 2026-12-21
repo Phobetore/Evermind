@@ -1,18 +1,22 @@
+import { held, WORKING, Working } from "@/components/ui/Held";
 import { LoadFailure } from "@/components/ui/LoadFailure";
 import { Sheet, SheetWait } from "@/components/ui/Sheet";
 import { data, DataError, type AiSaved, type Cut, type ModelUpdate, type SpendingQuery } from "@/data";
 import { useI18n } from "@/i18n/I18nProvider";
 import { describeError } from "@/lib/errors";
-import { amountText, duringText, measuredText, moneyText, type Period } from "@/lib/spending";
+import { amountText, duringText, inEnergy, keptByThePage, measuredText, moneyText, type Period } from "@/lib/spending";
 import { isolated } from "@/lib/utils";
 import { PriceFields } from "@/components/ai/PriceFields";
 import type {
   Ai, SpendingDetail, SpendingDetailOfCard, SpendingDetailOfConversation, SpendingDetailOfModel, SpendingDetailOfUse,
   SpendingModelLine, SpendingSources,
 } from "@/types";
+import { clsx } from "clsx";
 import { X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cardName, conversationName, type Opened } from "./CutList";
+import { LargeAmount } from "./LargeAmount";
+import { Said } from "./Said";
 
 /** How long "Saved." stays under the price saved, as on an AI's page. */
 const SAVED_MS = 2000;
@@ -70,7 +74,7 @@ export function LineDetail({ line, range, per, since, currency, beside, reread, 
   const money = (cost: number, unpriced = 0) => moneyText({ cost, unpriced, currency }, "line", locale, t);
   // A name someone typed is isolated in its sentence; the name of a use or a source is the page's.
   const share = (label: string, said: string, key: string, typed = true) => (
-    <li key={key} className="[overflow-wrap:anywhere]">{t("spending.detail.share", { name: typed ? isolated(label) : label, money: said })}</li>
+    <li key={key} className="[overflow-wrap:anywhere]"><Said>{t("spending.detail.share", { name: typed ? isolated(label) : label, money: said })}</Said></li>
   );
   const models = (lines: SpendingModelLine[]) => (
     <Part title={t("spending.detail.models")}>
@@ -86,8 +90,10 @@ export function LineDetail({ line, range, per, since, currency, beside, reread, 
     </Part>
   );
 
+  // Taken away by the page itself, a name is a write for each day it is on.
+  const going = forgetting && keptByThePage();
   async function forget() {
-    if (line.cut !== "card" && line.cut !== "conversation") return;
+    if (forgetting || (line.cut !== "card" && line.cut !== "conversation")) return;
     setForgetting(true);
     setForgetError(null);
     try {
@@ -108,11 +114,11 @@ export function LineDetail({ line, range, per, since, currency, beside, reread, 
     const named = "title" in detail ? detail.title !== null : "kind" in detail && detail.name !== null;
     body = (
       <div className="flex flex-col gap-4 text-sm text-parchment-dim">
-        <p>
+        <p className="@container flex flex-wrap items-baseline gap-x-2">
           <span className="font-display text-2xl font-semibold text-parchment">
-            {moneyText({ cost, unpriced: detail.unpriced_calls, currency }, "total", locale, t)}
+            <LargeAmount said={moneyText({ cost, unpriced: detail.unpriced_calls, currency }, "total", locale, t)} currency={currency} />
           </span>
-          <span className="ml-2 text-mist">{t("spending.calls", { count: detail.calls })}</span>
+          <span className="text-mist">{t("spending.calls", { count: detail.calls })}</span>
         </p>
         {line.cut === "model" && <OfModel
           detail={detail as SpendingDetailOfModel}
@@ -122,6 +128,7 @@ export function LineDetail({ line, range, per, since, currency, beside, reread, 
           pricing={pricing}
           onPrice={() => setPricing(true)}
           modelId={line.key}
+          currency={currency}
           repriced={repriced}
           onRepriced={(count) => {
             setRepriced(count);
@@ -149,11 +156,13 @@ export function LineDetail({ line, range, per, since, currency, beside, reread, 
               {uses(convo.uses)}
               {convo.growth && (
                 <div className="flex flex-col gap-1">
-                  <p>{t("spending.detail.growth", {
+                  <p><Said>{t("spending.detail.growth", {
                     first: amountText(convo.growth.first, currency, locale, t),
                     last: amountText(convo.growth.last, currency, locale, t),
-                  })}</p>
-                  <p className="text-xs text-mist">{t("spending.detail.growthWhy")}</p>
+                  })}</Said></p>
+                  {/* Why a message takes more: no reason where one takes less, its model changed since. The
+                      sentence of money speaks of what it weighs, which only grows. */}
+                  {(!inEnergy(currency) || convo.growth.last > convo.growth.first) && <p className="text-xs text-mist">{t("spending.detail.growthWhy")}</p>}
                 </div>
               )}
             </>
@@ -162,7 +171,8 @@ export function LineDetail({ line, range, per, since, currency, beside, reread, 
         {line.cut === "use" && models((detail as SpendingDetailOfUse).models)}
         {line.cut !== "model" && line.cut !== "use" && line.key !== "" && (detail as SpendingDetailOfCard).deleted && named && (
           <div className="flex flex-col items-start gap-1">
-            <button type="button" className="btn btn-ghost max-w-full whitespace-normal !py-1.5 text-sm" disabled={forgetting} onClick={forget}>
+            <button type="button" className={clsx("btn btn-ghost max-w-full whitespace-normal !py-1.5 text-sm", going && WORKING)} disabled={forgetting && !going} {...held(going)} onClick={forget}>
+              {going && <Working />}
               {t("spending.forget")}
             </button>
             {forgetError && <p role="alert" className="text-sm text-blood">{forgetError}</p>}
@@ -240,7 +250,7 @@ export function Sources({ sources, money, atMost = false, children }: {
           const most = atMost && (source === "computed_read" || source === "computed_typed");
           return (
             <li key={source} className="[overflow-wrap:anywhere]">
-              {t("spending.detail.share", { name: t(`spending.source.${source}`), money: most ? t("spending.money.atMost", { money: said }) : said })}
+              <Said>{t("spending.detail.share", { name: t(`spending.source.${source}`), money: most ? t("spending.money.atMost", { money: said }) : said })}</Said>
             </li>
           );
         })}
@@ -251,7 +261,7 @@ export function Sources({ sources, money, atMost = false, children }: {
   );
 }
 
-function OfModel({ detail, money, share, uses, pricing, onPrice, modelId, repriced, onRepriced }: {
+function OfModel({ detail, money, share, uses, pricing, onPrice, modelId, currency, repriced, onRepriced }: {
   detail: SpendingDetailOfModel;
   money(cost: number, unpriced?: number): string;
   share(label: string, said: string, key: string, typed?: boolean): React.ReactNode;
@@ -259,6 +269,7 @@ function OfModel({ detail, money, share, uses, pricing, onPrice, modelId, repric
   pricing: boolean;
   onPrice(): void;
   modelId: string;
+  currency: string;
   repriced: number;
   onRepriced(count: number): void;
 }) {
@@ -266,7 +277,7 @@ function OfModel({ detail, money, share, uses, pricing, onPrice, modelId, repric
   const { tokens, sources } = detail;
   return (
     <>
-      {detail.per100 && <p>{measuredText(detail.per100, locale, t)}</p>}
+      {detail.per100 && <p><Said>{measuredText(detail.per100, currency, locale, t)}</Said></p>}
       <section className="flex flex-col gap-1">
         <h3 className="ui-label">{t("spending.detail.read")}</h3>
         <p>{t("spending.detail.in", { count: tokens.in })}</p>

@@ -143,6 +143,7 @@
     "export": {
       "title": "Take your stories with you",
       "what": "Everything you have here (characters, personas, conversations with every version of their replies, memory, pictures, ways to play) in a file, to import into an Evermind of your own, installed at home.",
+      "spending": "The history of {page} stays here: it is not in the file. To keep it, open {page} and save it with \"{button}\".",
       "prepare": "Prepare the file",
       "failed": "The file could not be prepared.",
       "reading": "Reading…",
@@ -897,7 +898,7 @@
       "persona": "This persona is too large to be kept. Shorten its description.",
       "settings": "Your settings are too large to be kept. Shorten the general roleplay instructions."
     },
-    "storageFull": "Your storage is full. Delete cards or conversations you no longer need, then try again.",
+    "storageFull": "Your storage is full. Delete cards or conversations you no longer need, or the history of Spending, then try again.",
     "storageBusy": "Your storage is busy. Wait a moment, then try again.",
     "conflict": "This was being changed somewhere else at the same time. Nothing was saved. Try again.",
     "schema": "What is saved here was written by another version of Evermind, or cannot be read. Nothing was changed.",
@@ -1069,7 +1070,9 @@
     "reads_one": "reads ≈ 1 page at once",
     "readsUntold": "reading capacity not given",
     "free": "free",
+    "free@anna": "0\u00a0Energy",
     "priceNone": "price not given",
+    "priceNone@anna": "price unknown",
     "priceVaries": "price depends on the model the service picks",
     "priceKnown": "${input:price} read, ${output:price} written, per million tokens",
     "default": "Default",
@@ -1339,6 +1342,7 @@
       "all": "since {date}"
     },
     "outside": "of which {money} outside replies: automatic memory, card assistant, speed tests…",
+    "outside@anna": "of which {money} outside replies: automatic memory, card assistant…",
     "previous": "The {count} days before: {money}",
     "previous_one": "The day before: {money}",
     "since": "Evermind has been counting since {date}: nothing was noted before.",
@@ -1346,12 +1350,14 @@
     "cut": {
       "label": "Split",
       "model": "By AI",
+      "model@anna": "By model",
       "card": "By character",
       "conversation": "By conversation",
       "use": "By use"
     },
     "filter": {
       "all": "All AIs",
+      "all@anna": "All models",
       "with": "With {name}: {money}"
     },
     "use": {
@@ -1368,10 +1374,15 @@
     "calls": "{count:grouped} calls",
     "calls_one": "1 call",
     "freeCalls": "and {count:grouped} calls to free AIs",
+    "freeCalls@anna": "and {count:grouped} calls to free models",
     "freeCalls_one": "and 1 call to a free AI",
+    "freeCalls_one@anna": "and 1 call to a free model",
+    "energy": "{amount}\u00a0Energy",
     "money": {
       "withUnpriced": "{money} + {count:grouped} calls without a price",
+      "withUnpriced@anna": "{money} + {count:grouped} calls at an unknown price",
       "withUnpriced_one": "{money} + 1 call without a price",
+      "withUnpriced_one@anna": "{money} + 1 call at an unknown price",
       "under": "less than {money}",
       "nothing": "nothing",
       "atMost": "at most {money}"
@@ -1384,14 +1395,17 @@
     "upstreamUnnamed": "of which {money} billed on your own keys",
     "free": {
       "title": "Free",
+      "title@anna": "Free models",
       "pc": "on this PC",
       "network": "on your network",
       "service": "free on {service}",
+      "service@anna": "free on Anna",
       "replies": "{count:grouped} replies",
       "replies_one": "1 reply",
       "pages": "≈ {count:grouped} pages read",
       "pages_one": "≈ 1 page read",
-      "only": "Only with free AIs"
+      "only": "Only with free AIs",
+      "only@anna": "Only with free models"
     },
     "gone": {
       "model": "deleted",
@@ -1414,6 +1428,7 @@
     },
     "detail": {
       "read": "What it read and wrote",
+      "read@anna": "What the model read and wrote",
       "in": "Read: {count:grouped} tokens",
       "in_one": "Read: {count:grouped} token",
       "out": "Written: {count:grouped} tokens",
@@ -1427,19 +1442,25 @@
       "share": "{name}: {money}",
       "cards": "With which characters",
       "models": "With which AIs",
+      "models@anna": "Models used",
       "conversations": "In which conversations",
       "growth": "A message cost {first} at the start; it costs {last} now.",
-      "growthWhy": "Each message sends the reread story again: the longer it grows, the more it weighs."
+      "growth@anna": "A message took {first} at the start; it takes {last} now.",
+      "growthWhy": "Each message sends the reread story again: the longer it grows, the more it weighs.",
+      "growthWhy@anna": "Each message sends the reread story again: the longer it grows, the more Energy a message takes."
     },
     "source": {
       "reported": "billed by the service",
+      "reported@anna": "said by Anna",
       "computed_read": "computed with the service's price",
+      "computed_read@anna": "computed at Anna's price",
       "computed_typed": "computed with your price",
-      "estimated": "estimated"
+      "estimated": "estimated, among the computed amounts"
     },
     "how": {
       "title": "How it is counted",
-      "text": "A call: one request from Evermind to an AI (a reply, a summary for the memory, a draft card). These amounts are what each service says it charged for your calls, or what Evermind computes with its price when it says nothing. What you paid can differ: the fee a service takes when you buy credits, rounding, stopped replies it gave no price for, AIs without a price, and whatever the same key did outside Evermind. On OpenRouter, compare with its activity page, not with your credit purchases."
+      "text": "A call: one request from Evermind to an AI (a reply, a summary for the memory, a draft card). These amounts are what each service says it charged for your calls, or what Evermind computes with its price when it says nothing. What you paid can differ: the fee a service takes when you buy credits, rounding, stopped replies it gave no price for, AIs without a price, and whatever the same key did outside Evermind. On OpenRouter, compare with its activity page, not with your credit purchases.",
+      "text@anna": "A call: one request from Evermind to one of Anna's models (a reply, a summary for the memory, a draft card). The amount is the Energy Anna says it took; when it does not say, as for a reply, Evermind counts what the model read and wrote at the price Anna's list gives that model (a model missing from that list stays without an amount). What was taken can differ: what Anna adds to a reply, rounding, stopped replies, and what your other Anna apps spent. Compare with your Energy balance in Anna."
     },
     "export": "Export (CSV)",
     "exported": "File saved: {name}. It opens in a spreadsheet; the times are this device's.",
@@ -1450,10 +1471,15 @@
       "before": "Before",
       "choose": "Choose what goes",
       "count": "{count:grouped} calls, from {first} to {last}. This cannot be undone. Your conversations and your AIs stay as they are.",
+      "count@anna": "{count:grouped} calls, from {first} to {last}. This cannot be undone. Your conversations and your characters stay as they are.",
       "count_one": "1 call, on {first}. This cannot be undone. Your conversations and your AIs stay as they are.",
+      "count_one@anna": "1 call, on {first}. This cannot be undone. Your conversations and your characters stay as they are.",
       "countSameDay": "{count:grouped} calls, all on {first}. This cannot be undone. Your conversations and your AIs stay as they are.",
+      "countSameDay@anna": "{count:grouped} calls, all on {first}. This cannot be undone. Your conversations and your characters stay as they are.",
       "none": "Nothing to clear before this date.",
-      "confirm": "Clear"
+      "nothing": "Nothing to clear.",
+      "confirm": "Clear",
+      "partly": "The history was not cleared entirely."
     },
     "cleared": "History cleared: {count:grouped} calls.",
     "cleared_one": "History cleared: 1 call.",
@@ -1461,7 +1487,8 @@
       "settings": "{money} in the last 30 days",
       "ai": "Spent with it: {money} in the last 30 days",
       "conversation": "This conversation: {money} since the start",
-      "card": "Spent with {name} since the start: {money}"
+      "card": "Spent with {name} since the start: {money}",
+      "unread": "The amount could not be read."
     },
     "kept": "Its spending stays in Spending, under its name.",
     "forgetTick": "Do not keep its name there"

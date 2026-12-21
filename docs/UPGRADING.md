@@ -60,6 +60,17 @@ when Evermind starts, and a copy of it is kept first, as
   What you did since you confirmed that import is lost. The images it brought
   stay in the `media` folder, where nothing shows them any more. Imported again,
   the file brings everything anew.
+- **A day whose calls had no known price says so under its bar**, in Spending,
+  where it said "$0". A day with both says the amount, and how many calls had no
+  price.
+- **In a line opened in Spending, the number of calls goes to a line of its own**
+  when the amount is long, as on a phone.
+- **In Spending, "How it is counted" says the estimated share as part of the
+  computed amounts** ("estimated, among the computed amounts"), which it is: it is
+  not added to the others.
+- **The panel of a conversation reads what the conversation has cost again** when
+  a reply ends without saying it, where it went on showing the amount from before
+  that reply.
 - **To go back to 3.13.x, start it on the same database and reload your pages.**
   What you imported stays, and plays there; only a card that draws lots, with
   `{{random}}`, `{{pick}}` or `{{roll}}`, may draw others in a conversation that
@@ -73,6 +84,8 @@ when Evermind starts, and a copy of it is kept first, as
   and `GET /api/imports/place?size=…` says whether one would be taken now.
   [EXPORT-FORMAT.md](EXPORT-FORMAT.md#importing-over-the-api) describes them,
   with every way an import can end, and the file itself.
+  In `GET /api/spending`, each point of `series` ends with a fourth number: how
+  many of its calls had no price. The first three do not change.
 
 ## From 3.13.0 to 3.13.1
 

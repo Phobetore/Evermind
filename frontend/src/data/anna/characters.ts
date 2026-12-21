@@ -2,7 +2,7 @@
  *  value goes in slices it names, written once by the update of the root: its lorebook
  *  (`lore/…`), the card it was read from (`card/…`) and, when they are large, its greetings
  *  (`greet/…`) and its notes by language (`notes/…`). Its portrait is a leaf of its own (`media/…`). */
-import type { Character, CharacterTile, CharacterWithLore, LoreEntry, NoteRole } from "@/types";
+import type { Character, CharacterTile, CharacterWithLore, Kind, LoreEntry, NoteRole } from "@/types";
 import { EXCERPT_RULE, cardExcerpt, cardsFound } from "@/engine/excerpt";
 import { pyStrip } from "@/engine/text";
 import { NEW_LORE_ENTRY } from "@/lib/loreEntry";
@@ -16,6 +16,8 @@ import { placed, prepare, unnamed, whole as wholeImage, type Prepared, type Stor
 import { assist } from "./assist";
 import { keys } from "./schema";
 import { cut, hashOf, join, type Slice } from "./slices";
+import { claim, forget } from "./spendStore";
+import { letGo, onItsWay } from "./spentHere";
 import * as story from "./story";
 import { stopBeforeRemoving } from "./turns";
 import * as turnRoot from "./turnRoot";
@@ -112,6 +114,17 @@ function textsField(value: unknown): string[] {
 function notesField(value: unknown): Record<string, string> {
   if (!isObject(value)) bad("Input should be a valid dictionary");
   return Object.fromEntries(Object.entries(value).map(([language, text]) => [language, textField(text)]));
+}
+
+/** The most of the assistant's jobs a new card may say it was written by. */
+const JOBS_MOST = 50;
+
+/** The assistant's jobs that wrote a card not saved yet. */
+function jobsField(value: unknown): string[] {
+  const jobs = value === undefined ? [] : textsField(value);
+  if (jobs.length > JOBS_MOST) bad(`List should have at most ${JOBS_MOST} items after validation, not ${jobs.length}`);
+  for (const job of jobs) lengthWithin(job, 1, 64);
+  return jobs;
 }
 
 /** One entry as `LoreEntryIn` reads it: what is left out takes the server's default. */
@@ -246,9 +259,10 @@ const printOf = async (text: string): Promise<Print> => ({ size: text.length, ha
 
 /** What a listing says of a card, written in the metadata of `char/{id}` with every write of the
  *  root, as the platform wipes what a write leaves out: the print of the file it was read from, null
- *  when it was read from none. Left out where the root does not know it. */
+ *  when it was read from none. Left out where the root does not know it. And that its deletion has begun,
+ *  for whoever asks which cards are there without reading one. */
 const withLine = {
-  meta: ({ card, deleting }: CardRoot) => (!card || deleting ? { file: null } : card.print ? { file: card.print } : {}),
+  meta: ({ card, deleting }: CardRoot) => (deleting ? { file: null, deleting } : !card ? { file: null } : card.print ? { file: card.print } : {}),
 };
 
 /** A copy with every object's keys sorted: a print must not depend on the order they were given in. */
@@ -821,6 +835,7 @@ export function checkedCard(input: unknown): Fields {
 
 async function create(input: Parameters<DataSource["characters"]["create"]>[0]): Promise<Character> {
   const fields = checkedCard(input);
+  const jobs = jobsField(input.assist_jobs);
   const plan = await planOf(fields);
   const id = kv.id32();
   const now = stamp();
@@ -843,6 +858,10 @@ async function create(input: Parameters<DataSource["characters"]["create"]>[0]):
     (current, leaf) => (current ? undefined : compose(id, null, base, plan, now, leaf, { resource: "card" })),
     { create: true, ...withLine },
   );
+  if (jobs.length) {
+    // What writing her cost counts under her name from now on: at best, as she is made already.
+    onItsWay(claim(jobs, id, base.name, fields.kind as Kind));
+  }
   return written(id, made.after ?? base, plan);
 }
 
@@ -969,8 +988,10 @@ function keepPrint(id: string, set: string, text: string): void {
 
 /** The card is marked, which is the moment of its deletion: from then on neither it nor its
  *  conversations are read: what names a card marked or gone reads as if it were not there. The mark only shrinks the root, so it is written even on a full
- *  storage. What goes with the card goes after, by `finishDeleting`. */
-async function remove(id: string): Promise<void> {
+ *  storage. What goes with the card goes after, by `finishDeleting`. Her calls stay in Spending under her name
+ *  and her conversations' titles, taken away first when they are asked to be: were that to fail, nothing would
+ *  go. */
+async function remove(id: string, options?: { forgetName?: boolean }): Promise<void> {
   if (!isId(id)) throw notFound();
   // Marked already, it is gone for every reader: asked again by a new call, it is not
   // found, as a second DELETE is by the server. A replay of this call is kv.update's.
@@ -979,7 +1000,9 @@ async function remove(id: string): Promise<void> {
   // The replies being written for its conversations end first: one listing of the turns, one of
   // the conversations, then each stop at once.
   const [running, lines] = await Promise.all([turnRoot.running(), story.lines()]);
-  await Promise.all(lines.filter((line) => line.character_id === id && running.has(line.id)).map((line) => stopBeforeRemoving(line.id)));
+  const hers = lines.filter((line) => line.character_id === id);
+  await Promise.all(hers.filter((line) => running.has(line.id)).map((line) => stopBeforeRemoving(line.id)));
+  if (options?.forgetName) await forget("card", id, { conversations: new Map(hers.map((line) => [line.id, line])) });
   await kv.update<CardRoot>(keys.character(id), (current) => {
     // Gone since, or marked by another window at the same time: there is nothing more to mark.
     if (!current || current.deleting === true) return undefined;
@@ -989,6 +1012,7 @@ async function remove(id: string): Promise<void> {
       notes: current.notes ?? null, greet: current.greet ?? null,
     } as unknown as CardRoot;
   }, withLine);
+  for (const line of hers) letGo(line.id);
   kv.later(() => finishDeleting(id));
 }
 

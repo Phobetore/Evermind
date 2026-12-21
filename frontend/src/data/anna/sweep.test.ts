@@ -347,6 +347,23 @@ describe("the sweep", () => {
     expect(read).not.toHaveProperty("incomplete");
   });
 
+  test("the sweep leaves Spending alone: no listing of it, and a call outlives what it was made for", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const kept = { day: "2026-11-12", w: "0123456789ab", taken: [], lines: { a1: { id: "a1", conversation_id: newId(), card_id: newId() } } };
+    await server(store).put("spend/2026-11-12/0123456789ab", kept);
+    await server(store).put("meta/spending", { since: "2026-11-12T10:00:00.000+00:00" });
+    await ageAll(store, 25);
+    const w = await windowOn(store);
+    expect(await w.sweep.sweepIfDue()).toBe(0);
+    await w.kv.idle();
+    expect(swept(w)).toBe(true);
+    await sweptToTheEnd(store);
+    expect(await server(store).value("spend/2026-11-12/0123456789ab")).toEqual(kept);
+    expect(await server(store).has("meta/spending")).toBe(true);
+    expect(w.calls.filter(({ key }) => key.startsWith("spend/"))).toEqual([]);
+  });
+
   test("a leaf of versions no message names goes after a day, a named one stays, in the tail or in a page", async () => {
     fakeClock();
     const store = new FakeStore();

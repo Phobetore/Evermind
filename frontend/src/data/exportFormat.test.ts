@@ -144,12 +144,12 @@ const KEYS: Kept<keyof typeof keys> = {
   notes: "character.creator_notes_multilingual", greetings: "character.greeting", media: "image", story: "conversation",
   page: "message", variant: "message.variants", memory: "fact", summary: "summary", memorySlice: "fact",
   schema: null, clock: null, swept: null, device: null, turn: null, turnStop: null, assist: null, assistStop: null,
-  assistPart: null, hostModel: null,
+  assistPart: null, hostModel: null, spending: null, spendDay: null,
 };
 /** The start of the keys that stay, as the page names them. */
 const STAYING: Partial<Record<keyof typeof keys, string>> = {
   schema: "meta/…", clock: "meta/…", swept: "meta/…", device: "dev/all", turn: "t/…", turnStop: "t/…", assist: "t/assist/…",
-  assistStop: "t/assist/…", assistPart: "ta/…", hostModel: "hm/…",
+  assistStop: "t/assist/…", assistPart: "ta/…", hostModel: "hm/…", spending: "meta/spending", spendDay: "spend/…",
 };
 
 /** The root of `set/app`, then the settings among its `values`. */

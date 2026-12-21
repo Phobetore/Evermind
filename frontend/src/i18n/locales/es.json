@@ -143,6 +143,7 @@
     "export": {
       "title": "Llevarse sus historias",
       "what": "Todo lo que tiene aquí (personajes, personas, conversaciones con todas las versiones de las respuestas, memoria, imágenes, formas de jugar) en un archivo, para importarlo en un Evermind instalado en su casa.",
+      "spending": "El historial de {page} se queda aquí: no está en el archivo. Para conservarlo, abra {page} y guárdelo con «{button}».",
       "prepare": "Preparar el archivo",
       "failed": "No se ha podido preparar el archivo.",
       "reading": "Leyendo…",
@@ -897,7 +898,7 @@
       "persona": "Esta persona es demasiado grande para guardarse. Acorte su descripción.",
       "settings": "Sus ajustes son demasiado grandes para guardarse. Acorte las instrucciones generales de rol."
     },
-    "storageFull": "Su almacenamiento está lleno. Borre fichas o conversaciones que ya no necesite y vuelva a intentarlo.",
+    "storageFull": "Su almacenamiento está lleno. Borre fichas o conversaciones que ya no necesite, o el historial de Gastos, y vuelva a intentarlo.",
     "storageBusy": "Su almacenamiento está saturado. Espere un momento y vuelva a intentarlo.",
     "conflict": "Esto se estaba cambiando en otro lugar al mismo tiempo. No se ha guardado nada. Vuelva a intentarlo.",
     "schema": "Lo que hay guardado aquí lo escribió otra versión de Evermind, o no se puede leer. No se ha cambiado nada.",
@@ -1069,7 +1070,9 @@
     "reads_one": "lee ≈ 1 página de una vez",
     "readsUntold": "capacidad de lectura no indicada",
     "free": "gratis",
+    "free@anna": "0\u00a0Energy",
     "priceNone": "precio no indicado",
+    "priceNone@anna": "precio desconocido",
     "priceVaries": "el precio depende del modelo que elija el servicio",
     "priceKnown": "{input:price} $ leídos, {output:price} $ escritos, por millón de tokens",
     "default": "Predeterminada",
@@ -1339,6 +1342,7 @@
       "all": "desde el {date}"
     },
     "outside": "de los cuales {money} fuera de las respuestas: memoria automática, asistente de fichas, pruebas de velocidad…",
+    "outside@anna": "de los cuales {money} fuera de las respuestas: memoria automática, asistente de fichas…",
     "previous": "Los {count} días anteriores: {money}",
     "previous_one": "El día anterior: {money}",
     "since": "Evermind cuenta desde el {date}: antes no se anotaba nada.",
@@ -1346,12 +1350,14 @@
     "cut": {
       "label": "Dividir",
       "model": "Por IA",
+      "model@anna": "Por modelo",
       "card": "Por personaje",
       "conversation": "Por conversación",
       "use": "Por uso"
     },
     "filter": {
       "all": "Todas las IA",
+      "all@anna": "Todos los modelos",
       "with": "Con {name}: {money}"
     },
     "use": {
@@ -1368,10 +1374,15 @@
     "calls": "{count:grouped} llamadas",
     "calls_one": "1 llamada",
     "freeCalls": "y {count:grouped} llamadas a IA gratuitas",
+    "freeCalls@anna": "y {count:grouped} llamadas a modelos gratuitos",
     "freeCalls_one": "y 1 llamada a una IA gratuita",
+    "freeCalls_one@anna": "y 1 llamada a un modelo gratuito",
+    "energy": "{amount}\u00a0Energy",
     "money": {
       "withUnpriced": "{money} + {count:grouped} llamadas sin precio",
+      "withUnpriced@anna": "{money} + {count:grouped} llamadas de precio desconocido",
       "withUnpriced_one": "{money} + 1 llamada sin precio",
+      "withUnpriced_one@anna": "{money} + 1 llamada de precio desconocido",
       "under": "menos de {money}",
       "nothing": "nada",
       "atMost": "como máximo {money}"
@@ -1384,14 +1395,17 @@
     "upstreamUnnamed": "de los cuales {money} facturados a sus propias claves",
     "free": {
       "title": "Gratis",
+      "title@anna": "Modelos gratuitos",
       "pc": "en este PC",
       "network": "en su red",
       "service": "gratis en {service}",
+      "service@anna": "gratis en Anna",
       "replies": "{count:grouped} respuestas",
       "replies_one": "1 respuesta",
       "pages": "≈ {count:grouped} páginas leídas",
       "pages_one": "≈ 1 página leída",
-      "only": "Solo con IA gratuitas"
+      "only": "Solo con IA gratuitas",
+      "only@anna": "Solo con modelos gratuitos"
     },
     "gone": {
       "model": "eliminada",
@@ -1414,6 +1428,7 @@
     },
     "detail": {
       "read": "Lo que leyó y escribió",
+      "read@anna": "Lo que el modelo leyó y escribió",
       "in": "Leídos: {count:grouped} tokens",
       "in_one": "Leído: {count:grouped} token",
       "out": "Escritos: {count:grouped} tokens",
@@ -1427,19 +1442,25 @@
       "share": "{name}: {money}",
       "cards": "Con qué personajes",
       "models": "Con qué IA",
+      "models@anna": "Modelos usados",
       "conversations": "En qué conversaciones",
       "growth": "Un mensaje costaba {first} al principio; ahora cuesta {last}.",
-      "growthWhy": "Cada mensaje vuelve a enviar la historia releída: cuanto más se alarga, más pesa."
+      "growth@anna": "Un mensaje consumía {first} al principio; ahora consume {last}.",
+      "growthWhy": "Cada mensaje vuelve a enviar la historia releída: cuanto más se alarga, más pesa.",
+      "growthWhy@anna": "Cada mensaje vuelve a enviar la historia releída: cuanto más se alarga, más Energy consume."
     },
     "source": {
       "reported": "facturado por el servicio",
+      "reported@anna": "indicado por Anna",
       "computed_read": "calculado con el precio del servicio",
+      "computed_read@anna": "calculado con el precio de Anna",
       "computed_typed": "calculado con su precio",
-      "estimated": "estimado"
+      "estimated": "estimado, entre los importes calculados"
     },
     "how": {
       "title": "Cómo se cuenta",
-      "text": "Una llamada: una petición de Evermind a una IA (una respuesta, un resumen para la memoria, un borrador de ficha). Estos importes son lo que cada servicio dice haber cobrado por sus llamadas, o lo que Evermind calcula con su precio cuando no dice nada. Lo que ha pagado puede diferir: la comisión que cobra el servicio al comprar créditos, los redondeos, las respuestas detenidas sin precio, las IA sin precio y lo que la misma clave hizo fuera de Evermind. En OpenRouter, compare con su página de actividad, no con sus compras de créditos."
+      "text": "Una llamada: una petición de Evermind a una IA (una respuesta, un resumen para la memoria, un borrador de ficha). Estos importes son lo que cada servicio dice haber cobrado por sus llamadas, o lo que Evermind calcula con su precio cuando no dice nada. Lo que ha pagado puede diferir: la comisión que cobra el servicio al comprar créditos, los redondeos, las respuestas detenidas sin precio, las IA sin precio y lo que la misma clave hizo fuera de Evermind. En OpenRouter, compare con su página de actividad, no con sus compras de créditos.",
+      "text@anna": "Una llamada: una petición de Evermind a un modelo de Anna (una respuesta, un resumen para la memoria, un borrador de ficha). El importe es la Energy que Anna dice haber cobrado; cuando no lo dice, como en una respuesta, Evermind cuenta lo que el modelo leyó y escribió al precio que la lista de Anna da a ese modelo (un modelo que no está en esa lista queda sin importe). Lo cobrado puede diferir: lo que Anna añade a una respuesta, los redondeos, las respuestas detenidas y lo que gastaron sus otras aplicaciones de Anna. Compare con su saldo de Energy en Anna."
     },
     "export": "Exportar (CSV)",
     "exported": "Archivo guardado: {name}. Se abre en una hoja de cálculo; las horas son las de este dispositivo.",
@@ -1450,10 +1471,15 @@
       "before": "Antes del",
       "choose": "Elija lo que se borra",
       "count": "{count:grouped} llamadas, del {first} al {last}. No se puede deshacer. Sus conversaciones y sus IA no cambian.",
+      "count@anna": "{count:grouped} llamadas, del {first} al {last}. No se puede deshacer. Sus conversaciones y sus personajes no cambian.",
       "count_one": "1 llamada, el {first}. No se puede deshacer. Sus conversaciones y sus IA no cambian.",
+      "count_one@anna": "1 llamada, el {first}. No se puede deshacer. Sus conversaciones y sus personajes no cambian.",
       "countSameDay": "{count:grouped} llamadas, todas del {first}. No se puede deshacer. Sus conversaciones y sus IA no cambian.",
+      "countSameDay@anna": "{count:grouped} llamadas, todas del {first}. No se puede deshacer. Sus conversaciones y sus personajes no cambian.",
       "none": "No hay nada que borrar antes de esta fecha.",
-      "confirm": "Borrar"
+      "nothing": "No hay nada que borrar.",
+      "confirm": "Borrar",
+      "partly": "El historial no se ha borrado por completo."
     },
     "cleared": "Historial borrado: {count:grouped} llamadas.",
     "cleared_one": "Historial borrado: 1 llamada.",
@@ -1461,7 +1487,8 @@
       "settings": "{money} en los últimos 30 días",
       "ai": "Gastado con ella: {money} en los últimos 30 días",
       "conversation": "Esta conversación: {money} desde el inicio",
-      "card": "Gastado con {name} desde el inicio: {money}"
+      "card": "Gastado con {name} desde el inicio: {money}",
+      "unread": "No se ha podido leer el importe."
     },
     "kept": "Sus gastos se quedan en Gastos, con su nombre.",
     "forgetTick": "No conservar su nombre allí"

@@ -10,6 +10,7 @@ import math
 import tempfile
 import unicodedata
 from dataclasses import asdict
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -18,7 +19,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.db import MIGRATIONS_DIR
-from app.errors import AppError, _length_refusal
+from app.errors import AppError, NotFoundError, _length_refusal
 from app.models import schemas
 from app.prompting import (
     defaults,
@@ -33,14 +34,17 @@ from app.prompting import (
 )
 from app.prompting.memory_changes import plan_consolidation, plan_memory_changes
 from app.providers import base
+from app.repositories import calls as calls_repo
 from app.repositories import characters as characters_repo
 from app.repositories import conversations as conversations_repo
 from app.repositories import memories as memories_repo
 from app.repositories import personas as personas_repo
 from app.routers import library as library_router
+from app.routers import spending as spending_router
 from app.services import (
     ai_call,
     backdrop,
+    calls,
     card_assistant,
     card_text,
     chat_service,
@@ -49,6 +53,7 @@ from app.services import (
     media,
     memory_service,
     message_search,
+    periods,
     turns,
 )
 from app.services.outlook import reading
@@ -293,6 +298,55 @@ def is_too_long(message, status, said):
     return learning.is_too_long(base.ProviderError(message, status=status, said=said))
 
 
+# What a call to a model leaves on its row: the rules of services/calls.py, which the browser
+# edition applies itself to what its host says.
+
+_OTHER_ENDS = {"cancelled": asyncio.CancelledError, "other": ValueError}
+
+
+def call_outcome(error, sent, stopped, wrote):
+    """How a call ended. ``error``: none; what a model's server failed with, by the status it
+    came with, if any; "cancelled"; or "other", any error that is not a server's."""
+    if isinstance(error, dict):
+        raised = base.ProviderError("It failed.", status=error["status"])
+    else:
+        raised = None if error is None else _OTHER_ENDS[error]()
+    return calls.outcome_of(raised, base.CallFigures(sent=sent), stopped=stopped, wrote=wrote)
+
+
+def call_tokens(figures, outcome, prompt_estimate):
+    return asdict(calls.tokens_of(base.CallFigures(**figures), outcome=outcome,
+                                  prompt_estimate=prompt_estimate))
+
+
+def call_pricing(model):
+    return asdict(calls.pricing_of(model))
+
+
+def call_money(tokens, pricing):
+    return calls.money_of(calls.Tokens(**tokens), calls.Pricing(**pricing))
+
+
+def call_cost(figures, tokens, pricing, outcome, local):
+    return calls.cost_of(base.CallFigures(**figures), calls.Tokens(**tokens),
+                         calls.Pricing(**pricing), outcome=outcome, local=local)
+
+
+def call_cut(stop):
+    """Whether a call whose model stopped with that word is said to have run into its ceiling, as
+    the reading of its stream leaves it in its figures."""
+    class Ends(base.Provider):
+        async def _events(self, payload):
+            yield base.ProviderEvent(type="done", stop=stop)
+
+    async def read_it():
+        provider = Ends({})
+        async for _ in provider.stream_chat(engine.PromptPayload(system="", messages=[])):
+            pass
+        return provider.figures.cut
+    return asyncio.run(read_it())
+
+
 def memory_constants():
     """The cadence of the automatic pass and the room a pass is given."""
     return {"MAINTENANCE_EVERY": memory_service.MAINTENANCE_EVERY,
@@ -434,6 +488,167 @@ def card_save(stored, request):
     return asyncio.run(run_it())
 
 
+# What the calls of a period add up to, one line of them opened, their file, and what clears or
+# renames them: the routes of Spending themselves, on the calls of a case.
+
+def spending_period(first, last, tz, since):
+    """The local days a period covers, those of each of its bars and those before it. The browser
+    edition adds up by days: each call keeps the one it was made on."""
+    where = periods.zone(tz, None)
+    period = periods.period(first and date.fromisoformat(first), date.fromisoformat(last), where,
+                            since)
+
+    def days(lo, hi):  # hi is left out: the last day is the one of the instant before it
+        ends = datetime.fromisoformat(lo), datetime.fromisoformat(hi) - timedelta(milliseconds=1)
+        return [end.astimezone(where).date().isoformat() for end in ends]
+
+    return {"covers": days(period.lo, period.hi), "days": period.days, "step": period.step,
+            "previous": period.previous and days(*period.previous),
+            "buckets": [[start, *days(lo, hi)] for start, lo, hi in period.buckets]}
+
+
+async def _put(db, table, row):
+    await db.execute(f"INSERT INTO {table} ({', '.join(row)})"
+                     f" VALUES ({', '.join('?' for _ in row)})", tuple(row.values()))
+
+
+async def _fill_with_calls(db, like, rows, things, settings):
+    """``rows``: what each call says otherwise than ``like``; a column neither names is as the
+    table leaves it. ``things``: what still exists, by id. ``settings``: what the update noted."""
+    for n, row in enumerate(rows):
+        await _put(db, "calls", {"id": f"call-{n}", **like, **row})
+    dates = {"created_at": "", "updated_at": ""}
+    for key, row in things.get("characters", {}).items():
+        await _put(db, "characters", {"id": key, **row, **dates})
+    for key, row in things.get("conversations", {}).items():
+        await _put(db, "conversations", {"id": key, **row, **dates})
+    for key, row in things.get("models", {}).items():
+        await _put(db, "connections", {"id": f"service of {key}", "name": row["service_name"],
+                                       "provider": "openai-compatible", "base_url": "", **dates})
+        known = {column: value for column, value in row.items() if column != "service_name"}
+        await _put(db, "models", {"id": key, "connection_id": f"service of {key}", **known,
+                                  **dates})
+    await db.execute("DELETE FROM settings WHERE key = 'spending_since'")
+    for key, value in settings.items():
+        await _put(db, "settings", {"key": key, "value": json.dumps(value)})
+    await db.commit()
+
+
+def _spending(ask, like, rows, things, settings, now="2026-12-01T00:00:00.000+00:00",
+              listed=calls_repo.LISTED):
+    """What ``ask`` answers on those calls, its lists cut at ``listed`` lines. ``now``: the time it
+    is asked at, for what reads it."""
+    def today(where):
+        return datetime.fromisoformat(now).astimezone(where).date()
+
+    async def run_it():
+        async with aiosqlite.connect(":memory:") as db:
+            await _migrated(db)
+            await _fill_with_calls(db, like, rows, things, settings)
+            # The length of a list is read when a query is made, and as the default of two functions.
+            with (patch.object(calls_repo, "instant", lambda: now),
+                  patch.object(periods, "today", today),
+                  patch.object(calls_repo, "LISTED", listed),
+                  patch.object(calls_repo._split, "__defaults__", (listed,)),
+                  patch.object(calls_repo._cards, "__defaults__", (calls_repo.OF_MODEL, listed))):
+                return await ask(db)
+    return asyncio.run(run_it())
+
+
+def spending_summary(like, rows, things, settings, first, last, tz, model, now, listed):
+    return _spending(lambda db: spending_router.summary(first, last, tz, None, model, db),
+                     like, rows, things, settings, now, listed)
+
+
+def spending_total(like, rows, model, card, conversation, days, tz, now):
+    return _spending(lambda db: spending_router.total(model, card, conversation, days, tz, None, db),
+                     like, rows, {}, {}, now)
+
+
+def spending_detail(like, rows, things, cut, key, first, last, tz, now, listed):
+    """One line opened, its list cut at ``listed`` lines; nothing when it has no call there."""
+    async def ask(db):
+        with patch.object(calls_repo, "LISTED_IN_DETAIL", listed):
+            try:
+                return await spending_router.detail(cut, key, first, last, tz, None, db)
+            except NotFoundError:
+                return None
+    return _spending(ask, like, rows, things, {}, now)
+
+
+class _OfTheCase:
+    """The database of a case, for what opens one of its own and closes it."""
+
+    def __init__(self, db):
+        self._db = db
+
+    def __getattr__(self, name):
+        return getattr(self._db, name)
+
+    async def close(self):
+        pass
+
+
+def _opened_by(module, db):
+    """What ``module`` opens is ``db``."""
+    async def connect(*_):
+        return _OfTheCase(db)
+    return patch.object(module, "_connect", connect)
+
+
+def spending_export(like, rows, first, last, tz, sheet, decimal):
+    """The text of the file, its byte order mark included."""
+    async def ask(db):
+        with _opened_by(calls_repo, db):
+            file = await spending_router.export(first, last, tz, None, sheet, decimal)
+            return b"".join([part async for part in file.body_iterator]).decode("utf-8")
+    return _spending(ask, like, rows, {}, {})
+
+
+async def _each_call(db, *columns):
+    """The id of each call still there, then what it says in ``columns``."""
+    return [list(row) for row in await (await db.execute(
+        f"SELECT {', '.join(('id', *columns))} FROM calls ORDER BY rowid")).fetchall()]
+
+
+def spending_clear(like, rows, settings, before, tz, dry_run, now):
+    """What it says, and, once it is done, the calls it left."""
+    async def ask(db):
+        said = await spending_router.clear(before, tz, None, dry_run, db)
+        return said if dry_run else {**said, "left": [call for [call] in await _each_call(db)]}
+    return _spending(ask, like, rows, {}, settings, now)
+
+
+def spending_forget(like, rows, things, cut, key):
+    """How many calls it says it changed, then the names each one copied."""
+    async def ask(db):
+        said = await spending_router.forget(schemas.ForgetIn(cut=cut, key=key), db)
+        return {**said, "names": await _each_call(db, "conversation_title", "card_name",
+                                                  "model_name")}
+    return _spending(ask, like, rows, things, {})
+
+
+def spending_claim(like, rows, job_ids, card_id, name, kind):
+    """How many drafts the card took, then the card of each call."""
+    async def ask(db):
+        taken = await calls_repo.claim(db, job_ids, card_id, name, kind)
+        return {"claimed": taken, "cards": await _each_call(db, "card_id", "card_name",
+                                                            "card_kind")}
+    return _spending(ask, like, rows, {}, {})
+
+
+def calls_after_start(like, rows, now):
+    """What the calls say after a start of the server, without what their service may add."""
+    async def ask(db):
+        with (_opened_by(calls, db),
+              patch.object(calls, "_spawn", lambda later, **_: later.close())):
+            await calls.after_start()
+        return await _each_call(db, "started_at", "ended_at", "outcome", "tokens_in",
+                                "tokens_out", "tokens_source", "price_in", "price_out",
+                                "price_source", "cost", "cost_source")
+    return _spending(ask, like, rows, {}, {}, now)
+
+
 def library_order(filenames):
     with tempfile.TemporaryDirectory() as folder:
         for name in filenames:
@@ -484,6 +699,9 @@ FUNCTIONS = {f.__name__: f for f in (
     reply_lesson, counted_before, tokens.counts_of, learning.truncated, learning.stood_still,
     learning.next_ratio, is_too_long, learning.too_long_figures, learning.reply_takes_the_room,
     learning.lesson, ai_call.margin_for, ai_call.thinking_allowance, ai_call.reply_averages,
+    call_outcome, call_tokens, call_pricing, call_money, call_cost, call_cut,
+    spending_period, spending_summary, spending_total, spending_detail, spending_export,
+    spending_clear, spending_forget, spending_claim, calls_after_start,
 )}
 FILES = sorted(CASES_DIR.glob("*.json"))
 

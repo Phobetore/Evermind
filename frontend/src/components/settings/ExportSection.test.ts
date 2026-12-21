@@ -109,6 +109,17 @@ describe("the export of everything, in Settings", () => {
     expect(html).not.toContain("progressbar");
   });
 
+  test("says that the history of Spending stays here, and how to keep it, by the name of its button, in each language", () => {
+    expect(words(drawn())).toContain("The history of Spending stays here: it is not in the file. To keep it, open Spending and save it with \"Export (CSV)\".");
+    for (const locale of LOCALES) {
+      const html = words(drawn(locale));
+      expect(html).toContain(translate(locale, "settings.export.spending", {
+        page: translate(locale, "spending.title"), button: translate(locale, "spending.export"),
+      }).replace(/\s+/g, " "));
+      expect(html).toContain(translate(locale, "spending.export"));
+    }
+  });
+
   test("while it reads, says how far it is in a bar, and to the region that speaks only that it reads", () => {
     const html = reading({ done: 3, total: 12 });
     expect(spoken(html)).toBe("Reading…");

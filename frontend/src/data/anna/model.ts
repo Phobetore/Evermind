@@ -29,10 +29,12 @@ export const REPLY_CEILING_MAX = HOST_WINDOW / 2;
 /** What the engine leaves of a model's window beside a prompt. */
 export const CONTEXT_MARGIN = 128;
 
+/** What the engine counts a prompt to be. */
+export const promptTokens = (payload: { system: string; messages: { content?: string | null }[] }): number =>
+  payload.messages.reduce((sum, m) => sum + estimateTokens(m.content || ""), estimateTokens(payload.system));
+
 /** What that window leaves an answer beside its prompt, as the server counts it. */
-export const windowLeft = (payload: { system: string; messages: { content?: string | null }[] }): number =>
-  HOST_WINDOW - CONTEXT_MARGIN
-  - payload.messages.reduce((sum, m) => sum + estimateTokens(m.content || ""), estimateTokens(payload.system));
+export const windowLeft = (payload: Parameters<typeof promptTokens>[0]): number => HOST_WINDOW - CONTEXT_MARGIN - promptTokens(payload);
 
 /** What a reply of the host's model is given under a way's room (null: left to the model),
  *  decided once for the turn and for what a conversation is said to read: the max tokens the
@@ -87,6 +89,9 @@ export const QUIET_MS = 120_000;
  *  no frame of one says that it does, and the room it thinks in, COMPLETE_MAX, takes a slow model
  *  some thirty tokens a second to fill. */
 export const THINKING_MS = 300_000;
+/** A run the host knows nothing of, its own call not answered yet, is asked of once more this much later: the
+ *  call may still be on its way, as one a phone slept on, and have been passed by this one. */
+export const HELD_RUN_MS = 3_000;
 /** One page of frames every three seconds: twenty a minute, under the thirty the platform allows
  *  each person, which every window of theirs shares. */
 export const FRAMES_EVERY_MS = 3_000;
@@ -188,7 +193,7 @@ const failed = (kind: string, cause?: unknown) =>
 
 /** The host's code on an error or a frame, in lower case and without its `APP_`, or null when it
  *  has none: its `code`, its `errorCode`, or a name the platform gave it. */
-function codeOf(error: unknown): string | null {
+export function codeOf(error: unknown): string | null {
   if (error === null || typeof error !== "object") return null;
   const e = error as { code?: unknown; errorCode?: unknown; name?: unknown };
   const named = [e.code, e.errorCode].find((field) => typeof field === "string" && field) as string | undefined;
@@ -218,7 +223,8 @@ const NO_SESSION = ["permission_denied", "not_implemented"];
 
 const hint = (model: string | undefined) => ({ hints: [{ name: model ?? DEFAULT_MODEL }] });
 
-const count = (value: unknown) => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null);
+/** A count the host or a server says: a whole number, 0 or more. */
+export const count = (value: unknown) => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null);
 
 /** Waits `ms`, or less if the reader stops. */
 function wait(ms: number, signal: AbortSignal): Promise<void> {
@@ -328,7 +334,8 @@ class Reading {
   end(): ModelEvent {
     const text = this.text.length >= this.shown.length ? this.text : this.shown;
     const why = text === "" ? unwritten({ text, thought: 0, stop: this.stop }) : null;
-    return why ? { type: "failed", error: why } : { type: "done", stop: this.stop, usage: this.usage, model: this.model };
+    const said = { stop: this.stop, usage: this.usage, model: this.model };
+    return why ? { type: "failed", error: why, ...said } : { type: "done", ...said };
   }
 }
 
@@ -359,6 +366,8 @@ export async function* runTurn(a: {
   let lastFrame = sentAt;
   /** Whether the host has said anything of this run: from then on it has it, and writes it. */
   let heard = false;
+  /** Whether it was left with its own call not answered at all: neither by a frame, nor by an error. */
+  let unanswered = false;
   let woken = () => {};
   const back = new Promise<"back">((resolve) => (woken = () => resolve("back")));
   linkWatch.add(woken);
@@ -391,7 +400,10 @@ export async function* runTurn(a: {
       // Quiet for too long, the link back, or a stream that ended without its end: read it back.
       // The SDK is taken to hand its end frame to this loop, which was never measured: if it only
       // ended the loop, every turn would be read back once here, a status and its frames again.
-      if (next === "quiet" || next === "back" || next.done) break;
+      if (next === "quiet" || next === "back" || next.done) {
+        unanswered = !heard && (next === "quiet" || next === "back");
+        break;
+      }
       heard = true;
       lastFrame = host.mono();
       const said = reading.take(next.value);
@@ -413,15 +425,16 @@ export async function* runTurn(a: {
     void frames.return?.()?.catch(() => {});
   }
   if (a.signal.aborted) return;
-  yield* replay({ session: a.session, runId: a.runId, streamId: reading.streamId ?? turn.streamId, after: reading.text, signal: a.signal });
+  yield* replay({ session: a.session, runId: a.runId, streamId: reading.streamId ?? turn.streamId, after: reading.text, signal: a.signal, unanswered });
 }
 
 /** A turn already sent, read back: its status, then its frames page after page, then the
  *  session's history once the frames are gone. `after`: the text of this turn already given, of
  *  which nothing comes again. `resumed`: read by a page that did not send it, for which a run the
- *  host never had was lost with the window that was sending it. Nothing is ever sent again. */
+ *  host never had was lost with the window that was sending it. `unanswered`: the call that sent it, by
+ *  this page, has had no answer yet, and may still be on its way. Nothing is ever sent again. */
 export async function* replay(a: {
-  session: string | null; runId: string; streamId: string | null; after: string; signal: AbortSignal; resumed?: boolean;
+  session: string | null; runId: string; streamId: string | null; after: string; signal: AbortSignal; resumed?: boolean; unanswered?: boolean;
 }): AsyncGenerator<ModelEvent> {
   // A reply written by a plain stream lives only in the page that read it.
   if (a.session === null) {
@@ -431,6 +444,7 @@ export async function* replay(a: {
   const host = await connect();
   const session = a.session;
   let status: RunState | null = null;
+  let onItsWay = a.unanswered === true;
   for (;;) {
     if (a.signal.aborted) return;
     try {
@@ -443,6 +457,11 @@ export async function* replay(a: {
       const code = codeOf(error);
       // The host does not know this run, its session alive: it never left the page that sent it.
       if (code === "not_found") {
+        if (onItsWay) {
+          onItsWay = false;
+          await wait(HELD_RUN_MS, a.signal);
+          continue;
+        }
         yield { type: "failed", error: failed(a.resumed ? "window_closed" : "model_connection_lost", error) };
         return;
       }
@@ -564,6 +583,31 @@ async function* fromHistory(host: AnnaHost, session: string, after: string, sign
     }
     yield { type: "done", stop: null, usage: NO_USAGE, model: null };
     return;
+  }
+}
+
+/** Between two asks of how a run stands, when the first was not answered. */
+const ASK_AGAIN_MS = 1_000;
+
+/** What is known of whether the host had a run: it `had` it, it `never` had it, its session is `closed`, by a page that
+ *  ended its turn or by the host long after its window, or `nothing`. */
+export type Had = "had" | "never" | "closed" | "nothing";
+
+/** What the host says of it with a refusal, by its code. */
+export const hadBy = (code: string | null): Had => (code === "not_found" ? "never" : code === "session_revoked" ? "closed" : "nothing");
+
+/** Asks the host whether it had a run: again while its answer is lost, until `gone` says that nobody waits for it.
+ *  Never fails. */
+export async function hadRun(session: string, runId: string, gone: () => boolean): Promise<Had> {
+  for (;;) {
+    try {
+      await (await connect()).agent.runStatus({ app_session_uuid: session, run_id: runId });
+      return "had";
+    } catch (error) {
+      if (!passing(error)) return hadBy(codeOf(error));
+    }
+    await new Promise((resolve) => setTimeout(resolve, ASK_AGAIN_MS));
+    if (gone()) return "nothing";
   }
 }
 

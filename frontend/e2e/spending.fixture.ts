@@ -33,7 +33,7 @@ export function nothing(): Spending {
   return {
     since: instant(dayBefore(0)), currency: "USD", total: 0, model_total: null, previous: { cost: 0, unpriced_calls: 0 }, calls: 0,
     sources: NO_SOURCES, outside_replies: { cost: 0, calls: 0, unpriced_calls: 0, free_calls: 0 }, uses: [],
-    series: { step: "day", points: Array.from({ length: 30 }, (_, i) => [dayBefore(29 - i), 0, 0]) },
+    series: { step: "day", points: Array.from({ length: 30 }, (_, i) => [dayBefore(29 - i), 0, 0, 0]) },
     models: [], free: [], cards: [], cards_rest: null, conversations: [], conversations_rest: null,
     unpriced: { calls: 0, tokens_in: 0, tokens_out: 0 },
   };
@@ -56,7 +56,7 @@ export function month(): Spending {
     ],
     series: {
       step: "day",
-      points: Array.from({ length: 30 }, (_, i) => [dayBefore(29 - i), Math.round(i * 100) / 10_000 + 0.01, 0.005]),
+      points: Array.from({ length: 30 }, (_, i) => [dayBefore(29 - i), Math.round(i * 100) / 10_000 + 0.01, 0.005, 0]),
     },
     models: [
       ["ai-sylve", "Sylve Mini", "OpenRouter", 1.43, 0, null, 120, 100, 500000, 40000, 0, false],
@@ -90,8 +90,8 @@ export function month(): Spending {
  *  the rest in one line each. */
 export function year(): Spending {
   const base = month();
-  const weeks = Array.from({ length: 53 }, (_, i) => [dayBefore((52 - i) * 7), 0.4 + (i % 7) / 10, 0.1] as
-    [string, number, number]);
+  const weeks = Array.from({ length: 53 }, (_, i) => [dayBefore((52 - i) * 7), 0.4 + (i % 7) / 10, 0.1, 0] as
+    [string, number, number, number]);
   const names = ["Serana", "Corvin", "Maelis", "Ondine", "Tarik"];
   return {
     ...base,

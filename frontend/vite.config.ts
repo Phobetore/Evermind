@@ -130,9 +130,29 @@ function brotliCopies(): Plugin {
   };
 }
 
+type Words = { [key: string]: string | Words };
+
+/** A language file without the sentences the browser edition says in its own words (`<key>@anna`), each
+ *  other as it is. */
+export function withoutAnnaWords<T extends object>(words: T): T {
+  return Object.fromEntries(Object.entries(words as Words)
+    .filter(([key]) => !key.endsWith("@anna"))
+    .map(([key, said]) => [key, typeof said === "object" ? withoutAnnaWords(said) : said])) as T;
+}
+
+/** The language files of the self-hosted edition, which never reads a sentence of the browser edition's own
+ *  (src/i18n/variant.ts): they are left out of its bundle as each file is read. */
+const LANGUAGE_FILE = /[\\/]src[\\/]i18n[\\/]locales[\\/][a-z]+\.json$/;
+const annaWordsLeftOut: Plugin = {
+  name: "evermind-anna-words-left-out",
+  // Before the file is a module: Vite's own JSON plugin comes after.
+  enforce: "pre",
+  transform: (code, id) => (LANGUAGE_FILE.test(id) ? { code: JSON.stringify(withoutAnnaWords(JSON.parse(code) as Words)), map: null } : null),
+};
+
 /** What each edition adds to the build beyond React and Tailwind. Both open on the same first screen. */
 export function editionPlugins(anna: boolean): Plugin[] {
-  return [firstScreenFirst, ...(anna ? [withoutShellTags, withoutIconFiles(), underPlatformPolicy()] : [brotliCopies()])];
+  return [firstScreenFirst, ...(anna ? [withoutShellTags, withoutIconFiles(), underPlatformPolicy()] : [brotliCopies(), annaWordsLeftOut])];
 }
 
 export default defineConfig(({ mode }) => {
@@ -159,9 +179,12 @@ export default defineConfig(({ mode }) => {
     // The app is one file, but for what draws a card's presentation, fetched when one is shown:
     // nothing else can go missing on a weak link, or after an update while a page is still open.
     // A browser fetches it once for a version, since the server calls it immutable. Vite advises
-    // splitting past 500 kB; this is the size at which the question is asked again. At 3.14.0 the
-    // file weighs 1,258 kB, and 1,530 kB in the browser edition, 363 kB of each the four languages.
-    build: { chunkSizeWarningLimit: anna ? 1600 : 1300 },
+    // splitting past 500 kB; this is the size at which the question is asked again. At 3.14.0, with
+    // Spending in the browser edition, the file weighs 1,253 kB here, 1,595 kB in the browser edition
+    // and 1,630 kB in its probe, which adds a page of its own; 363 kB of each are the four languages.
+    // The edition and its probe are asked again at 1,700 kB: Spending took the probe past 1,600, and
+    // a second file is one more that a phone on a weak link can fail to fetch.
+    build: { chunkSizeWarningLimit: anna ? 1700 : 1300 },
     // Development only: the interface on PORT, and the API it calls on the
     // backend's own port behind it, so the browser still sees a single origin.
     server: {

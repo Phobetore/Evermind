@@ -17,13 +17,13 @@ export const GLANCE_MS = 5_000;
 
 export type Outcome = Extract<TurnState, { running: false }>["outcome"];
 
-/** What a turn's end hands the page, when it carries it. */
-export type Ended = { glance: Outlook["current"] | null; spent: SpentTotal | null };
+/** What a turn's end hands the page, when it carries it. `seen`: the page saw the turn run. */
+export type Ended = { seen: boolean; glance: Outlook["current"] | null; spent: SpentTotal | null };
 
 /** Only for a turn this page saw run: one found over, as the page opens or its answer lost, may
  *  have ended before a way was changed elsewhere, which changes no revision. */
 export function endOf(state: Extract<TurnState, { running: false }>, sawItRun: boolean): Ended {
-  return sawItRun ? { glance: state.glance ?? null, spent: state.spent ?? null } : { glance: null, spent: null };
+  return sawItRun ? { seen: true, glance: state.glance ?? null, spent: state.spent ?? null } : { seen: false, glance: null, spent: null };
 }
 
 /** Whether how a turn ended is said on this page: where it was asked for, which is where the person

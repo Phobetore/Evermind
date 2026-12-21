@@ -43,12 +43,22 @@ export type TurnRecord = {
   /** Asked again under a ceiling that leaves its model room to reason, after a refusal for its price:
    *  thinking alone, it would be asked the same at each try, and paid for. */
   capped?: boolean;
+  /** When this ask left and the day it was on its device, which ask of its turn it is, and what its prompt
+   *  was counted to be: what a page that takes the turn over ends the line of its call by. Absent until its
+   *  session is kept, and from a root written before calls left one. */
+  asked?: Asked;
   beat: number;
   page: string;
   window: string;
 };
+export type Asked = { at: string; day: string; attempt: number; tokens_in: number };
 /** `last`: how the last turn ended, with the message it left as it was when nothing of it was kept. */
-export type TurnRoot = { turn: TurnRecord | null; last: (TurnFailure & { mode: TurnMode; unwritten?: string | null }) | null };
+export type TurnRoot = {
+  turn: TurnRecord | null; last: (TurnFailure & { mode: TurnMode; unwritten?: string | null }) | null;
+  /** The runs of its last turns that the host never had: as it told a page that took one over (`neverHad`), or as the
+   *  page that was to send one knew (`release`). */
+  never?: string[];
+};
 
 /** A turn whose root was written less than this ago, by the server's clock, is alive. A page can
  *  stay quiet this long and live: a slow model's first word, a prompt slow to go up a phone's link. */
@@ -86,6 +96,16 @@ const isTextOrNull = (value: unknown) => value === null || isText(value);
 const isPlaceOrNull = (value: unknown) => value === null || Number.isInteger(value);
 const isMode = (value: unknown) => value === "send" || value === "regenerate" || value === "continue";
 
+const isCount = (value: unknown) => Number.isInteger(value) && (value as number) >= 0;
+
+/** Whether a page can end the line of a call by what its root says of when it left: the day is written as the
+ *  keys name theirs, in the years an app like this one is used in, and is that of the instant, as far as any
+ *  device's is from it. A line is looked for day after day from its own to today. */
+const isAsked = (asked: unknown): asked is Asked =>
+  isObject(asked) && /^20\d\d-\d\d-\d\d$/.test(String(asked.day)) && isText(asked.at)
+  && Math.abs(Date.parse(String(asked.day)) - Date.parse(String(asked.at))) < 2 * 86_400_000
+  && isCount(asked.attempt) && isCount(asked.tokens_in);
+
 /** Whether this is a turn as this edition reads one, each of its fields. */
 function isTurn(turn: unknown): turn is TurnRecord {
   if (!isObject(turn)) return false;
@@ -108,12 +128,19 @@ const isEnd = (last: unknown): last is NonNullable<TurnRoot["last"]> =>
 
 /** The root with what it holds that can be read: a turn written by hand or broken is no turn, and
  *  the next one is written in its place, as an end that cannot be read is none. The story beside it is
- *  whole, and opens. */
+ *  whole, and opens. `asked` serves the line of its call alone: broken, it goes, and the turn stays. */
 export function sound(root: TurnRoot): TurnRoot {
-  const turn = root.turn === null || isTurn(root.turn);
-  const last = root.last === null || isEnd(root.last);
-  return turn && last ? root : { turn: turn ? root.turn : null, last: last ? root.last : null };
+  let turn = isTurn(root.turn) ? root.turn : null;
+  const last = isEnd(root.last) ? root.last : null;
+  if (turn?.asked !== undefined && !isAsked(turn.asked)) {
+    const { asked, ...rest } = turn;
+    void asked;
+    turn = rest;
+  }
+  return turn === root.turn && last === root.last ? root : { ...root, turn, last };
 }
+
+const neverIn = ({ never }: TurnRoot): string[] => (Array.isArray(never) ? never.filter(isText) : []);
 
 const notFound = () =>
   new DataError("Conversation not found.", { kind: "not_found", resource: "conversation", status: 404 });
@@ -147,7 +174,7 @@ export async function claim(id: string, record: TurnRecord): Promise<{ claimed: 
       running = turn;
       return undefined;
     }
-    return { turn: record, last: null };
+    return { ...now, turn: record, last: null };
   }, { meta });
   if (running) return { claimed: false, running };
   if (!done.changed) throw notFound();
@@ -165,7 +192,8 @@ export async function beat(
   id: string,
   runId: string,
   change: Partial<Pick<
-    TurnRecord, "partial" | "seconds" | "thinking" | "stream_id" | "session" | "base" | "names" | "cut_at" | "run_id" | "capped" | "placed"
+    TurnRecord,
+    "partial" | "seconds" | "thinking" | "stream_id" | "session" | "base" | "names" | "cut_at" | "run_id" | "capped" | "placed" | "asked"
   >>,
 ): Promise<"kept" | "lost" | "ended" | "gone" | "full"> {
   let out = "kept" as "kept" | "lost" | "ended" | "gone";
@@ -279,21 +307,42 @@ export async function telling(id: string, runId: string, last: TurnRoot["last"])
   return ok;
 }
 
-/** Ends the turn `runId` in the root, with how it ended. False when the root no longer names it. */
-export async function release(id: string, runId: string, last: TurnRoot["last"]): Promise<boolean> {
+/** How many runs a root keeps that the host never had: those of its last turns. */
+const NEVER_MOST = 4;
+
+const never = (root: TurnRoot, runId: string): Required<Pick<TurnRoot, "never">> =>
+  ({ never: [...neverIn(root).filter((run) => run !== runId), runId].slice(-NEVER_MOST) });
+
+/** Ends the turn `runId` in the root, with how it ended; `unsent`, its page never sent it. False when the root no
+ *  longer names it. */
+export async function release(id: string, runId: string, last: TurnRoot["last"], unsent = false): Promise<boolean> {
   let ok = false;
   try {
     await kv.update<TurnRoot>(keys.turn(id), (now) => {
       ok = false;
       if (!now || !now.turn || now.turn.run_id !== runId) return undefined;
       ok = true;
-      return { turn: null, last };
+      return { ...now, turn: null, last, ...(unsent ? never(now, runId) : {}) };
     }, { meta });
   } catch (error) {
     if (kindOf(error) === "not_found") return false;
     throw error;
   }
   return ok;
+}
+
+/** Notes that the host told this page it never had `runId`, whose turn it took over: one that had the turn before it,
+ *  and wakes once the session is closed, could not be told any more. Not beside the turn of another run: its root would
+ *  move, which says that its page lives. */
+export const neverHad = (id: string, runId: string): Promise<unknown> =>
+  kv.update<TurnRoot>(keys.turn(id), (now) => (now && (now.turn?.run_id ?? runId) === runId ? { ...now, ...never(now, runId) } : undefined), { meta });
+
+/** What the root of a conversation says of a run once its turn was let go: that the host never had it (`none`);
+ *  nothing (`there`); or it is `gone`, with its conversation. `mine`: this page let the turn go itself. No other had it
+ *  after it, which is all that a root gone since leaves unknown. */
+export async function became(id: string, runId: string, mine: boolean): Promise<"none" | "gone" | "there"> {
+  const got = await kv.readListed<TurnRoot>(keys.turn(id));
+  return !got ? (mine ? "there" : "gone") : neverIn(got.value).includes(runId) ? "none" : "there";
 }
 
 /** The conversations whose root names a turn under way, by one listing. `gone`: nobody waits for them
