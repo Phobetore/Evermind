@@ -271,6 +271,13 @@ export function useTurn(
           }
           setOutcome(null);
           text.set(state.text);
+          // Another reply than the one shown, begun since that one ended: a stop asked of the one
+          // before is not asked of it. The "" of a turn just begun here is the same turn, its id not
+          // known yet.
+          if (shown.current.writing !== "" && state.message_id !== shown.current.writing) {
+            stopAsked.current = false;
+            setStopping(false);
+          }
           shown.current.writing = state.message_id;
           setWriting(state.message_id);
           setThinking(state.thinking === true);

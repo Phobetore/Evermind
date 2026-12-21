@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { conversationWithReply, inLocale, misfits, rootAt, stopTurn, t } from "./fixtures";
+import { API } from "../playwright.config";
+import { conversationWithReply, inLocale, misfits, rootAt, stopTurn, t, turnRunning } from "./fixtures";
 
 /**
  * A stop the server is slow to hear, as from a phone whose computer has its database busy: from the
@@ -91,6 +92,38 @@ test("a second tap on a stop not yet heard asks nothing more, and nothing is sen
   expect(stops.asked(), "the second tap asked for the stop again").toBe(1);
   expect(sent, "a message was sent while the stop was asked").toEqual([]);
   await expect(box).toHaveValue(/And now\?/);
+});
+
+test("a stop is not held against a reply begun elsewhere before the page looked again", async ({ page, request }) => {
+  const id = await writing(page, request);
+  const stops = await slowStops(page, id);
+  // What the page asks of how the reply stands waits, while another device ends this reply and
+  // asks for the next: the page next reads a reply running, another one.
+  let holding = false;
+  const reads: Route[] = [];
+  await page.route(`**/api/conversations/${id}/turn`, (route) => {
+    if (holding && route.request().method() === "GET") reads.push(route);
+    else return route.fallback();
+  });
+  holding = true;
+  await stopOf(page).click();
+  await expect(stoppingOf(page)).toBeVisible();
+
+  await stopTurn(request, id);
+  void request.post(`${API}/api/chat`, {
+    data: { conversation_id: id, mode: "send", content: "From the other device.", message_mode: "say" },
+  });
+  await expect.poll(() => turnRunning(request, id)).toBe(true);
+  holding = false;
+  for (const route of reads.splice(0)) await route.fallback();
+  await stops.hear();
+
+  await expect(stopOf(page), "the stop asked of the reply before is held against this one").toBeVisible();
+  await expect(stoppingOf(page)).toHaveCount(0);
+  await stopOf(page).click();
+  await expect.poll(stops.asked, { message: "a tap on Stop was ignored" }).toBe(2);
+  await stops.hear();
+  await stopTurn(request, id);
 });
 
 for (const locale of ["en", "fr", "de", "es"]) {
