@@ -1463,6 +1463,19 @@ describe("what a clear, a forget and a claim write", () => {
     },
   );
 
+  test("a call taken over, its line never put down, is written though a clear of the days before its own was noted since its page was last heard of", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    // Its page went before anything of it landed.
+    const line = begun("w");
+    const alive = Date.now() + 5_000;
+    vi.setSystemTime(Date.now() + 60_000);
+    await (await openPage(store)).spend.clear(line.day);
+    vi.setSystemTime(Date.now() + 60_000);
+    await (await openPage(store)).spend.end(over(line, { outcome: "stopped" }), { over: true, alive });
+    expect(lineIn(await kept(store), "w").map(({ outcome }) => outcome)).toEqual(["stopped"]);
+  });
+
   test.each([-90_000, -2 * HOUR, -48 * HOUR])("a call of a device %i ms behind, begun after everything was cleared, its line never put down, is written by the page that takes it over", async (skew) => {
     fakeClock();
     const store = new FakeStore();
