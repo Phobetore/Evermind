@@ -149,7 +149,7 @@ const KEYS: Kept<keyof typeof keys> = {
 /** The start of the keys that stay, as the page names them. */
 const STAYING: Partial<Record<keyof typeof keys, string>> = {
   schema: "meta/…", clock: "meta/…", swept: "meta/…", device: "dev/all", turn: "t/…", turnStop: "t/…", assist: "t/assist/…",
-  assistStop: "t/assist/…", assistPart: "ta/…", hostModel: "hm/…", spending: "meta/…", spendDay: "spend/…",
+  assistStop: "t/assist/…", assistPart: "ta/…", hostModel: "hm/…", spending: "meta/spending", spendDay: "spend/…",
 };
 
 /** The root of `set/app`, then the settings among its `values`. */
