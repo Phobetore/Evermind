@@ -397,6 +397,18 @@ describe("a pass asked for", () => {
     expect((await c.a.data.conversations.get(c.id)).memory_error).toBeNull();
   });
 
+  test("a pass that fails for a reason of no kind is kept in plain words, and its own words go to the console", async () => {
+    const { bodyOf } = await import("./pass");
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(bodyOf(new Error("database is locked"), "extract"))
+        .toEqual({ error: "The memory task failed.", kind: "internal", operation: "extract" });
+      expect(said.mock.calls.flat().map(String).join(" ")).toContain("database is locked");
+    } finally {
+      said.mockRestore();
+    }
+  });
+
   test("a fact changed in another window while the model read refuses the pass, and keeps the person's words", async () => {
     const c = await scene(3);
     c.store.model.queue("complete", pass(["First."]));
