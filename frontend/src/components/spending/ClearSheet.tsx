@@ -116,7 +116,7 @@ export function ClearSheet({ onClose, onCleared }: { onClose(): void; onCleared(
   const oneDay = !!shown?.first && !!shown.last && sameDay(shown.first, shown.last);
   const said = !chosen ? t("spending.clear.choose")
     : !shown ? ""
-      : shown.calls === 0 ? t("spending.clear.none")
+      : shown.calls === 0 ? t(what === "all" ? "spending.clear.nothing" : "spending.clear.none")
         : shown.calls > 1 && oneDay
           ? t("spending.clear.countSameDay", { count: shown.calls, first: dayMonth(shown.first ?? "", locale) })
           : t("spending.clear.count", {

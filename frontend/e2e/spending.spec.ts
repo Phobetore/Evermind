@@ -477,6 +477,25 @@ test("clearing needs a choice and says what goes", async ({ page }) => {
   expect(await page.evaluate(() => [window.scrollY, document.querySelector("main")?.scrollTop ?? 0])).toEqual([0, 0]);
 });
 
+test("a history with nothing in it says so of everything, and of what came before a day", async ({ page }) => {
+  await answerSpending(page);
+  await page.route("**/api/spending**", async (route) => {
+    const url = new URL(route.request().url());
+    if (route.request().method() !== "DELETE" || url.searchParams.get("dry_run") !== "1") return route.fallback();
+    await route.fulfill({ contentType: "application/json", body: JSON.stringify({ calls: 0, first: null, last: null }) });
+  });
+  await page.goto("/#/spending");
+  await expect(total(page)).toBeVisible();
+  await page.getByRole("button", { name: "Clear the history…" }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("radio", { name: "Everything" }).check();
+  await expect(sheet).toContainText("Nothing to clear.");
+  await expect(sheet).not.toContainText("before this date");
+  await sheet.getByRole("radio", { name: "Before" }).check();
+  await sheet.locator("input[type=date]").fill(`${new Date().getFullYear()}-12-15`);
+  await expect(sheet).toContainText("Nothing to clear before this date.");
+});
+
 test.describe("on a device in Paris", () => {
   test.use({ timezoneId: "Europe/Paris" });
 

@@ -1460,7 +1460,7 @@
     "how": {
       "title": "Wie gezählt wird",
       "text": "Ein Aufruf: eine Anfrage von Evermind an eine KI (eine Antwort, eine Zusammenfassung für das Gedächtnis, ein Kartenentwurf). Diese Beträge sind das, was jeder Dienst nach eigener Angabe für Ihre Aufrufe abgebucht hat, oder was Evermind mit seinem Preis berechnet, wenn er nichts angibt. Was Sie bezahlt haben, kann abweichen: Gebühren des Dienstes beim Kauf von Guthaben, Rundungen, abgebrochene Antworten ohne Preisangabe, KIs ohne Preis und alles, was derselbe Schlüssel außerhalb von Evermind getan hat. Bei OpenRouter vergleichen Sie mit der Aktivitätsseite, nicht mit Ihren Guthabenkäufen.",
-      "text@anna": "Ein Aufruf: eine Anfrage von Evermind an ein Modell von Anna (eine Antwort, eine Zusammen\u00adfassung für das Gedächtnis, ein Kartenentwurf). Der Betrag ist die Energy, die Anna nach eigener Angabe abgebucht hat; sagt Anna es nicht, wie bei einer Antwort, rechnet Evermind das Gelesene und Geschriebene zum Preis, den Annas Liste diesem Modell gibt. Was abgebucht wurde, kann abweichen: was Anna einer Antwort hinzufügt, Rundungen, abgebrochene Antworten und was Ihre anderen Anna-Apps verbraucht haben. Vergleichen Sie mit Ihrem Energy-Guthaben in Anna."
+      "text@anna": "Ein Aufruf: eine Anfrage von Evermind an ein Modell von Anna (eine Antwort, eine Zusammen\u00adfassung für das Gedächtnis, ein Kartenentwurf). Der Betrag ist die Energy, die Anna nach eigener Angabe abgebucht hat; sagt Anna es nicht, wie bei einer Antwort, rechnet Evermind das Gelesene und Geschriebene zum Preis, den Annas Liste diesem Modell gibt (ein Modell, das nicht auf dieser Liste steht, bleibt ohne Betrag). Was abgebucht wurde, kann abweichen: was Anna einer Antwort hinzufügt, Rundungen, abgebrochene Antworten und was Ihre anderen Anna-Apps verbraucht haben. Vergleichen Sie mit Ihrem Energy-Guthaben in Anna."
     },
     "export": "Exportieren (CSV)",
     "exported": "Datei gespeichert: {name}. Sie lässt sich in einer Tabellenkalkulation öffnen; die Uhrzeiten sind die dieses Geräts.",
@@ -1477,6 +1477,7 @@
       "countSameDay": "{count:grouped} Aufrufe, alle vom {first}. Das lässt sich nicht rückgängig machen. Ihre Unterhaltungen und Ihre KIs bleiben, wie sie sind.",
       "countSameDay@anna": "{count:grouped} Aufrufe, alle vom {first}. Das lässt sich nicht rückgängig machen. Ihre Unterhaltungen und Ihre Charaktere bleiben, wie sie sind.",
       "none": "Vor diesem Datum gibt es nichts zu löschen.",
+      "nothing": "Es gibt nichts zu löschen.",
       "confirm": "Löschen",
       "partly": "Der Verlauf wurde nicht vollständig gelöscht."
     },

@@ -1460,7 +1460,7 @@
     "how": {
       "title": "How it is counted",
       "text": "A call: one request from Evermind to an AI (a reply, a summary for the memory, a draft card). These amounts are what each service says it charged for your calls, or what Evermind computes with its price when it says nothing. What you paid can differ: the fee a service takes when you buy credits, rounding, stopped replies it gave no price for, AIs without a price, and whatever the same key did outside Evermind. On OpenRouter, compare with its activity page, not with your credit purchases.",
-      "text@anna": "A call: one request from Evermind to one of Anna's models (a reply, a summary for the memory, a draft card). The amount is the Energy Anna says it took; when it does not say, as for a reply, Evermind counts what the model read and wrote at the price Anna's list gives that model. What was taken can differ: what Anna adds to a reply, rounding, stopped replies, and what your other Anna apps spent. Compare with your Energy balance in Anna."
+      "text@anna": "A call: one request from Evermind to one of Anna's models (a reply, a summary for the memory, a draft card). The amount is the Energy Anna says it took; when it does not say, as for a reply, Evermind counts what the model read and wrote at the price Anna's list gives that model (a model missing from that list stays without an amount). What was taken can differ: what Anna adds to a reply, rounding, stopped replies, and what your other Anna apps spent. Compare with your Energy balance in Anna."
     },
     "export": "Export (CSV)",
     "exported": "File saved: {name}. It opens in a spreadsheet; the times are this device's.",
@@ -1477,6 +1477,7 @@
       "countSameDay": "{count:grouped} calls, all on {first}. This cannot be undone. Your conversations and your AIs stay as they are.",
       "countSameDay@anna": "{count:grouped} calls, all on {first}. This cannot be undone. Your conversations and your characters stay as they are.",
       "none": "Nothing to clear before this date.",
+      "nothing": "Nothing to clear.",
       "confirm": "Clear",
       "partly": "The history was not cleared entirely."
     },
