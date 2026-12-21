@@ -72,10 +72,11 @@ describe("an error the server named", () => {
   });
 
   // What failed inside Evermind is a line of its database or of its code, in English: it is in the
-  // server's log, never on the page.
+  // server's log, never on the page. One sentence: the banner it stands in offers to try again.
   test.each(["en", "fr", "de", "es"] as const)("an internal error says not a word of what failed, in %s", (locale) => {
     const say = (k: string, vars?: Record<string, string | number>) => translate(locale, k, vars);
     const plain = translate(locale, "errors.internal");
+    expect(plain).toMatch(/^[^.]+\.$/);
     const outcome = describeFailure({ kind: "internal", message: "database is locked" }, say);
     const refusal = describeError(new DataError("database is locked", { kind: "internal", status: 500 }), say);
     for (const said of [outcome, refusal]) {
