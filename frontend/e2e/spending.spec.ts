@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { API } from "../playwright.config";
 import { MOCK, MOCK_ROOT, chat, forgetServices, inLocale, makeCharacter, misfits, rootAt, t } from "./fixtures";
@@ -160,6 +160,38 @@ test("the five periods are in sight at 390 and at a 32 px root", async ({ page }
     }
     await fits(page);
   }
+});
+
+/** How far the words of an element run past its own box, or the box past the one it is in, in px. */
+const runsOut = (element: Locator) => element.evaluate((el) => {
+  const box = el.getBoundingClientRect();
+  let right = box.right;
+  const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    for (const r of range.getClientRects()) right = Math.max(right, r.right);
+  }
+  const room = el.parentElement!.getBoundingClientRect();
+  return Math.round(Math.max(right - box.right, box.right - room.right));
+});
+
+test("in German, what went outside replies and how it is counted fit 320 px at a 32 px root", async ({ page }) => {
+  await inLocale(page, "de");
+  await rootIs32(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await answerSpending(page);
+  await page.goto("/#/spending");
+  await expect(total(page)).toBeVisible();
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe("32px");
+  const outside = page.locator("[data-outside]");
+  await expect(outside).toContainText("außerhalb der Antworten");
+  expect(await runsOut(outside)).toBeLessThanOrEqual(0);
+  await page.getByText(t("spending.how.title", undefined, "de")).click();
+  const how = page.getByText(/^Ein Aufruf: eine Anfrage von Evermind/);
+  await expect(how).toBeVisible();
+  expect(await runsOut(how)).toBeLessThanOrEqual(0);
+  await fits(page);
 });
 
 for (const [locale, words] of [

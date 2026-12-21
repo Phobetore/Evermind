@@ -369,12 +369,14 @@ function SpendingView() {
             <p data-total className="@container font-display text-4xl font-semibold text-parchment [overflow-wrap:anywhere]">
               <LargeAmount said={money(shown.total, shown.unpriced.calls)} currency={shown.currency} />
             </p>
-            {/* Not drawn when every call outside replies went to a free AI: it would only say nothing. */}
+            {/* Not drawn when every call outside replies went to a free AI: it would only say nothing. A word
+                longer than the screen holds, an amount of many figures or a long German one under the largest
+                text, is broken rather than run past its edge. */}
             {!empty && shown.outside_replies.free_calls < shown.outside_replies.calls && (
               <button
                 type="button"
                 data-outside
-                className="inline-flex min-h-11 items-center self-start text-left text-sm text-mist underline-offset-2 hover:text-parchment hover:underline"
+                className="inline-flex min-h-11 max-w-full items-center self-start text-left text-sm text-mist underline-offset-2 [overflow-wrap:anywhere] hover:text-parchment hover:underline"
                 onClick={() => setCut("use")}
               >
                 <Said>{t("spending.outside", { money: line(shown.outside_replies.cost, shown.outside_replies.unpriced_calls) })}</Said>
