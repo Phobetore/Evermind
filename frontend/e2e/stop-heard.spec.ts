@@ -1,0 +1,115 @@
+import { expect, test, type Page, type Route } from "@playwright/test";
+import { conversationWithReply, inLocale, misfits, rootAt, stopTurn, t } from "./fixtures";
+
+/**
+ * A stop the server is slow to hear, as from a phone whose computer has its database busy: from the
+ * tap until the reply has ended, the button says that the stop is asked, to the eye and to a screen
+ * reader; a second tap asks nothing more, and nothing is sent meanwhile.
+ */
+
+test.use({ viewport: { width: 390, height: 844 } });
+
+const stopOf = (page: Page, locale = "en") =>
+  page.getByRole("button", { name: t("chat.input.stopTitle", undefined, locale), exact: true });
+const stoppingOf = (page: Page, locale = "en") =>
+  page.getByRole("button", { name: t("chat.input.stoppingTitle", undefined, locale), exact: true });
+const sendOf = (page: Page, locale = "en") =>
+  page.getByRole("button", { name: t("chat.input.sendTitle", undefined, locale), exact: true });
+
+/** Holds each stop the page asks for until `hear`, which answers them as the server does once a stop
+ *  is said, without the server hearing them: the reply goes on, as one whose saves wait does. */
+async function slowStops(page: Page, id: string) {
+  const held: Route[] = [];
+  let asked = 0;
+  await page.route(`**/api/conversations/${id}/turn`, (route) => {
+    if (route.request().method() !== "DELETE") return route.continue();
+    asked += 1;
+    held.push(route);
+  });
+  return {
+    asked: () => asked,
+    hear: async () => {
+      for (const route of held.splice(0)) await route.fulfill({ status: 204 });
+    },
+  };
+}
+
+/** A reply still being written, on a page in `locale`. */
+async function writing(page: Page, request: Parameters<typeof conversationWithReply>[0], locale = "en") {
+  const convo = await conversationWithReply(request, { slowly: true });
+  await inLocale(page, locale);
+  await page.goto(`/#/chat/${convo.id}`);
+  await page.locator("textarea").first().fill("Slowly now.");
+  await sendOf(page, locale).click();
+  await expect(stopOf(page, locale)).toBeVisible();
+  return convo.id as string;
+}
+
+test("a stop the server is slow to hear is said on the button until the reply has ended", async ({ page, request }) => {
+  const id = await writing(page, request);
+  const stops = await slowStops(page, id);
+
+  await stopOf(page).click();
+  await expect(stoppingOf(page), "the tap looks ignored").toBeVisible();
+  await expect(stoppingOf(page)).toHaveAttribute("aria-disabled", "true");
+
+  // Heard, but the reply is still being written, as one whose last save waits for the database.
+  const followed = page.waitForResponse(async (r) => r.request().method() === "GET"
+    && new URL(r.url()).pathname.endsWith(`/api/conversations/${id}/turn`)
+    && (await r.json().catch(() => ({}))).running === true);
+  await stops.hear();
+  await followed;
+  await expect(stoppingOf(page), "said until the stop was answered only").toBeVisible();
+
+  await stopTurn(request, id);
+  await expect(sendOf(page)).toBeVisible();
+  await expect(stoppingOf(page)).toHaveCount(0);
+  await expect(stopOf(page)).toHaveCount(0);
+});
+
+test("a second tap on a stop not yet heard asks nothing more, and nothing is sent", { tag: "@desktop" }, async ({ page, request }) => {
+  const id = await writing(page, request);
+  const stops = await slowStops(page, id);
+  const sent: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && new URL(r.url()).pathname.endsWith("/api/chat")) sent.push(r.url());
+  });
+
+  // The same button, whatever it is named by then: a finger taps where it is.
+  const button = await stopOf(page).elementHandle();
+  await button!.click();
+  await expect.poll(stops.asked).toBe(1);
+  await button!.click({ force: true });
+  const box = page.locator("textarea").first();
+  await box.fill("And now?");
+  await box.press("Enter");
+
+  await stops.hear();
+  await stopTurn(request, id);
+  await expect(stopOf(page)).toHaveCount(0);
+  await expect(stoppingOf(page)).toHaveCount(0);
+  expect(stops.asked(), "the second tap asked for the stop again").toBe(1);
+  expect(sent, "a message was sent while the stop was asked").toEqual([]);
+  await expect(box).toHaveValue(/And now\?/);
+});
+
+for (const locale of ["en", "fr", "de", "es"]) {
+  test(`a stop being asked fits a phone, in ${locale}`, async ({ page, request }) => {
+    const id = await writing(page, request, locale);
+    const stops = await slowStops(page, id);
+    await stopOf(page, locale).click();
+    await expect(stoppingOf(page, locale)).toBeVisible();
+    for (const root of ["16px", "32px"]) {
+      await page.evaluate(rootAt, root);
+      for (const size of [{ width: 390, height: 844 }, { width: 320, height: 640 }]) {
+        await page.setViewportSize(size);
+        await expect(stoppingOf(page, locale)).toBeInViewport();
+        const where = `${locale} at ${size.width}, root ${root}`;
+        expect(await misfits(page, "[data-chat-input]", { words: true, syllables: true }), where).toEqual([]);
+      }
+    }
+    await stops.hear();
+    await stopTurn(request, id);
+    await expect(sendOf(page, locale)).toBeVisible();
+  });
+}

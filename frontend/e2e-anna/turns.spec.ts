@@ -63,6 +63,28 @@ test("stop keeps the words that arrived", async ({ page }) => {
   expect(await hostRuns(page)).toBe(1);
 });
 
+test("a stop heard at once never shows it is being asked", async ({ page }) => {
+  const convo = await makeConversation(page);
+  await scriptModel(page, "run", [{ ...slowly(40, 400), afterCancel: 0 }]);
+  await open(page, `/chat/${convo.id}`);
+  await send(page, "Tell me everything.");
+  await expect(newest(page)).toContainText("Word 3.");
+
+  // Every change of the page is looked at: a state shown for one frame is a flicker all the same.
+  await page.evaluate(() => {
+    const look = () => {
+      if (document.querySelector('button[title="Stopping…"], button[aria-label="Stopping…"]')) {
+        (window as { stoppingSeen?: boolean }).stoppingSeen = true;
+      }
+    };
+    new MutationObserver(look).observe(document.body, { subtree: true, childList: true, attributes: true });
+  });
+  await stopButton(page).click();
+  await expect(stopButton(page)).toHaveCount(0);
+  await expect(page.getByTitle("Send", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => (window as { stoppingSeen?: boolean }).stoppingSeen ?? false), "the stop flickered").toBe(false);
+});
+
 test("a reload while a reply is written shows it still coming, then whole", async ({ page }) => {
   const convo = await makeConversation(page);
   await scriptModel(page, "run", [slowly(16, 600)]);

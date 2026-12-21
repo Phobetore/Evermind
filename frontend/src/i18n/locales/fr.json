@@ -349,6 +349,7 @@
       "ghostwriteTitle": "Écrire ma réplique à ma place (modifiable avant envoi)",
       "ghostwriteError": "Impossible d'écrire à votre place.",
       "stopTitle": "Arrêter la génération",
+      "stoppingTitle": "Arrêt en cours…",
       "sendTitle": "Envoyer",
       "hintDefault": "Entrée pour envoyer · Maj+Entrée pour un retour à la ligne · plume\u00a0: l'IA propose votre réplique",
       "draftRestored": "Brouillon restauré",

@@ -349,6 +349,7 @@
       "ghostwriteTitle": "Escribir mi respuesta por mí (editable antes de enviar)",
       "ghostwriteError": "No se ha podido escribir por usted.",
       "stopTitle": "Detener la generación",
+      "stoppingTitle": "Deteniendo…",
       "sendTitle": "Enviar",
       "hintDefault": "Enter para enviar · Mayús+Enter para una nueva línea · pluma: la IA le redacta la respuesta",
       "draftRestored": "Borrador restaurado",

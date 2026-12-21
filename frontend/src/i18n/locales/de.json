@@ -349,6 +349,7 @@
       "ghostwriteTitle": "Meine Antwort für mich schreiben (vor dem Senden bearbeitbar)",
       "ghostwriteError": "Ihre Antwort konnte nicht geschrieben werden.",
       "stopTitle": "Generierung stoppen",
+      "stoppingTitle": "Wird gestoppt…",
       "sendTitle": "Senden",
       "hintDefault": "Enter zum Senden · Umschalt+Enter für eine neue Zeile · Feder: Die KI entwirft Ihre Antwort",
       "draftRestored": "Entwurf wiederhergestellt",

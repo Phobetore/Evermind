@@ -349,6 +349,7 @@
       "ghostwriteTitle": "Write my reply for me (editable before sending)",
       "ghostwriteError": "Could not write your reply for you.",
       "stopTitle": "Stop generation",
+      "stoppingTitle": "Stopping…",
       "sendTitle": "Send",
       "hintDefault": "Enter to send · Shift+Enter for a new line · quill: the AI drafts your reply",
       "draftRestored": "Draft restored",
