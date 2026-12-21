@@ -305,12 +305,122 @@ def test_it_starts_uvicorn_on_the_loopback_with_the_resolved_values(clean_env, u
 def test_the_network_start_lists_the_address_other_devices_use(clean_env, ui_built, monkeypatch, served, capsys, port):
     monkeypatch.setenv("EVERMIND_GATE_PASSWORD", "secret")
     monkeypatch.setattr(launch, "lan_address", lambda: "192.168.1.20")
+    machine_has(monkeypatch, "192.168.1.20")
     assert start(monkeypatch, "--lan", PORT=str(port)) == 0
     assert served[0][1]["host"] == "0.0.0.0"
     assert capsys.readouterr().out == (
         f"Evermind -> http://localhost:{port}\n"
         f"            http://192.168.1.20:{port}  (from the local network)\n"
     )
+
+
+def machine_has(monkeypatch, *addresses: str, error: Exception | None = None) -> None:
+    """What the system answers when asked for the addresses of its own name: one
+    entry per address and per kind of socket, as Linux gives them."""
+    def getaddrinfo(host, port, family=0, *rest):
+        assert (host, port, family) == ("this-pc", None, socket.AF_INET)
+        if error:
+            raise error
+        return [(socket.AF_INET, kind, 0, "", (address, 0))
+                for address in addresses for kind in (socket.SOCK_STREAM, socket.SOCK_DGRAM)]
+    monkeypatch.setattr(socket, "gethostname", lambda: "this-pc")
+    monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
+
+
+def lan_start(monkeypatch, capsys, port, route: str | None) -> str:
+    monkeypatch.setenv("EVERMIND_GATE_PASSWORD", "secret")
+    monkeypatch.setattr(launch, "lan_address", lambda: route)
+    assert start(monkeypatch, "--lan", PORT=str(port)) == 0
+    return capsys.readouterr().out
+
+
+def test_behind_a_vpn_the_other_private_addresses_are_listed_after_the_routes(
+    clean_env, ui_built, monkeypatch, capsys, port
+):
+    # As measured on a PC with a VPN up: the route goes through the VPN's tunnel,
+    # and the address the house can reach is the Ethernet one.
+    machine_has(monkeypatch, "10.8.0.2", "10.0.0.9", "100.64.0.7", "172.20.0.1")
+    assert lan_start(monkeypatch, capsys, port, route="10.8.0.2") == (
+        f"Evermind -> http://localhost:{port}\n"
+        f"            http://10.8.0.2:{port}  (from the local network)\n"
+        f"            If it does not answer, try:\n"
+        f"            http://10.0.0.9:{port}\n"
+        f"            http://100.64.0.7:{port}\n"
+        f"            http://172.20.0.1:{port}\n"
+    )
+
+
+def test_the_other_addresses_come_once_each_in_the_same_order_whatever_the_systems(monkeypatch):
+    machine_has(monkeypatch, "192.168.0.7", "10.0.0.2", "172.31.255.1", "10.0.0.2", "100.64.0.1", "192.168.0.7")
+    assert launch.other_lan_addresses("10.9.9.9") == ["10.0.0.2", "100.64.0.1", "172.31.255.1", "192.168.0.7"]
+    machine_has(monkeypatch, "100.64.0.1", "172.31.255.1", "10.0.0.2", "192.168.0.7")
+    assert launch.other_lan_addresses("10.9.9.9") == ["10.0.0.2", "100.64.0.1", "172.31.255.1", "192.168.0.7"]
+
+
+def test_the_routes_own_address_is_not_listed_again(monkeypatch):
+    machine_has(monkeypatch, "192.168.1.20", "10.0.0.9")
+    assert launch.other_lan_addresses("192.168.1.20") == ["10.0.0.9"]
+
+
+@pytest.mark.parametrize("address", [
+    "127.0.0.1", "127.0.1.1",  # loopback
+    "169.254.12.3",  # link-local: what a network with no server hands out
+    "8.8.8.8", "11.0.0.1", "172.32.0.1", "172.15.255.255", "100.128.0.1", "192.169.0.1",  # public
+    "0.0.0.0",
+])
+def test_an_address_no_device_of_the_house_reaches_is_never_listed(monkeypatch, address):
+    machine_has(monkeypatch, address)
+    assert launch.other_lan_addresses("192.168.1.20") == []
+
+
+def test_with_no_other_address_the_start_prints_what_it_always_did(clean_env, ui_built, monkeypatch, capsys, port):
+    machine_has(monkeypatch, "127.0.1.1", "192.168.1.20", "169.254.3.4")
+    assert lan_start(monkeypatch, capsys, port, route="192.168.1.20") == (
+        f"Evermind -> http://localhost:{port}\n"
+        f"            http://192.168.1.20:{port}  (from the local network)\n"
+    )
+
+
+@pytest.mark.parametrize("error", [
+    OSError(errno.EADDRNOTAVAIL, ""), socket.gaierror(socket.EAI_NONAME, ""),
+    # A computer's name with an accent cannot be put into a DNS query.
+    UnicodeError("label empty or too long"),
+])
+def test_a_system_that_cannot_list_its_addresses_prints_what_it_always_did(
+    clean_env, ui_built, monkeypatch, capsys, port, error
+):
+    machine_has(monkeypatch, error=error)
+    assert lan_start(monkeypatch, capsys, port, route="192.168.1.20") == (
+        f"Evermind -> http://localhost:{port}\n"
+        f"            http://192.168.1.20:{port}  (from the local network)\n"
+    )
+
+
+def test_a_system_with_no_name_prints_what_it_always_did(clean_env, ui_built, monkeypatch, capsys, port):
+    def no_name():
+        raise OSError(errno.EINVAL, "")
+    machine_has(monkeypatch, "10.0.0.9")
+    monkeypatch.setattr(socket, "gethostname", no_name)
+    assert lan_start(monkeypatch, capsys, port, route="192.168.1.20") == (
+        f"Evermind -> http://localhost:{port}\n"
+        f"            http://192.168.1.20:{port}  (from the local network)\n"
+    )
+
+
+def test_with_no_route_the_first_private_address_takes_the_routes_line(clean_env, ui_built, monkeypatch, capsys, port):
+    # A house network with no way out has no default route, and yet a phone reaches it.
+    machine_has(monkeypatch, "192.168.1.20", "10.0.0.9")
+    assert lan_start(monkeypatch, capsys, port, route=None) == (
+        f"Evermind -> http://localhost:{port}\n"
+        f"            http://10.0.0.9:{port}  (from the local network)\n"
+        f"            If it does not answer, try:\n"
+        f"            http://192.168.1.20:{port}\n"
+    )
+
+
+def test_with_no_route_and_no_address_only_the_local_line_is_printed(clean_env, ui_built, monkeypatch, capsys, port):
+    machine_has(monkeypatch, "127.0.0.1")
+    assert lan_start(monkeypatch, capsys, port, route=None) == f"Evermind -> http://localhost:{port}\n"
 
 
 @pytest.mark.parametrize(("bind", "shown"), [("192.168.1.42", "192.168.1.42"), ("::", "localhost"), ("::1", "localhost")])

@@ -1,6 +1,7 @@
 """``python -m app``: start Evermind, the interface and the API on one port."""
 
 import argparse
+import ipaddress
 import os
 import socket
 import sys
@@ -18,6 +19,32 @@ def lan_address() -> str | None:
             return s.getsockname()[0]
     except OSError:
         return None
+
+
+# The ranges a home router, a company network or a private mesh network (which
+# hands out 100.64.0.0/10) give out; nothing in them is reached from the internet.
+PRIVATE_NETWORKS = tuple(ipaddress.IPv4Network(n) for n in (
+    "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10"))
+
+
+def other_lan_addresses(first: str | None) -> list[str]:
+    """The computer's other private addresses, in a fixed order. With a VPN up,
+    the route's address is the tunnel's, which no device of the house reaches:
+    the one that does is among these. Many systems answer their own name with
+    the loopback alone, and then there is none."""
+    try:
+        found = socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)
+    except (OSError, UnicodeError):  # a name with an accent cannot be looked up
+        return []
+    addresses = set()
+    for *_, sockaddr in found:
+        try:
+            address = ipaddress.IPv4Address(sockaddr[0])
+        except ValueError:
+            continue
+        if any(address in network for network in PRIVATE_NETWORKS) and str(address) != first:
+            addresses.add(address)
+    return [str(address) for address in sorted(addresses)]
 
 
 def port_taken(port: int) -> bool:
@@ -86,8 +113,17 @@ def main(argv: list[str] | None = None) -> int:
         if not args.dev:
             shown = "localhost" if local or host in ("0.0.0.0", "::") else host
             print(f"Evermind -> http://{shown}:{port}", flush=True)
-            if host == "0.0.0.0" and (lan := lan_address()):
-                print(f"            http://{lan}:{port}  (from the local network)", flush=True)
+            if host == "0.0.0.0":
+                lan = lan_address()
+                others = other_lan_addresses(lan)
+                if not lan and others:
+                    lan, *others = others
+                if lan:
+                    print(f"            http://{lan}:{port}  (from the local network)", flush=True)
+                if others:
+                    print("            If it does not answer, try:", flush=True)
+                    for other in others:
+                        print(f"            http://{other}:{port}", flush=True)
             if not local and sys.platform == "win32":
                 # Windows drops inbound connections that no rule allows.
                 say(
