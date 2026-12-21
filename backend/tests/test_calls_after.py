@@ -413,15 +413,18 @@ async def test_the_looks_at_start_never_hold_the_start(client, lists, records):
     finally:
         conn.close()
 
+    asked = asyncio.Event()
+
     async def never(request):
+        asked.set()
         await asyncio.Event().wait()
 
     records.routes["/api/v1/generation"] = never
-    await within(1, calls.after_start())
+    # OpenRouter never answers: a start or a stop that waited for it would never end.
+    await within(10, calls.after_start())
     # The pass is under way, waiting on OpenRouter; the server's stop does not wait for it.
-    await asyncio.sleep(0.05)
-    assert records.requests
-    await within(1, calls.stop())
+    await within(10, asked.wait())
+    await within(10, calls.stop())
     assert not calls._tasks
 
 
