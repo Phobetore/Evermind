@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { API } from "../playwright.config";
-import { conversationWithReply, inLocale, misfits, rootAt, stopTurn, t, turnRunning } from "./fixtures";
+import { conversationWithReply, inLocale, misfits, rootAt, stopControl, stopTurn, t, turnRunning } from "./fixtures";
 
 /**
  * A stop the server is slow to hear, as from a phone whose computer has its database busy: from the
@@ -65,7 +65,7 @@ test("a stop the server is slow to hear is said on the button until the reply ha
   await stopTurn(request, id);
   await expect(sendOf(page)).toBeVisible();
   await expect(stoppingOf(page)).toHaveCount(0);
-  await expect(stopOf(page)).toHaveCount(0);
+  await expect(stopControl(page)).toHaveCount(0);
 });
 
 test("a second tap on a stop not yet heard asks nothing more, and nothing is sent", { tag: "@desktop" }, async ({ page, request }) => {
@@ -87,7 +87,7 @@ test("a second tap on a stop not yet heard asks nothing more, and nothing is sen
 
   await stops.hear();
   await stopTurn(request, id);
-  await expect(stopOf(page)).toHaveCount(0);
+  await expect(stopControl(page)).toHaveCount(0);
   await expect(stoppingOf(page)).toHaveCount(0);
   expect(stops.asked(), "the second tap asked for the stop again").toBe(1);
   expect(sent, "a message was sent while the stop was asked").toEqual([]);

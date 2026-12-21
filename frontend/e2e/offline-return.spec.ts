@@ -4,7 +4,7 @@ import {
   connectionDiesDuring, countingPosts, countingStreams, cutConnection, endingOf,
   expectPickedUp, looseWords, phoneComesBack, retryButton, stopButton, writing,
 } from "./connection";
-import { chat, conversation, conversationWithReply, errorLine, stopTurn, turnRunning } from "./fixtures";
+import { chat, conversation, conversationWithReply, errorLine, stopControl, stopTurn, turnRunning } from "./fixtures";
 
 /**
  * The server answers as soon as it has the message, and the reply is its own from
@@ -97,7 +97,7 @@ test("a connection lost in the middle of a reply is picked back up", async ({ pa
   const reply = (await conversation(request, convo.id)).messages.at(-1);
   await expect(page.locator(`[data-message-id="${reply.id}"]`),
     "the reply never reached the screen without a reload").toContainText(endingOf(reply.content));
-  await expect(stopButton(page)).toBeHidden();
+  await expect(stopControl(page)).toBeHidden();
   await expect(errorLine(page), "a reply that landed was reported as a failure").toHaveCount(0);
   await expect(page.locator("[data-message-id]")).toHaveCount(convo.messages.length + 2);
 });
@@ -107,7 +107,7 @@ test("a stream that simply ends in the middle of a reply is picked back up", asy
   await streamBreaks(page, convo.id, { closes: true });
 
   await stopTurn(request, convo.id);
-  await expect(stopButton(page)).toBeHidden();
+  await expect(stopControl(page)).toBeHidden();
 });
 
 test("a reply that landed while its stream was down is on screen when it returns", async ({ page, request }) => {
@@ -130,7 +130,7 @@ test("a reply that landed while its stream was down is on screen when it returns
   const reply = (await conversation(request, convo.id)).messages.at(-1);
   await expect(page.locator(`[data-message-id="${reply.id}"]`),
     "the reply never reached the screen without a reload").toContainText(endingOf(reply.content));
-  await expect(stopButton(page)).toBeHidden();
+  await expect(stopControl(page)).toBeHidden();
   await expect(errorLine(page), "a reply that landed was reported as a failure").toHaveCount(0);
 });
 
@@ -145,7 +145,7 @@ test("a regeneration whose stream is lost is picked back up, and can be stopped"
   await expectPickedUp(page, expect.poll(streams, { timeout: 15_000 }).toBeGreaterThan(1));
 
   await stopButton(page).click();
-  await expect(stopButton(page)).toBeHidden();
+  await expect(stopControl(page)).toBeHidden();
   await expect.poll(() => turnRunning(request, convo.id), {
     message: "the reply kept being written after it was stopped",
   }).toBe(false);
@@ -180,7 +180,7 @@ test("a connection that stays dead is reported rather than left silent", async (
   const report = errorLine(page).first();
   await expect(report, "the connection died and nothing said so").toBeVisible({ timeout: 20_000 });
   await expect(report).toContainText("Evermind is not answering");
-  await expect(stopButton(page), "a stop that cannot be said is offered").toBeHidden();
+  await expect(stopControl(page), "a stop that cannot be said is offered").toBeHidden();
 
   // What had arrived stays, with the report under it.
   await expect(looseWords(page), "the words that had arrived vanished").not.toHaveText("");
@@ -247,7 +247,7 @@ test("a stream that stopped without a word is asked about when the phone comes b
   await expectPickedUp(page, expect.poll(streams, { timeout: 20_000 }).toBeGreaterThan(before));
 
   await stopTurn(request, convo.id);
-  await expect(stopButton(page)).toBeHidden();
+  await expect(stopControl(page)).toBeHidden();
 });
 
 test("a phone coming back does not disturb a reply that is arriving", async ({ page, request }) => {
@@ -274,7 +274,7 @@ test("a reply that failed with no page open is reported on opening with its reas
   const posts = countingPosts(page);
   await page.goto(`/#/chat/${convo.id}`);
   await expect(errorLine(page).first()).toContainText("told to fail");
-  await expect(stopButton(page)).toBeHidden();
+  await expect(stopControl(page)).toBeHidden();
 
   await retryButton(page).click();
   const expected = convo.messages.length + 2;

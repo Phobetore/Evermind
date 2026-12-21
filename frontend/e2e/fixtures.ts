@@ -32,6 +32,13 @@ export function t(key: string, vars?: Record<string, string | number>, locale = 
   });
 }
 
+/** The control that stops a reply, whatever it says: its name, or the one it takes while a stop waits
+ *  to be heard. For a test that looks for it gone: a control stuck saying the stop is asked has not
+ *  gone. A tap on Stop finds it by its name. */
+export const stopControl = (page: Page, locale = "en") =>
+  page.locator(["chat.input.stopTitle", "chat.input.stoppingTitle"]
+    .map((key) => `button[title="${t(key, undefined, locale)}"]`).join(", "));
+
 export const MOCK = `http://127.0.0.1:${process.env.E2E_MOCK_PORT ?? 5699}/v1`;
 
 /** Seeding goes through the API, never the interface. A test that had to click
