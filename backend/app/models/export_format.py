@@ -42,6 +42,7 @@ from .schemas import (
     PlayOverrides,
     Role,
     Share,
+    Title,
     WayCopyIn,
     WayIn,
     _one_entry_per_origin,
@@ -310,7 +311,7 @@ class ConversationLine(Line):
     id: Id
     character: Id
     persona: Id | None
-    title: str
+    title: Title  # a rename's, cut to the bound of a name
     author_note: str
     forked_from: Id | None
     wallpaper: ImageId | None

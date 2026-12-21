@@ -5,6 +5,7 @@
  *  changing two ways keep both. */
 import { BUILT_IN, FIELDS, levelOf, stylesOf, wayIds, wayOf, type PlayStyles } from "@/engine/ways";
 import { pyStrip } from "@/engine/text";
+import { oneLineText } from "@/lib/oneLineText";
 import type { PlayOverrides, Way, WayFields, WayListed, Ways } from "@/types";
 import type { DataSource } from "../contract";
 import { DataError } from "../errors";
@@ -106,9 +107,10 @@ async function listed(id: string): Promise<WayListed> {
   return way;
 }
 
-/** A name as `StringConstraints(strip_whitespace=True, min_length=1, max_length=60)` takes it. */
+/** A name as the server's `WayName` takes it: on one line, then as
+ *  `StringConstraints(strip_whitespace=True, min_length=1, max_length=60)` takes it. */
 function wayName(value: unknown): string {
-  const sent = textField(value);
+  const sent = oneLineText(textField(value));
   const name = pyStrip(sent);
   // Measured stripped, told as it was sent, as the server tells it.
   lengthWithin(name, 1, 60, sent);
