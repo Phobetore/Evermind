@@ -766,6 +766,22 @@ describe("answers lost and a storage that fails", () => {
     expect(await counted(store)).toBe(0);
   });
 
+  test("and so it does when a clear of other days was noted after that clear of everything", async () => {
+    const { store, page, written } = await owing();
+    const { day } = lineIn(await kept(store), "a1")[0];
+    await pass(10_000);
+    const other = await openPage(store);
+    await other.spend.clear(null);
+    await pass(1_000);
+    await other.spend.clear(daysAfter(day, -3));
+    expect(await written()).toBe("running");
+    await pass(25_000);
+    expect(lineIn(await kept(store), "a1")).toEqual([]);
+    expect(page.spend.owes()).toBe(false);
+    await pass(2 * HOUR);
+    expect(await counted(store)).toBe(0);
+  });
+
   test("nor does an end owed whose refusal the host could not date: a clear noted since may have come before it", async () => {
     slowClock();
     const store = new FakeStore();
@@ -884,6 +900,32 @@ describe("answers lost and a storage that fails", () => {
     expect(taker.spend.owes()).toBe(false);
     expect(lineIn(await kept(store), "a1")).toEqual([]);
     expect(await counted(store)).toBe(0);
+  });
+
+  test.each([0, -3])("nor one refused after everything was cleared, whatever clear of other days is noted next (the days before %i days from its own)", async (days) => {
+    slowClock();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    const line = begun("a1");
+    await page.spend.begin(line);
+    await settled();
+    const other = await openPage(store);
+    await other.spend.clear(null);
+    await pass(1_000);
+    let down = true;
+    page.before = (call) => {
+      if (down) page.host.failNext(call, "transport");
+    };
+    vi.setSystemTime(Date.parse(over(line).ended_at!));
+    let ending: Promise<Line | null> | null = page.spend.end(over(line));
+    void ending.then(() => (ending = null));
+    while (ending) await pass(1_000);
+    await other.spend.clear(daysAfter(line.day, days));
+    expect(store.peek("meta/spending")).toHaveProperty("all_server_at");
+    down = false;
+    await pass(25_000);
+    expect(lineIn(await kept(store), "a1").map(({ outcome }) => outcome)).toEqual(["whole"]);
+    expect(await counted(store)).toBe(1);
   });
 
   test("nor does one go with a clear of the days before its own, made since, though everything was cleared before it ended", async () => {
@@ -1486,6 +1528,128 @@ describe("what a clear, a forget and a claim write", () => {
       expect(await kept(store)).toEqual([]);
     },
   );
+
+  test.each([-30 * 60_000, -2 * HOUR])(
+    "a call of a device %i ms behind, begun ten minutes after everything was cleared and never put down, is written by the page that takes it over, though a clear of the days before an earlier day was noted since",
+    async (skew) => {
+      fakeClock();
+      const store = new FakeStore();
+      await (await openPage(store)).spend.clear(null);
+      vi.setSystemTime(Date.now() + 10 * 60_000);
+      // Its page went before anything of it landed.
+      const line = begun("z", {}, Date.now() + skew);
+      const alive = Date.now() + 5_000;
+      vi.setSystemTime(Date.now() + 30_000);
+      await (await openPage(store)).spend.clear(daysAfter(line.day, -3));
+      vi.setSystemTime(Date.now() + 60_000);
+      await (await openPage(store)).spend.end(over(line, { outcome: "stopped" }), { over: true, alive });
+      expect(lineIn(await kept(store), "z").map(({ outcome }) => outcome)).toEqual(["stopped"]);
+    },
+  );
+
+  test.each([-30 * 60_000, -2 * HOUR])(
+    "and so it is after two clears of other days: the second keeps the host's date of the clear of everything (%i ms behind)",
+    async (skew) => {
+      fakeClock();
+      const store = new FakeStore();
+      await (await openPage(store)).spend.clear(null);
+      vi.setSystemTime(Date.now() + 10 * 60_000);
+      const line = begun("z", {}, Date.now() + skew);
+      const alive = Date.now() + 5_000;
+      for (const days of [-3, -2]) {
+        vi.setSystemTime(Date.now() + 30_000);
+        await (await openPage(store)).spend.clear(daysAfter(line.day, days));
+      }
+      vi.setSystemTime(Date.now() + 60_000);
+      await (await openPage(store)).spend.end(over(line, { outcome: "stopped" }), { over: true, alive });
+      expect(lineIn(await kept(store), "z").map(({ outcome }) => outcome)).toEqual(["stopped"]);
+    },
+  );
+
+  test.each([90_000, 2 * HOUR, -2 * HOUR])(
+    "a call of a device %i ms off, ended then cleared of everything, stays nowhere when a clear of other days was noted after, as another page takes it over",
+    async (skew) => {
+      fakeClock();
+      const store = new FakeStore();
+      const first = await openPage(store, { skew });
+      const line = begun("y", {}, Date.now() + skew);
+      await first.spend.begin(line);
+      await first.spend.end(over(line));
+      await first.kv.idle();
+      const alive = Date.now();
+      vi.setSystemTime(Date.now() + 60_000);
+      expect(await (await openPage(store)).spend.clear(null)).toBe(1);
+      vi.setSystemTime(Date.now() + 30_000);
+      await (await openPage(store)).spend.clear(daysAfter(line.day, -3));
+      vi.setSystemTime(Date.now() + 60_000);
+      await (await openPage(store)).spend.end(over(line, { outcome: "stopped" }), { over: true, alive });
+      expect(await kept(store)).toEqual([]);
+    },
+  );
+
+  test("a clear of other days that reads the note as another clear of everything lands keeps no date of the one before", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    await (await openPage(store)).spend.clear(null);
+    vi.setSystemTime(Date.now() + 10 * 60_000);
+    // A call of a device behind, ended, then everything cleared again while a clear of other days was being noted.
+    const first = await openPage(store, { skew: -2 * HOUR });
+    const line = begun("y", {}, Date.now() - 2 * HOUR);
+    await first.spend.begin(line);
+    await first.spend.end(over(line));
+    await first.kv.idle();
+    const alive = Date.now();
+    vi.setSystemTime(Date.now() + 60_000);
+    const [late, again] = [await openPage(store), await openPage(store)];
+    let cleared = false;
+    late.before = async (call, key) => {
+      if (call !== "set" || key !== "meta/spending" || cleared) return;
+      cleared = true;
+      vi.setSystemTime(Date.now() + 1_000);
+      expect(await again.spend.clear(null)).toBe(1);
+    };
+    await late.spend.clear(daysAfter(line.day, -3));
+    expect(cleared).toBe(true);
+    expect(store.peek("meta/spending")).not.toHaveProperty("all_server_at");
+    vi.setSystemTime(Date.now() + 60_000);
+    await (await openPage(store)).spend.end(over(line, { outcome: "stopped" }), { over: true, alive });
+    expect(await kept(store)).toEqual([]);
+  });
+
+  test("nor does a clear of other days whose listing of the note and reading of it part, another clear of everything landing in between", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const [first, again, late] = [await openPage(store), await openPage(store), await openPage(store)];
+    await first.spend.clear(null);
+    vi.setSystemTime(Date.now() + 10 * 60_000);
+    let cleared = false;
+    late.before = async (call, key) => {
+      if (call !== "get" || key !== "meta/spending" || cleared) return;
+      cleared = true;
+      vi.setSystemTime(Date.now() + 1_000);
+      await again.spend.clear(null);
+      vi.setSystemTime(Date.now() + 1_000);
+    };
+    await late.spend.clear("2026-11-01");
+    expect(cleared).toBe(true);
+    expect(late.calls.filter(({ key }) => key === "meta/spending").map(({ call }) => call).slice(0, 2)).toEqual(["list", "get"]);
+    expect(store.peek("meta/spending")).not.toHaveProperty("all_server_at");
+  });
+
+  test("a note written before the host's date of a clear of everything was kept still reads: that clear is judged by the devices' clocks", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const at = (ms: number) => instant(START + ms);
+    // Everything cleared at ten, then the days before the first of December, as a page of before wrote it.
+    await new FakeHost(store).storage.set({
+      key: "meta/spending", value: { since: at(60_000), all: at(0), part: { at: at(60_000), before: "2026-12-01" } },
+    });
+    vi.setSystemTime(START + 2 * 60_000);
+    const taker = await openPage(store);
+    const [before, after] = [begun("before", {}, START - 60_000), begun("after", {}, START + 30_000)];
+    for (const line of [before, after]) await taker.spend.end(over(line, { outcome: "stopped" }), { over: true, alive: START - 5 * 60_000 });
+    expect([lineIn(await kept(store), "before").length, lineIn(await kept(store), "after").length]).toEqual([0, 1]);
+  });
 
   test("a call taken over, its line never put down, is written though a clear of the days before its own was noted since its page was last heard of", async () => {
     fakeClock();

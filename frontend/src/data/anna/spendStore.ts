@@ -354,8 +354,10 @@ async function keyOf(line: Line, anyCopy = false): Promise<{ key: string; runnin
 }
 
 /** What meta/spending says: since when calls are counted; when every one was last cleared; and the latest day
- *  before which they all were, and when that was. */
-type Noted = { since: string; all?: string; part?: { at: string; before: string } };
+ *  before which they all were, and when that was. `all_server_at`: the host's date of the note of that last clear of
+ *  everything, kept once a clear of the days before one was noted after it, as the note's own date is then the later
+ *  one's; absent from a note written before it was kept. */
+type Noted = { since: string; all?: string; part?: { at: string; before: string }; all_server_at?: string };
 
 const readNoted = async (): Promise<Partial<Noted>> => (await orNone(kv.read<Noted>(keys.spending), null))?.value ?? {};
 
@@ -371,17 +373,22 @@ export async function countedFrom(): Promise<{ at: string | null; day: string | 
 /** Whether a line found nowhere is one that a clear took, which its end must not bring back: this page had
  *  ended it already; or it takes over a call that a clear since its beginning covers. By the host's clock when
  *  it is known when the call's page was last heard of, two devices' clocks being as far apart as anyone set
- *  them: the last clear, noted later than that, of everything or of the days before one after this call's; one
- *  noted before, while that page was still there, took none of a call under way. Else, or for a clear of
- *  everything made before a later one of the days before another, by the clocks of the devices that began the
- *  call and made the clear. */
+ *  them: the last clear, noted later than that, of everything or of the days before one after this call's, or a
+ *  clear of everything under a later one of other days, by the date its note kept; one noted before, while that
+ *  page was still there, took none of a call under way. By the clocks of the devices that began the call and made
+ *  the clear only where a date of the host is missing, as in a note written before it kept that one. */
 async function wasCleared({ id, started_at, day }: Line, { over, alive = null }: Ending): Promise<boolean> {
   if (ended.has(id) || !over) return ended.has(id);
-  const { noted: { since, all, part }, at } = await notedWhen();
+  const { noted: { since, all, part, all_server_at }, at } = await notedWhen();
   const byDevices = (all !== undefined && started_at < all) || (part !== undefined && day < part.before && started_at < part.at);
   if (alive === null || at === null) return byDevices;
   if (at <= alive || since === undefined) return false;
-  return all === since || (part !== undefined && part.at === since && day < part.before) || (all !== undefined && started_at < all);
+  if (all === since || (part !== undefined && part.at === since && day < part.before)) return true;
+  if (all === undefined) return false;
+  // A clear of everything under a later one of the days before another: by the host's date of its own note, kept
+  // with that later one; by the devices' clocks only for a note written before that date was kept.
+  const allAt = serverMs(all_server_at ?? null);
+  return allAt !== null ? allAt > alive : started_at < all;
 }
 
 /** Ends a line in its place; null when it is nowhere, or when an earlier write of
@@ -409,12 +416,21 @@ const refusedAt = new Map<string, number | null>();
 /** Whether a clear made since a call's end was refused covers it: had that end landed then, the clear would have taken
  *  it. By the host's clock alone, two devices' clocks being as far apart as anyone set them: the last clear noted, by
  *  the date the host gave its note, later than the refusal; all the calls, or those of the days before one after this
- *  call's. */
+ *  call's; or, under a later clear of other days, the last clear of everything, by the date its note kept. */
 async function clearedSinceRefused({ day }: Line, at: number | null): Promise<boolean> {
   const noted = at === null ? null : await notedSince(at);
   if (!noted) return false;
-  const { since, all, part } = noted;
-  return all === since || (part?.at === since && day < part.before);
+  const { since, all, part, all_server_at } = noted;
+  const allAt = serverMs(all_server_at ?? null);
+  return all === since || (part?.at === since && day < part.before) || (allAt !== null && at !== null && allAt > at);
+}
+
+/** What the clears noted, and the host's date of that note, as the listing gives it for that very value; null when
+ *  the two cannot be told together, as another clear was noted in between. */
+async function notedDated(): Promise<{ noted: Noted; at: string } | null> {
+  const line = await kv.listed(keys.spending);
+  const got = line?.updated_at ? await orNone(kv.read<Noted>(keys.spending), null) : null;
+  return got && got.etag === line!.etag ? { noted: got.value, at: line!.updated_at! } : null;
 }
 
 /** What the clears noted, and the host's time when the last of them was; null when that cannot be told. */
@@ -748,9 +764,15 @@ const REST_MS = 5_000;
  *  on. Says how many went. */
 export async function clear(before: string | null): Promise<number> {
   const since = nowHere().at;
+  // Of the days before one: the host's date of the last clear of everything goes on in the note, read while that
+  // clear was the last noted. A page that takes over a call judges that clear by it, whatever the devices' clocks.
+  const dated = before === null ? null : await notedDated().catch(() => null);
   const note = () => kv.update<Noted>(keys.spending, (noted) => {
-    const part = before !== null && before >= (noted?.part?.before ?? "") ? { at: since, before } : noted?.part;
-    return { ...noted, since, ...(before === null ? { all: since } : {}), ...(part ? { part } : {}) };
+    const { all_server_at: kept, ...was }: Partial<Noted> = noted ?? {};
+    const part = before !== null && before >= (was.part?.before ?? "") ? { at: since, before } : was.part;
+    const lastAll = was.all !== undefined && was.all === was.since;
+    const allAt = before === null ? undefined : lastAll ? (dated !== null && dated.noted.since === was.since ? dated.at : undefined) : kept;
+    return { ...was, since, ...(before === null ? { all: since } : {}), ...(part ? { part } : {}), ...(allAt ? { all_server_at: allAt } : {}) };
   }, { create: true });
   const gone: number[] = [];
   // Said first: a page that takes over a call cleared meanwhile knows it by this.
