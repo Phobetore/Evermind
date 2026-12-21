@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { API } from "../playwright.config";
-import { MOCK, MOCK_ROOT, chat, forgetServices, inLocale, makeCharacter, misfits, rootAt, t } from "./fixtures";
+import { MOCK, MOCK_ROOT, chat, forgetServices, inLocale, makeCharacter, misfits, rootAt, t, wordPieces } from "./fixtures";
 import { answerSpending, dayBefore, inWords, month, nothing, year } from "./spending.fixture";
 
 /**
@@ -161,6 +161,30 @@ test("the five periods are in sight at 390 and at a 32 px root", async ({ page }
     await fits(page);
   }
 });
+
+for (const locale of ["en", "fr", "de", "es"]) {
+  test(`a total of seven figures is drawn whole on a phone, in money and in Energy, in ${locale}`, async ({ page }) => {
+    await inLocale(page, locale);
+    let currency = "USD";
+    await answerSpending(page, () => ({ ...month(), currency, total: 1_234_567.89 }));
+    // The figures as the page writes them, without their unit.
+    const figures = new Intl.NumberFormat(locale, { minimumFractionDigits: 2 }).format(1_234_567.89);
+    for (currency of ["USD", "energy"]) {
+      for (const [width, height] of [[390, 844], [320, 640]] as const) {
+        for (const root of ["16px", "32px"]) {
+          const where = `${currency} at ${width}px, root ${root}`;
+          await page.setViewportSize({ width, height });
+          await page.goto("about:blank");
+          await page.goto("/#/spending");
+          await page.evaluate(rootAt, root);
+          await expect(total(page)).toContainText(figures);
+          expect.soft(await wordPieces(page, "[data-total]", figures), where).toEqual([figures]);
+          expect.soft(await misfits(page, "[data-total]", { words: true, syllables: true }), where).toEqual([]);
+        }
+      }
+    }
+  });
+}
 
 /** How far the words of an element run past its own box, or the box past the one it is in, in px. */
 const runsOut = (element: Locator) => element.evaluate((el) => {
@@ -1434,4 +1458,86 @@ test("a free ai chosen stays free in a period where it made no call", async ({ p
   await expect(page.getByRole("combobox")).toHaveValue("ai-brume");
   await expect(page.getByText(`With \u2068Brume 12B\u2069: free`)).toBeVisible();
   await expect(page.getByText(/^With \u2068Brume 12B\u2069: (nothing|\$)/)).toHaveCount(0);
+});
+
+/** What a window hears as it comes back to the front: a browser under test never leaves it. */
+const backToFront = (page: Page) => page.evaluate(() => {
+  document.dispatchEvent(new Event("visibilitychange"));
+  window.dispatchEvent(new Event("focus"));
+});
+
+test("a clear made on another device is read as the page comes back, once, where it was left", async ({ page, context }) => {
+  // The server of both: what the other device clears goes for both.
+  let cleared = false;
+  const now = () => (cleared ? { ...month(), total: 1.5 } : month());
+  await answerSpending(page, now);
+  await page.goto("/#/spending");
+  await expect(total(page)).toHaveText("$3.02 + 205 calls without a price");
+
+  const other = await context.newPage();
+  await answerSpending(other, now);
+  await other.route("**/api/spending?**", async (route) => {
+    if (route.request().method() === "DELETE" && new URL(route.request().url()).searchParams.get("dry_run") === null) cleared = true;
+    await route.fallback();
+  });
+  await other.goto("/#/spending");
+  await other.getByRole("button", { name: "Clear the history…" }).click();
+  await other.getByRole("dialog").getByRole("radio", { name: "Everything" }).check();
+  await other.getByRole("dialog").getByRole("button", { name: "Clear", exact: true }).click();
+  await expect(other.getByRole("status")).toContainText("History cleared");
+  await other.close();
+
+  // Back here, lower in the page: one read, whatever the browser says of its return, and the place kept.
+  const main = page.locator("main");
+  await main.evaluate((box) => box.scrollTo(0, 300));
+  const place = await main.evaluate((box) => box.scrollTop);
+  expect(place).toBeGreaterThan(0);
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let reads = 0;
+  await onSummary(page, async (_, route) => {
+    reads++;
+    await held;
+    await route.fallback();
+  });
+  await page.bringToFront();
+  await backToFront(page);
+  await expect.poll(() => reads).toBe(1);
+  await backToFront(page);
+  release();
+  await expect(total(page)).toHaveText("$1.50 + 205 calls without a price");
+  expect(reads).toBe(1);
+  expect(await main.evaluate((box) => box.scrollTop)).toBe(place);
+
+  // A split chosen then shows nothing from before the clear while it is read.
+  let narrowed!: () => void;
+  const narrowing = new Promise<void>((resolve) => (narrowed = resolve));
+  await onSummary(page, async (url, route) => {
+    if (url.searchParams.get("model") === "ai-sylve") await narrowing;
+    await route.fallback();
+  });
+  await page.getByRole("button", { name: "By conversation" }).click();
+  await page.getByRole("combobox").selectOption({ label: "Sylve Mini" });
+  await expect(total(page)).toHaveText("$1.50 + 205 calls without a price");
+  narrowed();
+  await expect(page.getByText(`With \u2068Sylve Mini\u2069: $1.43`)).toBeVisible();
+  await expect(total(page)).toHaveText("$1.50 + 205 calls without a price");
+});
+
+test("a clear sheet left open keeps what was chosen as the page comes back", async ({ page }) => {
+  const asked = await answerSpending(page);
+  await page.goto("/#/spending");
+  await expect(total(page)).toBeVisible();
+  await page.getByRole("button", { name: "Clear the history…" }).click();
+  const sheet = page.getByRole("dialog");
+  const year = new Date().getFullYear();
+  await sheet.getByRole("radio", { name: "Before" }).check();
+  await sheet.locator("input[type=date]").fill(`${year}-12-15`);
+  await expect(sheet).toContainText("1,214 calls");
+  const reads = asked.summary.length;
+  await backToFront(page);
+  await expect.poll(() => asked.summary.length).toBe(reads + 1);
+  await expect(sheet.getByRole("radio", { name: "Before" })).toBeChecked();
+  await expect(sheet.locator("input[type=date]")).toHaveValue(`${year}-12-15`);
+  await expect(sheet.getByRole("button", { name: "Clear", exact: true })).toBeEnabled();
 });

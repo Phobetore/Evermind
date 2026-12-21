@@ -1,7 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import type { Catalog } from "../src/data/anna/host";
-import { answer, closeWindow, later, makeConversation, open, openPanel, scriptModel, seed, send, speaks, spent } from "./fixtures";
+import { misfits, rootAt, wordPieces } from "../e2e/fixtures";
+import { answer, closeWindow, later, makeConversation, open, openPanel, openTab, scriptModel, seed, send, speaks, spent } from "./fixtures";
 import { CATALOG } from "./keys";
 
 /** Spending as a person comes to it: they play, then look at what it took, by period and by what it was for,
@@ -276,4 +277,67 @@ test("a card the assistant wrote says on her page what that took, once saved, an
   await line.click();
   await expect(tookInAll(page)).toHaveText("0.52 Energy1 call");
   await expect(page.getByRole("heading", { name: "Mira" })).toBeVisible();
+});
+
+for (const locale of ["en", "fr", "de", "es"]) {
+  test(`a total of seven figures in Energy is drawn whole on a phone, in ${locale}`, async ({ page }) => {
+    const convo = await makeConversation(page);
+    // With the calls of the day the fixture adds to it: 1,234,567.89 in all.
+    await spent(page, { id: convo.id, title: "Harbour night", character: { id: convo.character_id, name: "Vane" } }, 1, [1_234_567.58]);
+    await speaks(page, locale);
+    const figures = new Intl.NumberFormat(locale, { minimumFractionDigits: 2 }).format(1_234_567.89);
+    for (const [width, height] of [[390, 844], [320, 640]] as const) {
+      for (const root of ["16px", "32px"]) {
+        const where = `at ${width}px, root ${root}`;
+        await page.setViewportSize({ width, height });
+        await page.goto("about:blank");
+        await open(page, "/spending?per=7");
+        await page.evaluate(rootAt, root);
+        await expect(total(page)).toContainText(figures);
+        expect.soft(await wordPieces(page, "[data-total]", figures), where).toEqual([figures]);
+        expect.soft(await misfits(page, "[data-total]", { words: true, syllables: true }), where).toEqual([]);
+      }
+    }
+  });
+}
+
+test("a clear made in another window is read as this one comes back, and a split chosen then shows nothing from before it", async ({ page }) => {
+  await conversationOver(page, 5);
+  await open(page, "/spending?per=30");
+  await expect(total(page)).toHaveText("16.55 Energy + 5 calls at an unknown price");
+
+  const other = await openTab(page);
+  const sheet = other.getByRole("dialog");
+  await other.getByRole("button", { name: "Clear the history…" }).click();
+  await sheet.locator("input[type=date]").fill("2026-03-09");
+  await expect(sheet).toContainText("12 calls, from March 6 to March 8.");
+  await sheet.getByRole("button", { name: "Clear", exact: true }).click();
+  await expect(other.getByRole("status")).toContainText("History cleared: 12 calls.");
+  await other.close();
+
+  await page.bringToFront();
+  // A browser under test never leaves the front: what it says as a window comes back is said for it.
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(total(page)).toHaveText("3.62 Energy + 2 calls at an unknown price");
+  await choose(page, "By conversation");
+  await page.getByRole("combobox", { name: "By model" }).selectOption({ label: "Qwen 3.8 Flash" });
+  await expect(page.getByText(/^With \u2068Qwen 3.8 Flash\u2069: /)).toBeVisible();
+  await expect(total(page)).toHaveText("3.62 Energy + 2 calls at an unknown price");
+});
+
+test("this window reads Spending again as it takes the focus back", async ({ page }) => {
+  await conversationOver(page, 5);
+  await open(page, "/spending?per=30");
+  await expect(total(page)).toHaveText("16.55 Energy + 5 calls at an unknown price");
+  const other = await openTab(page);
+  const sheet = other.getByRole("dialog");
+  await other.getByRole("button", { name: "Clear the history…" }).click();
+  await sheet.getByRole("radio", { name: "Everything" }).click();
+  await expect(sheet).toContainText("20 calls, from");
+  await sheet.getByRole("button", { name: "Clear", exact: true }).click();
+  await expect(other.getByRole("status")).toContainText("History cleared: 20 calls.");
+  await other.close();
+  await page.bringToFront();
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(total(page)).toHaveText("0 Energy");
 });

@@ -152,21 +152,31 @@ function SpendingView() {
     : null;
 
   const answered = useRef(0);
+  // Whether the last question asked is still unanswered.
+  const reading = useRef(false);
   const read = useCallback(() => {
     const mine = ++answered.current;
+    reading.current = true;
     const asking: SpendingQuery = { from, to, model: modelId || undefined };
     spending.summary(asking).then(
       (found) => {
         if (mine !== answered.current) return;
+        reading.current = false;
         setAnswer({ period, model: modelId, clears, summary: found });
         setFailure(null);
       },
-      (error) => mine === answered.current && setFailure({ query, error }),
+      (error) => {
+        if (mine !== answered.current) return;
+        reading.current = false;
+        setFailure({ query, error });
+      },
     );
   }, [spending, from, to, modelId, period, query, clears]);
+  // Each time the page comes back in sight: another window or device may have cleared or added calls meanwhile.
+  const [backs, setBacks] = useState(0);
   useEffect(() => {
     read();
-  }, [read, reads]);
+  }, [read, reads, backs]);
 
   useEffect(() => {
     if (!toast) return;
@@ -225,6 +235,25 @@ function SpendingView() {
     if (refused.length) toTop();
     readAgain(kind === "history");
   }), [readAgain]);
+
+  // What another window or device did while this page was out of sight is read as it comes back: once, though a
+  // browser says so twice (in sight, then the focus), and not while a read is under way. What is shown stays
+  // until the answer comes, and the place scrolled to with it.
+  useEffect(() => {
+    function back() {
+      if (document.visibilityState !== "visible" || reading.current) return;
+      reading.current = true;
+      askAgain();
+      setBacks((n) => n + 1);
+      setToday(new Date());
+    }
+    document.addEventListener("visibilitychange", back);
+    window.addEventListener("focus", back);
+    return () => {
+      document.removeEventListener("visibilitychange", back);
+      window.removeEventListener("focus", back);
+    };
+  }, [askAgain]);
 
   /** The address without some of its words, in place: the entry stays what it was. */
   function dropFromAddress(...names: string[]) {
@@ -451,7 +480,7 @@ function SpendingView() {
                     since={shown.since}
                     currency={shown.currency}
                     beside
-                    reread={reads}
+                    reread={reads + backs}
                     onClose={closeLine}
                     onRepriced={() => readAgain()}
                     onForgot={forgot}
@@ -523,7 +552,7 @@ function SpendingView() {
           since={summary.since}
           currency={summary.currency}
           beside={false}
-          reread={reads}
+          reread={reads + backs}
           onClose={closeLine}
           onRepriced={() => readAgain()}
           onForgot={forgot}
