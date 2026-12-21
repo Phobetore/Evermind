@@ -1,5 +1,5 @@
 import { useConfirm } from "@/components/ui/Confirm";
-import type { ExportReport } from "@/data";
+import { data, type ExportReport } from "@/data";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { Translate } from "@/i18n/I18nProvider";
 import { useT } from "@/i18n/useT";
@@ -7,6 +7,7 @@ import {
   downloadPart, dropBackup, prepareBackup, whatIsAsked, stopBackup, useBackup, type Backup, type BackupSource,
 } from "@/lib/backup";
 import { describeError } from "@/lib/errors";
+import { spendingShown } from "@/lib/spending";
 import { clockTime, fileSize } from "@/lib/utils";
 import { clsx } from "clsx";
 import { Check, FileDown } from "lucide-react";
@@ -58,6 +59,10 @@ export function ExportSection({ backup }: { backup: BackupSource }) {
       {(state.step === "start" || state.step === "failed") && (
         <>
           <p>{t("settings.export.what")}</p>
+          {/* What Spending counted is this edition's alone, and goes nowhere with the file. */}
+          {spendingShown(data) && (
+            <p className="mt-3">{t("settings.export.spending", { page: t("spending.title"), button: t("spending.export") })}</p>
+          )}
           {state.step === "failed" && (
             <TransferAlert className="mt-3"><p>{describeError(state.error, t, t("settings.export.failed"))}</p></TransferAlert>
           )}

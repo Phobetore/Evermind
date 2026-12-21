@@ -143,6 +143,7 @@
     "export": {
       "title": "Emporter vos histoires",
       "what": "Tout ce que vous avez ici (personnages, personas, conversations avec toutes les versions des réponses, mémoire, images, façons de jouer) dans un fichier, à importer dans Evermind installé chez vous.",
+      "spending": "L'historique des {page} reste ici\u00a0: il n'est pas dans le fichier. Pour le garder, ouvrez {page} et enregistrez-le avec «\u00a0{button}\u00a0».",
       "prepare": "Préparer le fichier",
       "failed": "Le fichier n'a pas pu être préparé.",
       "reading": "Lecture…",

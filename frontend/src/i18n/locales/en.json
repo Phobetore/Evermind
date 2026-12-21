@@ -143,6 +143,7 @@
     "export": {
       "title": "Take your stories with you",
       "what": "Everything you have here (characters, personas, conversations with every version of their replies, memory, pictures, ways to play) in a file, to import into an Evermind of your own, installed at home.",
+      "spending": "The history of {page} stays here: it is not in the file. To keep it, open {page} and save it with \"{button}\".",
       "prepare": "Prepare the file",
       "failed": "The file could not be prepared.",
       "reading": "Reading…",

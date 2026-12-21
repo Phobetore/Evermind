@@ -143,6 +143,7 @@
     "export": {
       "title": "Llevarse sus historias",
       "what": "Todo lo que tiene aquí (personajes, personas, conversaciones con todas las versiones de las respuestas, memoria, imágenes, formas de jugar) en un archivo, para importarlo en un Evermind instalado en su casa.",
+      "spending": "El historial de {page} se queda aquí: no está en el archivo. Para conservarlo, abra {page} y guárdelo con «{button}».",
       "prepare": "Preparar el archivo",
       "failed": "No se ha podido preparar el archivo.",
       "reading": "Leyendo…",
