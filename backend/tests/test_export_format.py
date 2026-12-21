@@ -411,13 +411,16 @@ def test_the_last_end_is_the_one_that_counts():
 def test_a_field_of_a_request_is_in_the_file_at_the_same_bounds(request_model, line, apart):
     asked = {name: (field.annotation, field.metadata)
              for name, field in request_model.model_fields.items() if name not in apart}
-    held = {name: (field.annotation, [bound for bound in field.metadata if not isinstance(bound, AT_ONCE)])
+    held = {name: (field.annotation, [bound for bound in field.metadata if not at_once(bound)])
             for name, field in line.model_fields.items()}
     assert asked and {name: held.get(name) for name in asked} == asked
 
 
-# How a field is refused, and not what it takes.
-AT_ONCE = (FailFast, BeforeValidator)
+def at_once(bound) -> bool:
+    """How a field is refused, and not what it takes. A name made one line is what it takes: the
+    file's name is cleaned as the request's is."""
+    return isinstance(bound, FailFast) or (
+        isinstance(bound, BeforeValidator) and bound.func is not schemas._one_line)
 
 
 @pytest.mark.parametrize("model", [model for model in MODELS if model not in WITHOUT_TABLE], ids=lambda model: model.__name__)

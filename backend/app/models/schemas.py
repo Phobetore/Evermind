@@ -5,6 +5,7 @@ from typing import Annotated, Any, Literal
 from pydantic import (
     AliasChoices,
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
     StringConstraints,
@@ -12,7 +13,7 @@ from pydantic import (
     model_validator,
 )
 
-from ..prompting.text import is_writable
+from ..prompting.text import is_writable, one_line
 
 Kind = Literal["character", "scenario"]
 ProviderType = Literal["openai-compatible", "anthropic"]
@@ -22,6 +23,28 @@ Family = Literal["ollama", "lmstudio", "llamacpp", "koboldcpp", "openrouter", "o
                  "anthropic", "groq", "mistral", "generic"]
 # A page from before AIs names a connection, which is now an AI or the service holding it.
 _AI = AliasChoices("model_id", "connection_id")
+
+
+def _one_line(value):
+    return one_line(value) if isinstance(value, str) else value
+
+
+# A name is shown on one line: what would break it is made a space before its bounds are measured,
+# so that a name of breaks alone is refused as an empty one. It comes last in each type: pydantic runs
+# the last validator first, and the bounds after it.
+_OneLine = BeforeValidator(_one_line)
+Name = Annotated[str, Field(min_length=1, max_length=200), _OneLine]
+Nickname = Annotated[str, Field(max_length=200), _OneLine]
+WayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60), _OneLine]
+TITLE_MAX = 200
+
+
+def _a_title(value):
+    # Cut rather than refused: a rename that runs long keeps what fits, as the box that types it does.
+    return one_line(value)[:TITLE_MAX] if isinstance(value, str) else value
+
+
+Title = Annotated[str, BeforeValidator(_a_title)]
 
 
 def _texts(value) -> list[str]:
@@ -86,7 +109,7 @@ def _one_entry_per_origin(entries: list[LoreEntryIn] | None) -> list[LoreEntryIn
 
 class CharacterIn(Input):
     kind: Kind = "character"
-    name: str = Field(min_length=1, max_length=200)
+    name: Name
     tagline: str = ""
     description: str = ""
     personality: str = ""
@@ -103,7 +126,7 @@ class CharacterIn(Input):
     lore_entries: list[LoreEntryIn] = []
     # Left out by a page from before the rules existed: its card keeps the old ones until re-read.
     card_rules: Literal[1, 2] = 1
-    nickname: str = Field(default="", max_length=200)
+    nickname: Nickname = ""
     character_note: str = ""
     character_note_depth: int = Field(default=4, ge=0, le=WHOLE)
     character_note_role: Role = "system"
@@ -118,7 +141,7 @@ class CharacterIn(Input):
 
 class CharacterUpdate(Input):
     kind: Kind | None = None
-    name: str | None = Field(default=None, min_length=1, max_length=200)
+    name: Name | None = None
     tagline: str | None = None
     description: str | None = None
     personality: str | None = None
@@ -135,7 +158,7 @@ class CharacterUpdate(Input):
     is_favorite: bool | None = None
     lore_entries: list[LoreEntryIn] | None = None  # the whole lorebook, in order
     card_rules: Literal[1, 2] | None = None
-    nickname: str | None = Field(default=None, max_length=200)
+    nickname: Nickname | None = None
     character_note: str | None = None
     character_note_depth: int | None = Field(default=None, ge=0, le=WHOLE)
     character_note_role: Role | None = None
@@ -166,13 +189,13 @@ class CardAssistRequest(Input):
 
 
 class PersonaIn(Input):
-    name: str = Field(min_length=1, max_length=200)
+    name: Name
     description: str = ""
     is_default: bool = False
 
 
 class PersonaUpdate(Input):
-    name: str | None = Field(default=None, min_length=1, max_length=200)
+    name: Name | None = None
     description: str | None = None
     is_default: bool | None = None
 
@@ -182,7 +205,7 @@ class ServiceRef(Input):
     API and address (with the id of the saved one it was started from, if any). A key left out
     (None) is the saved one's, lent only to the address it was given for; "" is no key."""
     id: str | None = Field(default=None, min_length=1)
-    name: str | None = Field(default=None, min_length=1, max_length=200)
+    name: Name | None = None
     provider: ProviderType | None = None
     base_url: str | None = None
     api_key: str | None = None
@@ -217,7 +240,7 @@ class ServiceUpdate(Input):
     # Anything else is what a page from before AIs sends of a whole connection, and refused whole.
     model_config = ConfigDict(extra="allow")
 
-    name: str | None = Field(default=None, min_length=1, max_length=200)
+    name: Name | None = None
     provider: ProviderType | None = None
     base_url: str | None = None
     api_key: str | None = None  # None keeps the key, "" clears it
@@ -225,7 +248,7 @@ class ServiceUpdate(Input):
 
 class NewModel(Input):
     model: str = Field(min_length=1)
-    name: str | None = Field(default=None, min_length=1, max_length=200)
+    name: Name | None = None
     context_own: int | None = Field(default=None, ge=512, le=WHOLE)
     price_own_in: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     price_own_out: float | None = Field(default=None, ge=0, allow_inf_nan=False)
@@ -254,7 +277,7 @@ class ReplyCap(Input):
 class ModelUpdate(Input):
     # No maximum of Evermind's own: the bounds are what JSON holds whole, the floor of the
     # engine's budget (512) and the ranges the APIs take for the four settings.
-    name: str | None = Field(default=None, min_length=1, max_length=200)
+    name: Name | None = None
     model: str | None = Field(default=None, min_length=1)
     is_default: Literal[True] | None = None  # another is made the default by marking it
     context_own: int | None = Field(default=None, ge=512, le=WHOLE)
@@ -320,7 +343,7 @@ class ForgetIn(Input):
 
 
 class ConversationPatch(Input):
-    title: str | None = None
+    title: Title | None = None
     summary: str | None = None
     summary_was: str | None = None  # the summary the new one was typed over
     author_note: str | None = None
@@ -368,8 +391,7 @@ class WayIn(Input):
     lore_share: Share | None = None  # of the prompt's budget; None: no share
     passage_cap: Count | None = None
     passage_share: Share | None = None
-    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1,
-                                           max_length=60)] | None = None
+    name: WayName | None = None
 
     @model_validator(mode="after")
     def _no_empty_value(self):
@@ -382,7 +404,7 @@ class WayIn(Input):
 
 class WayCopyIn(Input):
     from_id: str = Field(validation_alias="from")
-    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+    name: WayName
 
 
 class WayDefaultIn(Input):
