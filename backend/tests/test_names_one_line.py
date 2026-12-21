@@ -50,7 +50,7 @@ SAME_IN_BOTH = [
     ("", ""),
 ]
 
-# What the plan of each field is tried with: every kind of break, and an emoji that holds a joiner.
+# What each field is tried with: every kind of break, and an emoji that holds a joiner.
 SENT = f"Ana\x00Bel\tCy\nDee\x85Eve\u2028Flo {FAMILY}"
 KEPT = f"Ana Bel Cy Dee Eve Flo {FAMILY}"
 ONLY_BREAKS = "\x00\t\n\x85\u2028"
