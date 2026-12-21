@@ -53,6 +53,9 @@ test("a stop the server is slow to hear is said on the button until the reply ha
   await stopOf(page).click();
   await expect(stoppingOf(page), "the tap looks ignored").toBeVisible();
   await expect(stoppingOf(page)).toHaveAttribute("aria-disabled", "true");
+  // Said to a screen reader too, which is not told a button's new name.
+  const heard = page.locator("p[role=status].sr-only");
+  await expect(heard, "the stop is not said to a screen reader").toContainText(t("chat.input.stoppingTitle"));
 
   // Heard, but the reply is still being written, as one whose last save waits for the database.
   const followed = page.waitForResponse(async (r) => r.request().method() === "GET"
@@ -66,6 +69,7 @@ test("a stop the server is slow to hear is said on the button until the reply ha
   await expect(sendOf(page)).toBeVisible();
   await expect(stoppingOf(page)).toHaveCount(0);
   await expect(stopControl(page)).toHaveCount(0);
+  await expect(heard).not.toContainText(t("chat.input.stoppingTitle"));
 });
 
 test("a second tap on a stop not yet heard asks nothing more, and nothing is sent", { tag: "@desktop" }, async ({ page, request }) => {

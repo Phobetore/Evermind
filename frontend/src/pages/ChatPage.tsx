@@ -1422,6 +1422,7 @@ function ChatView({ id }: { id: string }) {
         <p role="status" aria-atomic="false" className="sr-only">
           {heard.said && t(`chat.stream.${heard.said}`, { name: character.name })}
           {heard.cut && ` ${heard.cut}`}
+          {busy && stopping && ` ${t("chat.input.stoppingTitle")}`}
           {toastHeard}
         </p>
         {/* Out of the scrolling: what failed may be far above, or in the header. */}
