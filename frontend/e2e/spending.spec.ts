@@ -1416,7 +1416,7 @@ test("clear stays off when nothing would go", async ({ page }) => {
   await page.getByRole("button", { name: "Clear the history…" }).click();
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("radio", { name: "Everything" }).check();
-  await expect(sheet).toContainText("Nothing to clear before this date.");
+  await expect(sheet).toContainText("Nothing to clear.");
   await expect(sheet.getByRole("button", { name: "Clear", exact: true })).toBeDisabled();
 });
 
