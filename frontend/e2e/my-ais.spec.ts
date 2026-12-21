@@ -719,8 +719,10 @@ test.describe("an ai's page on a slow link", () => {
       await typeOver(ceiling, "500");
       await ceiling.getByRole("button", { name: "Set by Evermind" }).click();
       await settled(page, 1500);
+      // The save held on the way is answered when the server gets to it: on a busy machine, after
+      // the time the page was given.
+      await expect.poll(async () => (await aiOf(request, ai.id))?.reply_cap).toEqual({ mode: "auto", tokens: null });
       expect(bodies).not.toContainEqual({ reply_cap: { mode: "fixed", tokens: 500 } });
-      expect((await aiOf(request, ai.id))?.reply_cap).toEqual({ mode: "auto", tokens: null });
       await expect(ceiling.getByRole("button", { name: "Set by Evermind" })).toHaveAttribute("aria-pressed", "true");
       await expect(ceiling.getByRole("button", { name: /^My value/ })).toHaveAttribute("aria-pressed", "false");
     } finally {
@@ -741,8 +743,10 @@ test.describe("an ai's page on a slow link", () => {
       await first;
       await typeOver(capacity, "9000");
       await settled(page, 1500 + 700);
-      expect(bodies.at(-1)).toEqual({ context_own: 9000 });
-      expect((await aiOf(request, ai.id))?.context.own).toBe(9000);
+      // The second save leaves once the first, held on the way, is answered: on a busy machine,
+      // after the time the page was given.
+      await expect.poll(() => bodies.at(-1)).toEqual({ context_own: 9000 });
+      await expect.poll(async () => (await aiOf(request, ai.id))?.context.own).toBe(9000);
       await expect(capacity.getByRole("button", { name: /^My value/ })).toContainText("9,000");
       await expect(capacity.getByRole("textbox")).toHaveValue("9000");
     } finally {
