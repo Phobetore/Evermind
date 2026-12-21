@@ -1626,9 +1626,10 @@ describe("the home page's cards", () => {
   test("three hundred tiles read one listing and the roots, and carry no long field", async () => {
     const store = new FakeStore();
     const w = await windowOn(store);
-    for (let i = 0; i < 300; i++) {
-      await w.data.characters.create(card({ name: `Card ${i}`, description: "d".repeat(2_000), alternate_greetings: ["a".repeat(500)], tags: ["one", "two"] }));
-    }
+    // Made side by side: one after the other, each waits its turn of a busy processor for every
+    // step of its save, and the three hundred passed five seconds on a loaded machine.
+    await Promise.all(Array.from({ length: 300 }, (_, i) =>
+      w.data.characters.create(card({ name: `Card ${i}`, description: "d".repeat(2_000), alternate_greetings: ["a".repeat(500)], tags: ["one", "two"] }))));
     const v = await windowOn(store);
     const tiles = await v.data.characters.tiles();
     expect(tiles).toHaveLength(300);
