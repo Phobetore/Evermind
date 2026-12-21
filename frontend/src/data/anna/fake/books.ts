@@ -25,7 +25,7 @@
  *      only when its last call gave nothing.
  *  S7: a call ended under two keys is the one mix of two pages that is let through (doubles.ts).
  *
- *  The total a window holds of a conversation is the one read fresh, but for four things it never hears of, the
+ *  The total a window holds of a conversation is the one read fresh, but for six things it never hears of, the
  *  call each time named. */
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { SpentTotal } from "@/types";
@@ -146,7 +146,7 @@ type Excuse = "cleared" | "left to a clear" | "too slow a link" | "its page clos
 /** What a call lacks, and why. */
 export type Lacks = `no line: ${Excuse}` | `left running: ${Excuse}` | "a line and perhaps no call";
 /** Why the total a window holds is not the one read fresh. */
-export type Unheard = "a pen of another window" | "a clear by another window" | "a line not there yet" | "a line never kept" | "a call under way, old by her clock";
+export type Unheard = "a pen of another window" | "a pass of another window that found its memory taken" | "a clear by another window" | "a line not there yet" | "a line never kept" | "a call under way, old by her clock";
 
 const TURNS: readonly Purpose[] = ["reply", "regenerate", "continue"];
 export const isTurn = ({ purpose }: { purpose: Purpose }): boolean => TURNS.includes(purpose);
@@ -711,8 +711,12 @@ export class Books {
       const wasThere = [...read.seen.values()].filter(({ lines }) => id in lines).length >= (twice ? 2 : 1);
       if (counted) {
         // Counted as stopped while it was under way, as her device's clock may be hours off: its end is what she never heard.
+        // A pen writes neither the root of the turns nor the memory, nor does a pass that found the memory taken as it
+        // ended, and threw its answer away.
         const left = [...read.seen.values()].some(({ lines }) => lines[id]?.outcome === "running");
+        const pass = line.purpose === "memory" || line.purpose === "consolidation";
         if (left && by !== writer && line.purpose === "pen") why.add("a pen of another window");
+        else if (left && by !== writer && pass && line.outcome === "discarded") why.add("a pass of another window that found its memory taken");
         else this.wrong(`${said} counts for ${counted.cost}, and is kept at ${line.cost}`);
       } else if (by !== writer && line.purpose === "pen") why.add("a pen of another window");
       else if (by !== writer && (this.turns.get(id)?.wrote ?? made) < read.order && !wasThere) why.add("a line not there yet");

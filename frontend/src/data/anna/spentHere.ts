@@ -3,12 +3,14 @@
  *  it was read and with each of its calls that ended since, for the end of a turn to say it with nothing read.
  *
  *  That total is let go as soon as this page hears that another made a call for the conversation, which it does
- *  when it next looks at the root of its turns or at its memory, or that one cleared the calls it keeps. Five
+ *  when it next looks at the root of its turns or at its memory, or that one cleared the calls it keeps. Six
  *  things it never hears, and the total is off by them until it is read again: what a pen of another window
- *  took, as it writes to neither; a clear by another window, where it took none of the keys this page writes;
- *  a call of another window whose line had not reached the storage when the total was read; that the line of a
- *  call of its own, counted as it ended, was never kept, the storage refusing it; and that a call under way, which
- *  its page closed too soon for the host to date, is not as old as this device's clock says when that one is ahead. */
+ *  took, as it writes to neither; the end of a pass of another window that found the memory taken by then, and
+ *  so writes to neither, when its call was counted as left under way for too long; a clear by another window,
+ *  where it took none of the keys this page writes; a call of another window whose line had not reached the
+ *  storage when the total was read; that the line of a call of its own, counted as it ended, was never kept, the
+ *  storage refusing it; and that a call under way, which its page closed too soon for the host to date, is not as
+ *  old as this device's clock says when that one is ahead. */
 import type { SpentTotal } from "@/types";
 import * as kv from "./kv";
 import { addLine } from "./spendingRules";
