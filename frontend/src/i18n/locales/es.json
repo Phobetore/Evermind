@@ -898,7 +898,7 @@
       "persona": "Esta persona es demasiado grande para guardarse. Acorte su descripción.",
       "settings": "Sus ajustes son demasiado grandes para guardarse. Acorte las instrucciones generales de rol."
     },
-    "storageFull": "Su almacenamiento está lleno. Borre fichas o conversaciones que ya no necesite y vuelva a intentarlo.",
+    "storageFull": "Su almacenamiento está lleno. Borre fichas o conversaciones que ya no necesite, o el historial de Gastos, y vuelva a intentarlo.",
     "storageBusy": "Su almacenamiento está saturado. Espere un momento y vuelva a intentarlo.",
     "conflict": "Esto se estaba cambiando en otro lugar al mismo tiempo. No se ha guardado nada. Vuelva a intentarlo.",
     "schema": "Lo que hay guardado aquí lo escribió otra versión de Evermind, o no se puede leer. No se ha cambiado nada.",

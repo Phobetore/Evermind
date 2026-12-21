@@ -898,7 +898,7 @@
       "persona": "This persona is too large to be kept. Shorten its description.",
       "settings": "Your settings are too large to be kept. Shorten the general roleplay instructions."
     },
-    "storageFull": "Your storage is full. Delete cards or conversations you no longer need, then try again.",
+    "storageFull": "Your storage is full. Delete cards or conversations you no longer need, or the history of Spending, then try again.",
     "storageBusy": "Your storage is busy. Wait a moment, then try again.",
     "conflict": "This was being changed somewhere else at the same time. Nothing was saved. Try again.",
     "schema": "What is saved here was written by another version of Evermind, or cannot be read. Nothing was changed.",

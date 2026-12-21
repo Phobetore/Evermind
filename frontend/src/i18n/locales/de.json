@@ -898,7 +898,7 @@
       "persona": "Diese Persona ist zu groß, um gespeichert zu werden. Kürzen Sie ihre Beschreibung.",
       "settings": "Ihre Einstellungen sind zu groß, um gespeichert zu werden. Kürzen Sie die allgemeinen Rollenspiel-Anweisungen."
     },
-    "storageFull": "Ihr Speicher ist voll. Löschen Sie Karten oder Unterhaltungen, die Sie nicht mehr brauchen, und versuchen Sie es dann noch einmal.",
+    "storageFull": "Ihr Speicher ist voll. Löschen Sie Karten oder Unterhaltungen, die Sie nicht mehr brauchen, oder den Verlauf der Ausgaben, und versuchen Sie es dann noch einmal.",
     "storageBusy": "Ihr Speicher ist gerade ausgelastet. Warten Sie einen Moment und versuchen Sie es dann noch einmal.",
     "conflict": "Das wurde gleichzeitig an anderer Stelle geändert. Nichts wurde gespeichert. Versuchen Sie es noch einmal.",
     "schema": "Was hier gespeichert ist, wurde von einer anderen Version von Evermind geschrieben oder kann nicht gelesen werden. Nichts wurde geändert.",

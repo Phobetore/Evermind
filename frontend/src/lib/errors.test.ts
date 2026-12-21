@@ -106,6 +106,11 @@ describe("what the storage of the Anna edition refuses", () => {
     for (const locale of [en, fr, de, es]) expect(locale.errors[name]).toEqual(expect.any(String));
   });
 
+  // About a kilobyte a call, kept with no end: a busy year of Spending weighs as much as a long story.
+  test("a full storage names the history of Spending among what can be deleted, by the name of its page, in every language", () => {
+    for (const locale of [en, fr, de, es]) expect(locale.errors.storageFull).toContain(locale.spending.title);
+  });
+
   test.each([
     "card", "portrait", "lore_entry", "message", "memory", "conversation", "story", "persona", "settings",
   ] as const)(

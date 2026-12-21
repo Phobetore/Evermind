@@ -60,7 +60,9 @@ test("a message refused by a full storage says why, and its words stay in the bo
   const box = page.locator("textarea").first();
   await box.fill("Who is there?");
   await page.getByTitle("Send", { exact: true }).click();
-  await expect(page.getByText("Your storage is full.").first()).toBeVisible();
+  await expect(page.getByText(
+    "Your storage is full. Delete cards or conversations you no longer need, or the history of Spending, then try again.",
+  ).first()).toBeVisible();
   await expect(box).toHaveValue("Who is there?");
   await expect(page.locator("[data-message-id]")).toHaveCount(1);
 });

@@ -898,7 +898,7 @@
       "persona": "Ce persona est trop volumineux pour être enregistré. Raccourcissez sa description.",
       "settings": "Vos paramètres sont trop volumineux pour être enregistrés. Raccourcissez les consignes générales de roleplay."
     },
-    "storageFull": "Votre espace de stockage est plein. Supprimez des fiches ou des conversations dont vous n'avez plus besoin, puis réessayez.",
+    "storageFull": "Votre espace de stockage est plein. Supprimez des fiches ou des conversations dont vous n'avez plus besoin, ou l'historique des Dépenses, puis réessayez.",
     "storageBusy": "Votre espace de stockage est très sollicité. Patientez un instant, puis réessayez.",
     "conflict": "Ceci a été modifié ailleurs au même moment. Rien n'a été enregistré. Réessayez.",
     "schema": "Ce qui est enregistré ici a été écrit par une autre version d'Evermind, ou ne peut pas être lu. Rien n'a été modifié.",
