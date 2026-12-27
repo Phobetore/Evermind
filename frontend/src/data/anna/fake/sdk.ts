@@ -1,5 +1,16 @@
-import type { LlmRequest, RunRequest, Runtime } from "../host";
+import type { AnnaStorage, LlmRequest, RunRequest, Runtime } from "../host";
 import type { FakeHost } from "./store";
+
+/** The storage as the SDK hands it: an object that answers every name with a call to the host,
+ *  `then` among them. Whatever takes it for a promise gives that call a function, which cannot be
+ *  sent, and waits for an answer that never comes. */
+const anyName = (host: FakeHost): AnnaStorage =>
+  new Proxy({} as AnnaStorage, {
+    get: (_, name) => {
+      if (typeof name !== "string") return undefined;
+      return Reflect.get(host.storage, name) ?? (() => new Promise(() => undefined));
+    },
+  });
 
 /** The platform's SDK as host.ts calls it, over a window of the fake host: what the browser tests
  *  serve at the SDK's address. `calls`: each call as it came, its arguments and options, for a
@@ -18,11 +29,17 @@ export function sdkOf(host: FakeHost): Runtime & {
       return host.locale;
     },
     windowUuid: host.windowId ?? undefined,
-    storage: host.storage,
+    storage: anyName(host),
     agent: {
       session: {
         create: noted("create", (a: { system_prompt: string }) => host.agent.create({ system_prompt: a.system_prompt }, null)),
-        run: noted("run", (a: RunRequest) => host.agent.run(a, { firstFrameTimeoutMs: 0 })),
+        attach: ({ app_session_uuid }) => ({
+          run: noted("run", (a: Omit<RunRequest, "app_session_uuid"> & { firstFrameTimeoutMs?: number }) => {
+            // The SDK keeps its watch for itself, and sends the rest.
+            const { firstFrameTimeoutMs, ...sent } = a;
+            return host.agent.run({ app_session_uuid, ...sent }, { firstFrameTimeoutMs: firstFrameTimeoutMs ?? 0 });
+          }),
+        }),
         cancel: noted("cancel", (a: { app_session_uuid: string; run_id: string }) => host.agent.cancel(a)),
         runStatus: noted("runStatus", (a: { app_session_uuid: string; run_id: string }) => host.agent.runStatus(a)),
         frames: noted("frames", (a: { stream_id: string; after_seq: number; limit: number }) => host.agent.frames(a)),

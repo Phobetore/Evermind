@@ -4,7 +4,8 @@ import { conversationWith, makeCard, open, withPortrait } from "./fixtures";
 
 /** The edition as the platform's frame receives it: under the platform's security policy, inside a
  *  frame with the platform's sandbox, drawing what the package carries, and leaving the browser's
- *  storage and cookies alone (the frame shares them with the platform and its other apps). */
+ *  storage and cookies alone (the frame shared them with the platform and its other apps until each
+ *  app had an origin of its own, and nothing says it never will again). */
 
 type Platform = {
   csp: { directives: Record<string, string[]> };

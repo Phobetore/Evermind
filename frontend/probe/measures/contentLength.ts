@@ -1,6 +1,7 @@
 /** Whether a turn's content has a length the host refuses, apart from the model's window: 40,000
- *  characters, then 120,000, a few tokens written each; stopped at the first refusal. */
-import { DEFAULT_MODEL } from "@/data/anna/model";
+ *  characters, then 120,000, a few tokens written each, its thinking off or it would take them all;
+ *  stopped at the first refusal. */
+import { DEFAULT_MODEL, THINKING_OFF } from "@/data/anna/model";
 import type { ModelStep } from "../guard";
 import { filler, hint, inSession, modelFor, named, readTurn, tokensOf } from "./shared";
 
@@ -19,7 +20,9 @@ export const contentLengthStep: ModelStep = {
     const lengths = [];
     for (const chars of LENGTHS) {
       const found = await inSession(host, async (session) => {
-        const read = await readTurn(host, { app_session_uuid: session, content: filler(chars), maxTokens: WRITES, modelPreferences: hint(model) });
+        const read = await readTurn(host, {
+          app_session_uuid: session, content: filler(chars), maxTokens: WRITES, modelPreferences: hint(model), thinking: THINKING_OFF,
+        });
         return { refused: read.refused, stop_reason: read.complete?.stop_reason ?? null, token_usage: read.complete?.token_usage ?? null };
       });
       lengths.push({ chars, ...found });

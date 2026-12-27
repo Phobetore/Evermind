@@ -171,7 +171,7 @@ describe("the measures", () => {
   test("the buttons are there, after the first ones, in the order the measures are taken", async () => {
     const { board } = await opened();
     expect(board.rows.map((row) => row.name).slice(6)).toEqual([
-      "catalog", "thinking", "firstWord", "systemUnit", "contentLength", "maxTokens", "overWindow", "quotaShape", "leaveStream",
+      "catalog", "rawFrames", "thinking", "firstWord", "systemUnit", "contentLength", "maxTokens", "overWindow", "quotaShape", "leaveStream",
       "turnReadout", "sessionWatch", "Stop the watch", "sendAt", "usageVsEstimate", "storage", "timings", "beats", "offlineWrite",
     ]);
   });
@@ -304,12 +304,30 @@ describe("the measures", () => {
     expect(found.prompts[1].refused).toMatchObject({ code: "APP_INVALID_REQUEST" });
   });
 
+  test("rawFrames keeps a turn's first and last frames as they came, live and read back, and lets one think when a ceiling is typed", async () => {
+    const { store, run, counted, args, result, sessionsLeft } = await opened();
+    store.model.queue("run", quick({ pieces: Array.from({ length: 20 }, (_, i) => `w${i} `) }), quick({ pieces: [], fail: { code: "empty_completion", after: 0, inRun: true } }));
+    await run("rawFrames");
+    expect(counted()).toEqual({ create: 1, run: 1, frames: 1, delete: 1 });
+    const found = result("rawFrames");
+    expect(found).toMatchObject({ model: "qwen3.8-flash", count: 23, keptCount: 23, refused: null });
+    expect(found.live).toHaveLength(11);
+    expect(found.live[6]).toBe("(13 more)");
+    expect(JSON.parse(found.live[0])).toMatchObject({ event: "run_meta" });
+    expect(JSON.parse(found.live.at(-1))).toMatchObject({ event: "end" });
+    expect(JSON.parse(found.kept[0])).toMatchObject({ seq: 1, payload: { event: "run_meta" } });
+    await run("rawFrames", "20");
+    expect(args("run").map((call) => [call.maxTokens, "thinking" in call ? call.thinking : "as the host does"])).toEqual([[200, false], [20, "as the host does"]]);
+    expect(result("rawFrames").live.map((line: string) => JSON.parse(line).error_type ?? null)).toEqual([null, "empty_completion", null]);
+    expect(sessionsLeft()).toBe(0);
+  });
+
   test("contentLength sends 40,000 then 120,000 characters, and stops at the first refusal", async () => {
     const { store, run, counted, args, result, sessionsLeft } = await opened();
     store.model.answer("run", () => quick({ usage: { prompt: 8_000, completion: 3 } }));
     await run("contentLength");
     expect(counted()).toEqual({ create: 2, run: 2, delete: 2 });
-    expect(args("run").map((call) => [String(call.content).length, call.maxTokens])).toEqual([[40_000, 16], [120_000, 16]]);
+    expect(args("run").map((call) => [String(call.content).length, call.maxTokens, call.thinking])).toEqual([[40_000, 16, false], [120_000, 16, false]]);
     expect(args("run").every((call) => JSON.stringify(call.modelPreferences) === JSON.stringify({ hints: [{ name: "qwen3.8-flash" }] }))).toBe(true);
     expect(result("contentLength")).toEqual({
       model: "qwen3.8-flash",
@@ -336,8 +354,8 @@ describe("the measures", () => {
     await run("maxTokens");
     expect(counted()).toEqual({ create: 2, run: 2, delete: 2 });
     expect(sessionsLeft()).toBe(0);
-    expect(args("run").map((call) => [call.content, "maxTokens" in call ? call.maxTokens : "nothing"]))
-      .toEqual([["Write 150 words.", 20], ["Write 150 words.", "nothing"]]);
+    expect(args("run").map((call) => [call.content, "maxTokens" in call ? call.maxTokens : "nothing", call.thinking]))
+      .toEqual([["Write 150 words.", 20, false], ["Write 150 words.", "nothing", false]]);
     expect(result("maxTokens")).toEqual({
       model: "qwen3.8-flash",
       turns: [
@@ -445,6 +463,7 @@ describe("the measures", () => {
     store.model.queue("run", { pieces, firstAfter: 500, every: 500, usage: { prompt: 30, completion: 400 } });
     await run("leaveStream");
     expect(counted()).toEqual({ create: 1, run: 1, runStatus: 12, frames: 1, delete: 1 });
+    expect(store.model.runs[0].thinking).toBe(false);
     expect(sessionsLeft()).toBe(0);
     const found = result("leaveStream");
     expect(found).toMatchObject({ model: "qwen3.8-flash", left: true, textsRead: 3, final: "completed", total_completion_tokens: 400, by: "frames" });

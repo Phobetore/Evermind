@@ -1,6 +1,7 @@
 /** Whether a turn's `maxTokens` holds the model to it: a turn that would write 150 words, asked for
- *  20 tokens, then for nothing. */
-import { DEFAULT_MODEL } from "@/data/anna/model";
+ *  20 tokens, then for nothing. Its thinking is off, as the edition asks for it: a session thinks
+ *  unless told not to, and what it thinks counts against the same ceiling. */
+import { DEFAULT_MODEL, THINKING_OFF } from "@/data/anna/model";
 import type { ModelStep } from "../guard";
 import { hint, inSession, modelFor, named, readTurn, tokensOf } from "./shared";
 
@@ -25,7 +26,7 @@ export const maxTokensStep: ModelStep = {
         asked: maxTokens ?? null,
         ...(await inSession(host, async (session) => {
           const read = await readTurn(host, {
-            app_session_uuid: session, content: LONGER, modelPreferences: hint(model), ...(maxTokens === undefined ? {} : { maxTokens }),
+            app_session_uuid: session, content: LONGER, modelPreferences: hint(model), thinking: THINKING_OFF, ...(maxTokens === undefined ? {} : { maxTokens }),
           });
           return {
             max_output_tokens: read.meta?.max_output_tokens ?? null,
