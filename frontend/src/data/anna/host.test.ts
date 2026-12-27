@@ -83,6 +83,17 @@ describe("the host over the platform's SDK", () => {
     expect(store.model.streams).toHaveLength(1);
   });
 
+  test("the storage can be carried by a promise, though the SDK's own answers any name, `then` included", async () => {
+    const sdk = sdkOf(new FakeHost(new FakeStore()));
+    expect(Reflect.get(sdk.storage, "then")).toBeTypeOf("function");
+    const storage = await Promise.resolve(hostOf(sdk).storage);
+    await storage.set({ key: "a/1", value: { n: 1 } });
+    expect(await storage.get({ key: "a/1" })).toMatchObject({ exists: true, value: { n: 1 } });
+    expect((await storage.list({ prefix: "a/" })).items.map((item) => item.key)).toEqual(["a/1"]);
+    await storage.delete({ key: "a/1" });
+    expect(await storage.get({ key: "a/1" })).toMatchObject({ exists: false });
+  });
+
   test("the window's id and its language come from the SDK, and the time from the device", () => {
     const fake = new FakeHost(new FakeStore(), { locale: "fr-FR", window: "win_a" });
     const host = hostOf(sdkOf(fake));

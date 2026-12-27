@@ -232,7 +232,14 @@ export function hostOf(anna: Runtime): AnnaHost {
     get locale() {
       return anna.locale;
     },
-    storage: anna.storage,
+    // Its four calls by name, never the SDK's own object: that one answers every name, `then` too, so
+    // that a promise given it takes it for another promise, and waits for it for ever.
+    storage: {
+      get: (a) => anna.storage.get(a),
+      set: (a) => anna.storage.set(a),
+      delete: (a) => anna.storage.delete(a),
+      list: (a) => anna.storage.list(a),
+    },
     windowId: typeof anna.windowUuid === "string" && anna.windowUuid ? anna.windowUuid : null,
     now: () => Date.now(),
     mono: () => performance.now(),
