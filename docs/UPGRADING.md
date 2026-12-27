@@ -8,6 +8,23 @@ program, and your data lives somewhere of its own (the `data` folder, or the
 If you are installing for the first time, you want [INSTALL.md](../INSTALL.md)
 instead. Coming from further back, read every section from your version up.
 
+## From 3.14.0 to 3.14.1
+
+This update asks for a restart and a reload of your pages. The database does not
+change.
+
+- **The card assistant says when the AI answered with a message instead of a card**,
+  often to refuse: you read what it wrote, and what to do, where the page said that
+  the answer could not be read and to try again.
+- **The pen keeps an action you left open in one piece.** Where you had typed
+  `*I walk to the door and`, the AI could open the action again or close it right
+  there, and the rest of it lost its italics.
+
+For a program that calls the API: in `GET /api/characters/assist/{id}`, a model
+that answered in words, with no card, is now the `error` of `kind`
+`model_no_card`, where it was `model_unreadable`, with what it wrote in `said`:
+cut past 1,500 characters, to show as plain text.
+
 ## From 3.13.x to 3.14.0
 
 This update asks for a restart and a reload of your pages. The database changes
@@ -71,12 +88,6 @@ when Evermind starts, and a copy of it is kept first, as
 - **The panel of a conversation reads what the conversation has cost again** when
   a reply ends without saying it, where it went on showing the amount from before
   that reply.
-- **The card assistant says when the AI answered with a message instead of a card**,
-  often to refuse: you read what it wrote, and what to do, where the page said that
-  the answer could not be read and to try again.
-- **The pen keeps an action you left open in one piece.** Where you had typed
-  `*I walk to the door and`, the AI could open the action again or close it right
-  there, and the rest of it lost its italics.
 - **To go back to 3.13.x, start it on the same database and reload your pages.**
   What you imported stays, and plays there; only a card that draws lots, with
   `{{random}}`, `{{pick}}` or `{{roll}}`, may draw others in a conversation that
@@ -92,10 +103,6 @@ when Evermind starts, and a copy of it is kept first, as
   with every way an import can end, and the file itself.
   In `GET /api/spending`, each point of `series` ends with a fourth number: how
   many of its calls had no price. The first three do not change.
-  In `GET /api/characters/assist/{id}`, a model that answered in words, with no
-  card, is now the `error` of `kind` `model_no_card`, where it was
-  `model_unreadable`, with what it wrote in `said`: cut past a thousand
-  characters, to show as plain text.
 
 ## From 3.13.0 to 3.13.1
 

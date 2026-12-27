@@ -76,8 +76,8 @@ _FIELD_NAME = re.compile(r'"(' + "|".join(CARD_FIELDS) + r')"[ \t\r\n]*:')
 
 # A marker of a card, as {{char}}, whose braces begin no object.
 _MARKER = re.compile(r'\{\{[^{}"]*\}\}')
-# The most of an answer in words that is told: a refusal says why in its first lines.
-_SAID_LENGTH = 1000
+# The most of an answer in words that is told: a refusal says why first, and what it offers last.
+_SAID_LENGTH = 1500
 
 # A whole card with a lorebook runs past 2048 tokens, and a card cut short loses its last fields.
 _CEILING = 4096

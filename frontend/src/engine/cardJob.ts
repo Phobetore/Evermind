@@ -23,8 +23,8 @@ export type CardField = (typeof CARD_FIELDS)[number];
 const SMALLEST_CARD = 1024;
 // A marker of a card, as {{char}}, whose braces begin no object.
 const MARKER = /\{\{[^{}"]*\}\}/g;
-// The most of an answer in words that is told: a refusal says why in its first lines.
-const SAID_LENGTH = 1000;
+// The most of an answer in words that is told: a refusal says why first, and what it offers last.
+const SAID_LENGTH = 1500;
 // What the estimate of the prompt may miss.
 const CONTEXT_MARGIN = 128;
 

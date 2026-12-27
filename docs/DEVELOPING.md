@@ -729,7 +729,7 @@ The interface frames the first two in a sentence of its own, and does not show
 the third. A model that answers with nothing is `model_empty` (`model_no_text`
 for the benchmark), and an answer that cannot be read is `model_unreadable`. One the
 card assistant got in words, with no sign of a card, is `model_no_card`: the state of the
-job then carries those words in the error's `said`, cut past a thousand characters and
+job then carries those words in the error's `said`, cut past 1,500 characters and
 untrusted, which the page shows as plain text. The speed test of an AI
 (`/api/models/{id}/benchmark`) fails the same way.
 
