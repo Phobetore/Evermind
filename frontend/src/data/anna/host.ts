@@ -25,6 +25,9 @@ export type TaskComplete = {
 export type Frame = {
   event?: string; run_id?: string; stream_id?: string; model?: string; message?: string; code?: string;
   thinking?: unknown; max_output_tokens?: number;
+  /** A failure inside the run, once it has begun: its words and its kind, in an ordinary piece of the
+   *  stream, which then ends as any other does. */
+  error?: string; error_type?: string;
   /** The tools the host granted the turn, in its first frame. */
   granted_tools?: string[];
   choices?: { delta?: { content?: string; task_complete?: TaskComplete } }[];
@@ -142,7 +145,11 @@ export interface Runtime {
   readonly agent?: {
     readonly session: {
       create(a: object): Promise<{ app_session_uuid: string }>;
-      run(a: object, options: object): AsyncIterable<Frame> & { runId?: string; streamId?: string | null };
+      /** A session's handle, made in the page. Its `run` gives a turn's stream; the SDK's own
+       *  `session.run` only the name of one. */
+      attach(a: { app_session_uuid: string }): {
+        run(a: object): AsyncIterable<Frame> & { runId?: string; streamId?: string | null };
+      };
       cancel(a: object): Promise<{ cancelled?: boolean }>;
       runStatus(a: object): Promise<RunState>;
       frames(a: object): Promise<FramesPage>;
@@ -214,8 +221,10 @@ const noSessions = () => missing("agent sessions");
 /** The sessions of a version of the platform that has none: each call refused, as it would be. */
 const without: NonNullable<Runtime["agent"]>["session"] = {
   create: () => Promise.reject(noSessions()),
-  run: () => ({
-    [Symbol.asyncIterator]: () => ({ next: () => Promise.reject(noSessions()) }),
+  attach: () => ({
+    run: () => ({
+      [Symbol.asyncIterator]: () => ({ next: () => Promise.reject(noSessions()) }),
+    }),
   }),
   cancel: () => Promise.reject(noSessions()),
   runStatus: () => Promise.reject(noSessions()),
@@ -232,18 +241,28 @@ export function hostOf(anna: Runtime): AnnaHost {
     get locale() {
       return anna.locale;
     },
-    storage: anna.storage,
+    // Its four calls by name, never the SDK's own object: that one answers every name, `then` too, so
+    // that a promise given it takes it for another promise, and waits for it for ever.
+    storage: {
+      get: (a) => anna.storage.get(a),
+      set: (a) => anna.storage.set(a),
+      delete: (a) => anna.storage.delete(a),
+      list: (a) => anna.storage.list(a),
+    },
     windowId: typeof anna.windowUuid === "string" && anna.windowUuid ? anna.windowUuid : null,
     now: () => Date.now(),
     mono: () => performance.now(),
     agent: {
       create: ({ system_prompt }) =>
         session.create({ submode: "auto", system_prompt, quotaCaps: { allowed_tools: [] } }),
-      // Under the session's id, not a handle kept in memory: the next window has only the id.
-      run: (a, { firstFrameTimeoutMs }) =>
+      // On a handle made from the session's id for this turn, not one kept in memory: the next window
+      // has only the id.
+      run: ({ app_session_uuid, ...a }, { firstFrameTimeoutMs }) =>
         runStream(
           a.run_id,
-          session.run({ ...a, allowed_tools: [] }, { firstFrameTimeoutMs: firstFrameTimeoutMs * SDK_WATCH_FACTOR }),
+          session.attach({ app_session_uuid }).run({
+            ...a, allowed_tools: [], firstFrameTimeoutMs: firstFrameTimeoutMs * SDK_WATCH_FACTOR,
+          }),
         ),
       cancel: (a) => session.cancel(a),
       runStatus: (a) => session.runStatus(a),

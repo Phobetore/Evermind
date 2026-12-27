@@ -103,11 +103,13 @@ function recorder(): { runtime: Runtime; reached: string[] } {
   const reached: string[] = [];
   const space = (path: string): object =>
     new Proxy({}, {
+      // Every name, `then` too, as the SDK's own spaces do: a space that is awaited never settles.
       get: (_, name) =>
-        // Not a thenable: an awaited space would otherwise never settle.
-        typeof name !== "string" || name === "then"
+        typeof name !== "string"
           ? undefined
           : () => {
+              // The handle of a session, made in the page: only what is then called on it goes out.
+              if (name === "attach") return space(path);
               reached.push(`${path}.${name}`);
               return (ANSWERS[`${path}.${name}`] ?? (() => Promise.resolve({})))();
             },

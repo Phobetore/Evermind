@@ -38,12 +38,13 @@ describe("the host over the platform's SDK", () => {
     expect(frames.map((f) => f.choices?.[0]?.delta?.content ?? "").join("")).toBe("Hi there.");
     expect(stream.runId).toBe("r1");
     expect(stream.streamId).toBe(store.model.runs[0].stream_id);
+    expect(store.model.runs[0].session).toBe(app_session_uuid);
     expect(sdk.calls.slice(0, 2)).toEqual([
       { name: "create", args: { submode: "auto", system_prompt: "You are Juno.", quotaCaps: { allowed_tools: [] } }, options: undefined },
       {
         name: "run",
-        args: { app_session_uuid, content: "Hello", run_id: "r1", maxTokens: 700, allowed_tools: [] },
-        options: { firstFrameTimeoutMs: 120_000 },
+        args: { content: "Hello", run_id: "r1", maxTokens: 700, allowed_tools: [], firstFrameTimeoutMs: 120_000 },
+        options: undefined,
       },
     ]);
   });
@@ -83,6 +84,17 @@ describe("the host over the platform's SDK", () => {
     expect(store.model.streams).toHaveLength(1);
   });
 
+  test("the storage can be carried by a promise, though the SDK's own answers any name, `then` included", async () => {
+    const sdk = sdkOf(new FakeHost(new FakeStore()));
+    expect(Reflect.get(sdk.storage, "then")).toBeTypeOf("function");
+    const storage = await Promise.resolve(hostOf(sdk).storage);
+    await storage.set({ key: "a/1", value: { n: 1 } });
+    expect(await storage.get({ key: "a/1" })).toMatchObject({ exists: true, value: { n: 1 } });
+    expect((await storage.list({ prefix: "a/" })).items.map((item) => item.key)).toEqual(["a/1"]);
+    await storage.delete({ key: "a/1" });
+    expect(await storage.get({ key: "a/1" })).toMatchObject({ exists: false });
+  });
+
   test("the window's id and its language come from the SDK, and the time from the device", () => {
     const fake = new FakeHost(new FakeStore(), { locale: "fr-FR", window: "win_a" });
     const host = hostOf(sdkOf(fake));
@@ -101,10 +113,12 @@ describe("the host over the platform's SDK", () => {
       agent: {
         session: {
           ...sdk.agent.session,
-          run: () => ({
-            async *[Symbol.asyncIterator]() {
-              yield* said;
-            },
+          attach: () => ({
+            run: () => ({
+              async *[Symbol.asyncIterator]() {
+                yield* said;
+              },
+            }),
           }),
         },
       },
