@@ -20,8 +20,9 @@ export type Script = {
   /** A refusal at the start (`after: -1`), or a failure after `after` pieces. `queue_timeout` and
    *  `task_cancelled` come as a frame of their own, any other code as an error frame, then the end.
    *  `transport`: no code at all; in a turn, the window's link drops after `after` pieces while
-   *  the host writes on to the end. */
-  fail?: { code: string; message?: string; after: number; data?: Record<string, unknown> };
+   *  the host writes on to the end. `inRun`: the failure is said by a piece of the turn's own stream,
+   *  its code as `error_type`. */
+  fail?: { code: string; message?: string; after: number; data?: Record<string, unknown>; inRun?: true };
   usage?: { prompt: number; completion: number; reasoning?: number };
   /** The Energy the host says it took, for a completion or a stream: a turn's never says it. */
   credits?: number;
@@ -286,7 +287,9 @@ export class FakeModel {
     if (failure) {
       last = Math.min(n, failure.after);
       const own = failure.code === "queue_timeout" || failure.code === "task_cancelled";
-      terminal = own ? { event: failure.code, ...ids } : { event: "error", ...ids, code: failure.code, message: failure.message ?? failure.code };
+      terminal = own ? { event: failure.code, ...ids }
+        : failure.inRun ? { event: "sse", ...ids, error: failure.message ?? failure.code, error_type: failure.code }
+        : { event: "error", ...ids, code: failure.code, message: failure.message ?? failure.code };
       status = failure.code === "task_cancelled" ? "cancelled" : "failed";
     }
     let end = last > 0 ? at(last - 1) : first;

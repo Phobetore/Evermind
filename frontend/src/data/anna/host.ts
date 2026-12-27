@@ -25,6 +25,9 @@ export type TaskComplete = {
 export type Frame = {
   event?: string; run_id?: string; stream_id?: string; model?: string; message?: string; code?: string;
   thinking?: unknown; max_output_tokens?: number;
+  /** A failure inside the run, once it has begun: its words and its kind, in an ordinary piece of the
+   *  stream, which then ends as any other does. */
+  error?: string; error_type?: string;
   /** The tools the host granted the turn, in its first frame. */
   granted_tools?: string[];
   choices?: { delta?: { content?: string; task_complete?: TaskComplete } }[];

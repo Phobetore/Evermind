@@ -253,6 +253,25 @@ describe("a turn read live", () => {
     expect(count("runStatus")).toBe(0);
   });
 
+  test.each([
+    ["provider_error", "model_error"], ["rate_limited", "model_rate_limited"], ["never_heard_of", "model_error"],
+  ])("a failure said inside the turn's own stream (%s) is not taken for its end: it says %s", async (code, kind) => {
+    store.model.queue("run", { pieces: ["One ", "two ", "three."], fail: { code, after: 2, inRun: true } });
+    const got = await readAll((await sent()).events);
+    expect(textOf(got)).toBe("One two ");
+    expect(kindOf(last(got))).toBe(kind);
+    expect(count("runStatus")).toBe(0);
+  });
+
+  test("a turn that ends with nothing written, and says so, is judged as any other that wrote nothing", async () => {
+    store.model.queue("run", { pieces: [], fail: { code: "empty_completion", after: 0, inRun: true } });
+    const got = await readAll((await sent()).events);
+    store.model.queue("run", { pieces: [] });
+    const silent = await readAll((await sent()).events);
+    expect(textOf(got)).toBe("");
+    expect([last(got)!.type, kindOf(last(got))]).toEqual([last(silent)!.type, kindOf(last(silent))]);
+  });
+
   test("a run whose answer was lost on the way is read back, never sent again", async () => {
     store.model.queue("run", { pieces: ["Still ", "here."] });
     host.failNext("run", "transport", { applied: true });

@@ -305,6 +305,11 @@ class Reading {
       return { end: { type: "failed", error: failed(KINDS[frame.event], frame) } };
     }
     if (frame.event === "end") return { end: this.end() };
+    // A failure inside the run. One that only says nothing was written leaves that to the end, which
+    // tells why.
+    if (typeof frame.error === "string" && frame.error_type !== "empty_completion") {
+      return { end: { type: "failed", error: failed(KINDS[frame.error_type ?? ""] ?? "model_error", frame) } };
+    }
     return this.content(frame);
   }
 
