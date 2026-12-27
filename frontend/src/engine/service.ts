@@ -340,13 +340,17 @@ export const STOPPED_FOR_LENGTH = "length";
 // How a model stops when it has nothing more to say, as the server says it.
 const ORDINARY_ENDS = ["stop", "end_turn", "stop_sequence"];
 
+/** Whether an answer ended because its model had nothing more to say, or no server said why:
+ *  neither for want of room nor by a word of its server's own. */
+export const endedItself = (stop: string | null): boolean => !stop || ORDINARY_ENDS.includes(stop);
+
 /** Why an answer has nothing written, when how it ended tells: it reasoned, or ran out of room,
  *  or its server withheld it and said so, with its word. Null when it has words, or no clue. */
 export function whyUnwritten(text: string, thought: number, stop: string | null): { kind: string; reason?: string } | null {
   // Python's strip, not trim(): the two disagree on what a blank is.
   if (pyStrip(text)) return null;
   if (thought || stop === STOPPED_FOR_LENGTH) return { kind: "model_only_thought" };
-  if (stop && !ORDINARY_ENDS.includes(stop)) return { kind: "model_withheld", reason: stop };
+  if (stop && !endedItself(stop)) return { kind: "model_withheld", reason: stop };
   return null;
 }
 

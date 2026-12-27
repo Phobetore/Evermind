@@ -1682,7 +1682,8 @@
     ],
     "unread": false,
     "error": {
-     "kind": "model_unreadable"
+     "kind": "model_no_card",
+     "said": "I cannot write that."
     }
    }
   },
@@ -1892,7 +1893,8 @@
     ],
     "unread": false,
     "error": {
-     "kind": "model_unreadable"
+     "kind": "model_no_card",
+     "said": "I would rather not."
     }
    }
   },
@@ -2486,6 +2488,510 @@
     ],
     "unread": false,
     "error": null
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "an answer in words says them, its line breaks kept",
+   "input": {
+    "text": "\nI would rather not write this one.\n\nWhat about her rival, the harbour master?\n",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": null,
+    "missing": [
+     "name",
+     "tagline",
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": {
+     "kind": "model_no_card",
+     "said": "I would rather not write this one.\n\nWhat about her rival, the harbour master?"
+    }
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "an answer in words whose end was not told is one all the same",
+   "input": {
+    "text": "What is her trade?",
+    "thought": 0,
+    "stop_reason": null,
+    "stopped": false,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": null,
+    "missing": [
+     "name",
+     "tagline",
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": {
+     "kind": "model_no_card",
+     "said": "What is her trade?"
+    }
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "the names a card writes in braces are words, not a card begun",
+   "input": {
+    "text": "I would rather not have {{char}} threaten {{ user }} so.",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": null,
+    "missing": [
+     "name",
+     "tagline",
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": {
+     "kind": "model_no_card",
+     "said": "I would rather not have {{char}} threaten {{ user }} so."
+    }
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "an answer in words is said without the thinking written before it",
+   "input": {
+    "text": "<think>A thief {of the docks}?</think>\n\nWhat is her trade?",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": null,
+    "missing": [
+     "name",
+     "tagline",
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": {
+     "kind": "model_no_card",
+     "said": "What is her trade?"
+    }
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "thinking alone is no answer in words",
+   "input": {
+    "text": "<think>A thief of the docks, or a guard?",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": null,
+    "missing": [
+     "name",
+     "tagline",
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": {
+     "kind": "model_unreadable"
+    }
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "a long answer in words is cut between two words",
+   "input": {
+    "text": "I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. ",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": null,
+    "missing": [
+     "name",
+     "tagline",
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": {
+     "kind": "model_no_card",
+     "said": "I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not write this one. I would rather not…"
+    }
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "an answer in words of the most that is told is told whole",
+   "input": {
+    "text": "abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcde",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": null,
+    "missing": [
+     "name",
+     "tagline",
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": {
+     "kind": "model_no_card",
+     "said": "abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcde"
+    }
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "a word that ends where a long answer is cut is kept whole",
+   "input": {
+    "text": "abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcde and more.",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": null,
+    "missing": [
+     "name",
+     "tagline",
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": {
+     "kind": "model_no_card",
+     "said": "abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcd abcde…"
+    }
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "a long answer with no space is cut inside, never between a letter and its accent",
+   "input": {
+    "text": "e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301xe\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": null,
+    "missing": [
+     "name",
+     "tagline",
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": {
+     "kind": "model_no_card",
+     "said": "e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301x…"
+    }
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "a long answer in words is cut at a space thirty characters back, and no further",
+   "input": {
+    "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": null,
+    "missing": [
+     "name",
+     "tagline",
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": {
+     "kind": "model_no_card",
+     "said": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…"
+    }
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "a long answer in words whose last space is further back is cut inside its last word",
+   "input": {
+    "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": null,
+    "missing": [
+     "name",
+     "tagline",
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": {
+     "kind": "model_no_card",
+     "said": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb…"
+    }
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "an answer in words cut for want of room is not told as one",
+   "input": {
+    "text": "I would rather not write this one, because",
+    "thought": 0,
+    "stop_reason": "length",
+    "stopped": false,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": null,
+    "missing": [
+     "name",
+     "tagline",
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": {
+     "kind": "model_unreadable"
+    }
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "an answer in words its server stopped is not told as one",
+   "input": {
+    "text": "I would rather not",
+    "thought": 0,
+    "stop_reason": "content_filter",
+    "stopped": false,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": null,
+    "missing": [
+     "name",
+     "tagline",
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": {
+     "kind": "model_unreadable"
+    }
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "an answer in words someone stopped is no failure",
+   "input": {
+    "text": "I would rather",
+    "thought": 0,
+    "stop_reason": null,
+    "stopped": true,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": null,
+    "missing": [
+     "name",
+     "tagline",
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": null
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "words before a card that broke off in its first field's name are no answer in words",
+   "input": {
+    "text": "Here is your card:\n{\"na",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": null,
+    "missing": [
+     "name",
+     "tagline",
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": {
+     "kind": "model_unreadable"
+    }
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "a card written without its braces is no answer in words",
+   "input": {
+    "text": "\"name\": \"Mira\",\n\"tagline\": \"A thief of the docks\"",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": null,
+    "missing": [
+     "name",
+     "tagline",
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": {
+     "kind": "model_unreadable"
+    }
    }
   },
   {

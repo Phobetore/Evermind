@@ -71,6 +71,9 @@ when Evermind starts, and a copy of it is kept first, as
 - **The panel of a conversation reads what the conversation has cost again** when
   a reply ends without saying it, where it went on showing the amount from before
   that reply.
+- **The card assistant says when the AI answered with a message instead of a card**,
+  often to refuse: you read what it wrote, and what to do, where the page said that
+  the answer could not be read and to try again.
 - **To go back to 3.13.x, start it on the same database and reload your pages.**
   What you imported stays, and plays there; only a card that draws lots, with
   `{{random}}`, `{{pick}}` or `{{roll}}`, may draw others in a conversation that
@@ -86,6 +89,10 @@ when Evermind starts, and a copy of it is kept first, as
   with every way an import can end, and the file itself.
   In `GET /api/spending`, each point of `series` ends with a fourth number: how
   many of its calls had no price. The first three do not change.
+  In `GET /api/characters/assist/{id}`, a model that answered in words, with no
+  card, is now the `error` of `kind` `model_no_card`, where it was
+  `model_unreadable`, with what it wrote in `said`: cut past a thousand
+  characters, to show as plain text.
 
 ## From 3.13.0 to 3.13.1
 

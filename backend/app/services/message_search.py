@@ -164,6 +164,20 @@ def _parts(text: str, at: int) -> bool:
     return indicators % 2 == 1 and 0x1F1E6 <= ord(text[at]) <= 0x1F1FF
 
 
+def start_of(text: str, length: int) -> str:
+    """The first `length` characters of a text, with "…" where it was cut: between two words where
+    it can, and never inside a character."""
+    if len(text) <= length:
+        return text
+    cut = length
+    space = max(text.rfind(c, max(0, length - _WORD), length + 1) for c in _CUT_AT)
+    if space > 0:
+        cut = space
+    while cut > 0 and _parts(text, cut):
+        cut -= 1
+    return text[:cut].rstrip() + "…"
+
+
 def excerpt(text: str, words: str) -> str:
     """What the list shows of a message found: the words around the first place it holds `words`,
     at most 160 characters, cut between words where it can and never inside a character, with "…"

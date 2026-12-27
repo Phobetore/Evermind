@@ -189,6 +189,21 @@ describe("a card written by the assistant", () => {
     }
   });
 
+  test("a model that answers in words has them told, from the page that asked and from the root any window reads", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    const b = await windowOn(store, { window: "b" });
+    const words = "I would rather not write this one.\n\nWhat about her rival, the harbour master?";
+    const error = {
+      error: "The model answered in words, and wrote no card. Put the idea another way.", kind: "model_no_card", said: words,
+    };
+    store.model.queue("stream", { pieces: piecesOf(words) });
+    const id = await begin(a);
+    expect((await followed(a, id)).at(-1)!).toMatchObject({ draft: null, unread: false, error });
+    await until(async () => (await rootOf(store, id))?.done === true, MINUTE);
+    expect((await stateOf(b, id)).error).toEqual(error);
+  });
+
   test("a card too dear for the credit left in the room thinking needs is asked once more in a card's own", async () => {
     const store = new FakeStore();
     const a = await windowOn(store);

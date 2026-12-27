@@ -2,12 +2,13 @@
 // `_new_entries`, `_cleaned`, `_end` and `_check_fits` in backend/app/services/card_assistant.py.
 // Failures are given by kind: their words are each edition's.
 
-import { cardFieldsAfter, cleanCardDraft, words, type CardDraft, type DraftLoreEntry } from "./cardDraft";
+import { cardFieldsAfter, cleanCardDraft, namesAField, words, type CardDraft, type DraftLoreEntry } from "./cardDraft";
 import { fold } from "./excerpt";
 import { isRecord, parseLlmJson, partialJson } from "./llmJson";
+import { startOf } from "./messageSearch";
 import { buildCardPayload, draftedEntry, existingFields } from "./payloads";
-import { STOPPED_FOR_LENGTH, whyUnwritten } from "./service";
-import { pyLower, pyStrip } from "./text";
+import { endedItself, STOPPED_FOR_LENGTH, whyUnwritten } from "./service";
+import { pyLower, pyStrip, stripThought } from "./text";
 import { estimateTokens } from "./tokens";
 
 /** The fields of a card the model is asked for, in the order the prompt asks for them. */
@@ -20,6 +21,10 @@ export type CardField = (typeof CARD_FIELDS)[number];
 // The least room a card is written in: its fields at the lengths the prompt asks for, the lorebook
 // aside. A brief that leaves less would come back as a name and little else.
 const SMALLEST_CARD = 1024;
+// A marker of a card, as {{char}}, whose braces begin no object.
+const MARKER = /\{\{[^{}"]*\}\}/g;
+// The most of an answer in words that is told: a refusal says why in its first lines.
+const SAID_LENGTH = 1000;
 // What the estimate of the prompt may miss.
 const CONTEXT_MARGIN = 128;
 
@@ -94,8 +99,8 @@ export function cardProgress(text: string, existing: Record<string, unknown>): C
   return { cleaned, fields, lore, writing };
 }
 
-/** A card job's failure, by kind. */
-export type CardFailure = { kind: string; reason?: string; params?: Record<string, number | string> };
+/** A card job's failure, by kind. `said`: the words the model answered with instead of a card. */
+export type CardFailure = { kind: string; reason?: string; said?: string; params?: Record<string, number | string> };
 
 /** What a card job gives once it has ended. */
 export interface CardEnd {
@@ -107,6 +112,15 @@ export interface CardEnd {
   /** The answer ended on its own and could not be read whole. */
   unread: boolean;
   failure: CardFailure | null;
+}
+
+/** What a model said where a card was asked for, often to refuse, for the person to read: its words,
+ *  cut at a length. "" when that is not what its answer is: it holds the sign of a card, an object
+ *  begun or a field's name, or it did not end on its own. */
+function wordsForACard(text: string, stop: string | null): string {
+  const said = pyStrip(stripThought(text));
+  if (!endedItself(stop) || said.replace(MARKER, "").includes("{") || namesAField(said)) return "";
+  return startOf(said, SAID_LENGTH);
 }
 
 /** How a card job ends: from the answer as it came, the model's reasoning and how it stopped,
@@ -134,7 +148,10 @@ export function cardJobEnd(input: {
   else if (stopped) failure = null; // what was complete is kept, and nothing went wrong
   else if (!text && thought) failure = { kind: "model_only_thought" };
   else if (!text && whyUnwritten(text, thought, stop)) failure = whyUnwritten(text, thought, stop);
-  else if (!wrote && !Object.keys(parsed).length) failure = { kind: "model_unreadable" };
+  else if (!wrote && !Object.keys(parsed).length) {
+    const said = wordsForACard(text, stop);
+    failure = said ? { kind: "model_no_card", said } : { kind: "model_unreadable" };
+  }
   else if (!wrote) failure = { kind: "model_empty" };
   // What the creator already wrote is never written over.
   const kept = existingFields(existing);

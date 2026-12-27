@@ -724,8 +724,11 @@ stream). The `error` is then what that server said (`HTTP <status>` when it said
 nothing), the address that could not be reached, or how the connection broke.
 The interface frames the first two in a sentence of its own, and does not show
 the third. A model that answers with nothing is `model_empty` (`model_no_text`
-for the benchmark), and an answer that cannot be read is `model_unreadable`. The
-speed test of an AI (`/api/models/{id}/benchmark`) fails the same way.
+for the benchmark), and an answer that cannot be read is `model_unreadable`. One the
+card assistant got in words, with no sign of a card, is `model_no_card`: the state of the
+job then carries those words in the error's `said`, cut past a thousand characters and
+untrusted, which the page shows as plain text. The speed test of an AI
+(`/api/models/{id}/benchmark`) fails the same way.
 
 FastAPI's own answers have no `kind`: `{"detail": ...}` for a route that does not
 exist (`404`), a method a route does not take (`405`) or a body that does not

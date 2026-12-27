@@ -124,6 +124,7 @@ const meta = (value: AssistRoot) => ({ done: value.done });
 const SAID: Record<string, string> = {
   model_only_thought: "The model only thought, and wrote no card. Try again.",
   model_unreadable: "The model did not return a readable card. Try again.",
+  model_no_card: "The model answered in words, and wrote no card. Put the idea another way.",
   model_empty: "The model returned an empty card. Try again.",
   window_closed: "The window writing this card was closed before it was done.",
 };
@@ -159,6 +160,7 @@ const bodyOf = (failure: (CardFailure & { message?: string }) | null): AssistSta
   failure && {
     error: failure.message ?? SAID[failure.kind] ?? SAID.model_empty, kind: failure.kind,
     ...(failure.reason ? { reason: failure.reason } : {}),
+    ...(failure.said ? { said: failure.said } : {}),
   };
 
 /** The draft the root keeps: the model's fields alone. */
