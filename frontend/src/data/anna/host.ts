@@ -142,7 +142,11 @@ export interface Runtime {
   readonly agent?: {
     readonly session: {
       create(a: object): Promise<{ app_session_uuid: string }>;
-      run(a: object, options: object): AsyncIterable<Frame> & { runId?: string; streamId?: string | null };
+      /** A session's handle, made in the page. Its `run` gives a turn's stream; the SDK's own
+       *  `session.run` only the name of one. */
+      attach(a: { app_session_uuid: string }): {
+        run(a: object): AsyncIterable<Frame> & { runId?: string; streamId?: string | null };
+      };
       cancel(a: object): Promise<{ cancelled?: boolean }>;
       runStatus(a: object): Promise<RunState>;
       frames(a: object): Promise<FramesPage>;
@@ -214,8 +218,10 @@ const noSessions = () => missing("agent sessions");
 /** The sessions of a version of the platform that has none: each call refused, as it would be. */
 const without: NonNullable<Runtime["agent"]>["session"] = {
   create: () => Promise.reject(noSessions()),
-  run: () => ({
-    [Symbol.asyncIterator]: () => ({ next: () => Promise.reject(noSessions()) }),
+  attach: () => ({
+    run: () => ({
+      [Symbol.asyncIterator]: () => ({ next: () => Promise.reject(noSessions()) }),
+    }),
   }),
   cancel: () => Promise.reject(noSessions()),
   runStatus: () => Promise.reject(noSessions()),
@@ -246,11 +252,14 @@ export function hostOf(anna: Runtime): AnnaHost {
     agent: {
       create: ({ system_prompt }) =>
         session.create({ submode: "auto", system_prompt, quotaCaps: { allowed_tools: [] } }),
-      // Under the session's id, not a handle kept in memory: the next window has only the id.
-      run: (a, { firstFrameTimeoutMs }) =>
+      // On a handle made from the session's id for this turn, not one kept in memory: the next window
+      // has only the id.
+      run: ({ app_session_uuid, ...a }, { firstFrameTimeoutMs }) =>
         runStream(
           a.run_id,
-          session.run({ ...a, allowed_tools: [] }, { firstFrameTimeoutMs: firstFrameTimeoutMs * SDK_WATCH_FACTOR }),
+          session.attach({ app_session_uuid }).run({
+            ...a, allowed_tools: [], firstFrameTimeoutMs: firstFrameTimeoutMs * SDK_WATCH_FACTOR,
+          }),
         ),
       cancel: (a) => session.cancel(a),
       runStatus: (a) => session.runStatus(a),

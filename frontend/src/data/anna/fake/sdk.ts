@@ -33,7 +33,13 @@ export function sdkOf(host: FakeHost): Runtime & {
     agent: {
       session: {
         create: noted("create", (a: { system_prompt: string }) => host.agent.create({ system_prompt: a.system_prompt }, null)),
-        run: noted("run", (a: RunRequest) => host.agent.run(a, { firstFrameTimeoutMs: 0 })),
+        attach: ({ app_session_uuid }) => ({
+          run: noted("run", (a: Omit<RunRequest, "app_session_uuid"> & { firstFrameTimeoutMs?: number }) => {
+            // The SDK keeps its watch for itself, and sends the rest.
+            const { firstFrameTimeoutMs, ...sent } = a;
+            return host.agent.run({ app_session_uuid, ...sent }, { firstFrameTimeoutMs: firstFrameTimeoutMs ?? 0 });
+          }),
+        }),
         cancel: noted("cancel", (a: { app_session_uuid: string; run_id: string }) => host.agent.cancel(a)),
         runStatus: noted("runStatus", (a: { app_session_uuid: string; run_id: string }) => host.agent.runStatus(a)),
         frames: noted("frames", (a: { stream_id: string; after_seq: number; limit: number }) => host.agent.frames(a)),
