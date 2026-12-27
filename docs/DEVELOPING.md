@@ -939,7 +939,8 @@ would be given them. Only `max_tokens` changes in what is sent; the story is the
 reads. `chat_service.read_pen` reads the stream as a turn does (every `REPEAT_CHECK_CHARS` and
 once at the end, `pen_stopped_at_repeat`), closes it at the first repeat and gives the box what the
 pen added before it. With a start typed, the text looked at is the start and the pen's words joined
-as the page joins them, and only what the pen adds can be cut. Fewer than three words kept is a pen
+as the page joins them (`join_pen`, which keeps an action typed and left open in one pair of
+asterisks), and only what the pen adds can be cut. Fewer than three words kept is a pen
 that wrote nothing (`model_empty`). The call's row says `cut`, as for a pen cut at its ceiling. The
 room, the stop and how a pen ends (`pen_outcome`) are recorded in `service_rules.json`, and the
 browser edition answers them alike.

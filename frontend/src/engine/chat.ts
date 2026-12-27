@@ -1091,6 +1091,59 @@ export function joinContinuation(existing: string, body: string): string {
   return existing + (existing && A_SPACE.test(existing.at(-1)!) ? pyLstrip(rest) : rest);
 }
 
+// The spaces of one line, at a text's start.
+const INLINE_SPACES_AT_START = /^[ \t\u00a0\u202f]+/;
+// Where a sentence ends in a line: its marks, with what closes after them.
+const ENDED_SENTENCE = /[.!?…]+(?:[”")\]]|[ \u00a0\u202f]?»)*(?=[ \t\u00a0\u202f]|$)/;
+// What a text ends on when its sentence is over, or gives way to what is said.
+const SENTENCE_OVER = new Set([...".!?…:»”\""]);
+
+/** Whether `rest`, what follows a mark put right after `typed`, goes on with its sentence: a small
+ *  letter, past a comma or an ellipsis, where the sentence was not over. */
+const goesOn = (typed: string, rest: string): boolean =>
+  /^[ \t\u00a0\u202f,.…]*\p{Ll}/u.test(rest) && !SENTENCE_OVER.has(pyRstrip(typed).slice(-1));
+
+/** What goes on with an action, closed: where it already is, further on in its line, or else after
+ *  its first sentence. Null when another mark comes before that. */
+function closedAfterItsSentence(rest: string): string | null {
+  const line = rest.split("\n", 1)[0];
+  const mark = line.indexOf("*");
+  if (mark !== -1 && closesHere(line, mark)) return rest;
+  const ended = ENDED_SENTENCE.exec(line);
+  const end = ended ? ended.index + ended[0].length : pyRstrip(line).length;
+  return mark !== -1 && mark < end ? null : `${rest.slice(0, end)}*${rest.slice(end)}`;
+}
+
+/** What the pen adds to an action `typed` leaves open, the mark it begins with put right. */
+function inTheAction(typed: string, joined: string): string {
+  const afterMark = typed.endsWith("*");
+  // It opens the pen's words, and goes against them.
+  const added = afterMark ? joined.replace(INLINE_SPACES_AT_START, "") : joined;
+  const said = pyLstrip(added);
+  const lead = added.slice(0, added.length - said.length);
+  if (!said.startsWith("*") || said.startsWith("**") || lead.includes("\n\n")) return added;
+  const opens = /^\*[\p{L}\p{N}]/u.test(said);
+  // An item of a list.
+  if (!opens && lead.includes("\n")) return added;
+  // The action ends with the words typed, and its mark goes against them.
+  if (!opens && !goesOn(typed, said.slice(1))) return said;
+  const rest = said.slice(1).replace(INLINE_SPACES_AT_START, "");
+  const closed = closedAfterItsSentence(rest);
+  if (closed === null) return added;
+  const against = A_SPACE.test(typed.slice(-1)) || afterMark || /^[,.…]/.test(rest);
+  return against ? closed : (lead || " ") + closed;
+}
+
+/** What is typed and what the pen wrote after it, as one: joined as a continuation is, but for an
+ *  action typed and left open, which is one action to the end of the sentence. A model often opens
+ *  it again, or says it again and closes it where the words typed end, which would leave the rest
+ *  of it, or its start, outside. An action it closes there to speak is closed there. */
+export function joinPen(typed: string, text: string): string {
+  const added = joinContinuation(typed, text).slice(typed.length);
+  const open = leftOpen(typed.slice(typed.lastIndexOf("\n\n") + 1), "*");
+  return typed + (open ? inTheAction(typed, added) : added);
+}
+
 /** Whether more of a continuation that begins with `body` could change what `joinContinuation`
  *  leaves out of it: until then, what it adds to the reply is not known. */
 export function continuationSettled(existing: string, body: string): boolean {

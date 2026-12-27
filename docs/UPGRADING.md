@@ -74,6 +74,9 @@ when Evermind starts, and a copy of it is kept first, as
 - **The card assistant says when the AI answered with a message instead of a card**,
   often to refuse: you read what it wrote, and what to do, where the page said that
   the answer could not be read and to try again.
+- **The pen keeps an action you left open in one piece.** Where you had typed
+  `*I walk to the door and`, the AI could open the action again or close it right
+  there, and the rest of it lost its italics.
 - **To go back to 3.13.x, start it on the same database and reload your pages.**
   What you imported stays, and plays there; only a card that draws lots, with
   `{{random}}`, `{{pick}}` or `{{roll}}`, may draw others in a conversation that

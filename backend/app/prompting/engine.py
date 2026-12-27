@@ -7,6 +7,7 @@ closing block each provider places after the history.
 """
 
 import re
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -868,6 +869,66 @@ def join_continuation(existing: str, body: str) -> str:
     if not rest.strip():
         return existing
     return existing + (rest.lstrip() if existing[-1:].isspace() else rest)
+
+
+# Where a sentence ends in a line: its marks, with what closes after them.
+_ENDED_SENTENCE = re.compile("[.!?…]+(?:[”\")\\]]|[ \u00a0\u202f]?»)*(?=[ \\t\u00a0\u202f]|$)")
+# What a text ends on when its sentence is over, or gives way to what is said.
+_SENTENCE_OVER = frozenset(".!?…:»”\"")
+
+
+def _goes_on(typed: str, rest: str) -> bool:
+    """Whether ``rest``, what follows a mark put right after ``typed``, goes on with its sentence:
+    a small letter, past a comma or an ellipsis, where the sentence was not over."""
+    first = rest.lstrip(_INLINE_SPACES + ",.…")[:1]
+    return (first != "" and unicodedata.category(first) == "Ll"
+            and typed.rstrip()[-1:] not in _SENTENCE_OVER)
+
+
+def _closed_after_its_sentence(rest: str) -> str | None:
+    """What goes on with an action, closed: where it already is, further on in its line, or else
+    after its first sentence. None when another mark comes before that."""
+    line = rest.split("\n", 1)[0]
+    mark = line.find("*")
+    if mark != -1 and _closes_here(line, mark):
+        return rest
+    ended = _ENDED_SENTENCE.search(line)
+    end = ended.end() if ended else len(line.rstrip())
+    return None if -1 < mark < end else rest[:end] + "*" + rest[end:]
+
+
+def _in_the_action(typed: str, added: str) -> str:
+    """What the pen adds to an action ``typed`` leaves open, the mark it begins with put right."""
+    if typed.endswith("*"):
+        added = added.lstrip(_INLINE_SPACES)  # it opens the pen's words, and goes against them
+    said = added.lstrip()
+    lead = added[:len(added) - len(said)]
+    if not said.startswith("*") or said.startswith("**") or "\n\n" in lead:
+        return added
+    rest = said[1:]
+    opens = rest != "" and unicodedata.category(rest[0])[0] in "LN"
+    if not opens and "\n" in lead:
+        return added  # an item of a list
+    if not opens and not _goes_on(typed, rest):
+        return said  # the action ends with the words typed, and its mark goes against them
+    rest = rest.lstrip(_INLINE_SPACES)
+    closed = _closed_after_its_sentence(rest)
+    if closed is None:
+        return added
+    if typed[-1:].isspace() or typed.endswith("*") or rest[0] in ",.…":
+        return closed
+    return (lead or " ") + closed
+
+
+def join_pen(typed: str, text: str) -> str:
+    """What is typed and what the pen wrote after it, as one: joined as a continuation is, but for
+    an action typed and left open, which is one action to the end of the sentence. A model often
+    opens it again, or says it again and closes it where the words typed end, which would leave the
+    rest of it, or its start, outside. An action it closes there to speak is closed there."""
+    added = join_continuation(typed, text)[len(typed):]
+    if _left_open(typed.rsplit("\n\n", 1)[-1], "*"):
+        added = _in_the_action(typed, added)
+    return typed + added
 
 
 def continuation_settled(existing: str, body: str) -> bool:

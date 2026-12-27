@@ -4,7 +4,7 @@
 // a whole reply measured; and where the pen is stopped and how it ends. Arguments in Python's
 // order. Python's `x or y` falls back on 0, "" and null alike, and is kept so.
 
-import { activeContent, autoTitle, continuationSettled, CONTINUE_INSTRUCTION, joinContinuation, trimReply } from "./chat";
+import { activeContent, autoTitle, continuationSettled, CONTINUE_INSTRUCTION, joinContinuation, joinPen, trimReply } from "./chat";
 import type { PromptStats } from "./chat";
 import { isRecord } from "./llmJson";
 import { cutBeforeRepeat, cutRepeat, repeatWords } from "./repeats";
@@ -399,7 +399,8 @@ export function turnOutcome(
  *  the repeat, with its first time: only what it adds is cut, never what is typed. The names as
  *  `trimReply` takes them, the person's being the one who speaks. */
 export function penStoppedAtRepeat(typed: string, raw: string, charName: string, userName: string): string | null {
-  return stoppedAtRepeat(typed, textAdded(raw, typed, typed !== "", charName, userName))?.kept ?? null;
+  const body = trimReply(raw, charName, userName);
+  return stoppedAtRepeat(typed, typed ? joinPen(typed, body).slice(typed.length) : body)?.kept ?? null;
 }
 
 // A pen stopped for repeating itself that keeps fewer words than this wrote nothing worth putting

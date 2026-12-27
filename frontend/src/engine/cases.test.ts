@@ -129,6 +129,7 @@ const ADAPTERS: Record<string, Adapter> = {
   auto_title: via(["autoTitle"], (i) => engine.autoTitle(i.content)),
   branch_title: via(["branchTitle"], (i) => engine.branchTitle(i.title, i.taken)),
   join_continuation: via(["joinContinuation"], (i) => engine.joinContinuation(i.existing, i.body)),
+  join_pen: via(["joinPen"], (i) => engine.joinPen(i.typed, i.text)),
   continuation_settled: via(["continuationSettled"], (i) => engine.continuationSettled(i.existing, i.body)),
   cut_repeat: via(["cutRepeat"], (i) => engine.cutRepeat(i.text)),
   cut_before_repeat: via(["cutBeforeRepeat"], (i) => engine.cutBeforeRepeat(i.text)),
