@@ -12,6 +12,7 @@ import { maxTokensStep } from "./maxTokens";
 import { offlineWriteStep } from "./offlineWrite";
 import { overWindowStep } from "./overWindow";
 import { quotaShapeStep } from "./quotaShape";
+import { rawFramesStep } from "./rawFrames";
 import { sendAtStep } from "./sendAt";
 import { sessionWatchStep, stopWatchStep } from "./sessionWatch";
 import { storageStep } from "./storage";
@@ -22,7 +23,7 @@ import { turnReadoutStep } from "./turnReadout";
 import { usageVsEstimateStep } from "./usageVsEstimate";
 
 export const measureSteps = (): Step[] => [
-  catalogStep, thinkingStep, firstWordStep, systemUnitStep, contentLengthStep, maxTokensStep, overWindowStep, quotaShapeStep, leaveStreamStep,
+  catalogStep, rawFramesStep, thinkingStep, firstWordStep, systemUnitStep, contentLengthStep, maxTokensStep, overWindowStep, quotaShapeStep, leaveStreamStep,
   turnReadoutStep, sessionWatchStep, stopWatchStep, sendAtStep, usageVsEstimateStep, storageStep, timingsStep, beatsStep,
   offlineWriteStep,
 ];

@@ -256,14 +256,17 @@ A test sets up its data through the edition's own store, in `seed.html` on the
 same origin (`seed` in `e2e-anna/fixtures.ts`), never by clicking. CI runs the
 suite as "Anna edition".
 
-The preview serves every page with the platform's documented security policy
+The preview serves every page with the platform's security policy
 (`integrations/anna/platform.json`), except `frame.html`, which stands for the
 platform's own page: it opens the edition in a frame with the sandbox measured on
 the platform. `e2e-anna/platform.spec.ts` holds the edition there: no refusal of
 the policy over a tour of its screens; in the frame, it opens, asks in its own
 dialog and downloads a card; its fonts and starter portraits are drawn; and its
-code never reads or writes the browser's storage or cookies, which the frame
-shares with the platform and its other apps.
+code never reads or writes the browser's storage or cookies, which an app's frame
+shared with the platform and its other apps until each had an origin of its own.
+The fake SDK answers as the real one does where that once broke the edition: its
+storage answers any name, `then` among them, so nothing may hand it through a
+promise, and a turn's stream comes from its session's handle (`attach`).
 
 A story is played there as on a server: it starts on the opening shown, its persona
 changes in the panel, it is branched, searched, remembered and played by the same
@@ -548,9 +551,9 @@ box would cover the story.
 
 `platform.json` holds what the package is held to, each block with its `source`:
 `documented` is the platform's documentation as of `as_of`, `measured` is what
-was found on the platform, or in its tool, that day: the frame's sandbox, which
-differs from the documented one, and the version of the tool `known-warnings.json`
-was written against.
+was found on the platform, or in its tool, that day: the page's security policy,
+the frame's sandbox, which differs from the documented one, and the version of the
+tool `known-warnings.json` was written against.
 
 #### The probe
 

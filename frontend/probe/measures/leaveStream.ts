@@ -1,7 +1,8 @@
 /** Whether leaving a turn's live read stops the turn at the host: the page reads three pieces of a
  *  long answer and stops reading, then asks the run's state every 5 s for a minute, then reads what
- *  it wrote back, from its frames or else from the session's history. */
-import { DEFAULT_MODEL, FRAMES_PAGE, HISTORY_LIMIT } from "@/data/anna/model";
+ *  it wrote back, from its frames or else from the session's history. Its thinking is off, or its
+ *  ceiling could go before a word is written. */
+import { DEFAULT_MODEL, FRAMES_PAGE, HISTORY_LIMIT, THINKING_OFF } from "@/data/anna/model";
 import type { ModelStep } from "../guard";
 import { hint, inSession, modelFor, named, pause, readTurn, refusalOf, tokensOf, type Refusal } from "./shared";
 
@@ -24,7 +25,7 @@ export const leaveStreamStep: ModelStep = {
   run: async (host, { spends }) => {
     const model = spends[0].model;
     const found = await inSession(host, async (session) => {
-      const read = await readTurn(host, { app_session_uuid: session, content: LONG, maxTokens: WRITES, modelPreferences: hint(model) }, LEAVE_AFTER);
+      const read = await readTurn(host, { app_session_uuid: session, content: LONG, maxTokens: WRITES, modelPreferences: hint(model), thinking: THINKING_OFF }, LEAVE_AFTER);
       if (!read.left) return { left: false, textsRead: read.texts, refused: read.refused };
       const ids = { app_session_uuid: session, run_id: read.run_id };
       const polls: Record<string, unknown>[] = [];
