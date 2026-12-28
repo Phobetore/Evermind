@@ -109,6 +109,28 @@ test("a line written for the person counts at once in the panel left open beside
   await expect(line).toHaveText("This conversation: 0.67 Energy since the start");
 });
 
+test("a reply, and one stopped, are at what the host says they took: nothing of them is worked out", async ({ page }) => {
+  const convo = await conversationWhereHostLists(page, SMALL);
+  // Neither amount is the one the prices of the list would make.
+  await scriptModel(page, "run", [
+    { ...bread, credits: 1.25 }, { pieces: Array.from({ length: 60 }, (_, i) => `crumb${i} `), every: 200, usage: bread.usage, credits: 0.5, afterCancel: 3 },
+  ]);
+  await open(page, `/chat/${convo.id}`);
+  await send(page, "Is there bread?", 3);
+  await page.locator("textarea").first().fill("Tell me of it.");
+  await page.getByTitle("Send", { exact: true }).click();
+  await expect(page.getByText("crumb3", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: /^Stop/ }).click();
+  await expect(page.getByRole("button", { name: /^Stop/ })).toHaveCount(0);
+  await openPanel(page);
+  const line = page.locator("[data-spent-line]");
+  await expect(line).toHaveText("This conversation: 1.75 Energy since the start", { timeout: 15_000 });
+  await line.click();
+  await page.getByRole("button", { name: "Close" }).click();
+  await page.getByText("How it is counted").click();
+  await expect.poll(() => said(page.locator("details").getByRole("listitem"))).toEqual([["said by Anna: 1.75 Energy"]]);
+});
+
 test("each period counts its own days, and each split the calls of the period", async ({ page }) => {
   const { title } = await conversationOver(page, 45);
   await open(page, "/spending");

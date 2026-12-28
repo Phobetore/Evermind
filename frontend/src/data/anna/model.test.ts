@@ -3,7 +3,7 @@ import { DataError } from "../errors";
 import { hostOf, useHost, type AnnaAgent, type Frame, type HistoryMessage, type Runtime } from "./host";
 import {
   COMPLETE_MAX, DEFAULT_MODEL, FIRST_FRAME_MS, HELD_RUN_MS, QUIET_MS, THINKING_OFF, cancelRun, closeSession, complete, failureOf,
-  openSession, replay, runTurn, stopOf, stream, type ModelEvent,
+  openSession, replay, runTurn, stopOf, stream, tookBy, type ModelEvent,
 } from "./model";
 import { wellFormed } from "./whole";
 import { sdkOf } from "./fake/sdk";
@@ -1074,19 +1074,121 @@ describe("a plain call to a model", () => {
     expect((last(await readAll(stream(call, new AbortController().signal))) as { usage: { said: unknown } }).usage.said).toEqual(said);
   });
 
-  test("a session's turn never says what it took, whatever its count holds", async () => {
-    store.model.queue("run", { pieces: ["Hi."], usage: { prompt: 5, completion: 1 }, credits: 3 });
-    const session = await openSession("You are Juno.", null);
-    const got = await readAll(runTurn({ session, runId: "r", system: "s", content: "Hi.", signal: new AbortController().signal, mark: null }));
-    // What it adds to the count, in a unit it does not say, is kept as it came and read as nothing.
-    const said = { total_prompt_tokens: 5, total_completion_tokens: 1, total_estimated_cost: 0.0123 };
-    expect((last(got) as { usage: unknown }).usage).toEqual({ input: 5, output: 1, reasoning: null, credits: null, said });
-  });
-
   test("a stream that ran out of room before a word only thought", async () => {
     store.model.queue("stream", { pieces: [], stop: "maxTokens" });
     const got = await readAll(stream({ system: "s", messages: [{ role: "user", content: "Hi." }], mark: null }, new AbortController().signal));
     expect(got.map(kindOf)).toEqual(["model_only_thought"]);
+  });
+});
+
+describe("what a session's turn took", () => {
+  const usage = { prompt: 230, completion: 30 };
+  const endOf = async (script: Script) => {
+    store.model.queue("run", { usage, ...script });
+    return last(await readAll((await sent()).events)) as Extract<ModelEvent, { type: "done" | "failed" }>;
+  };
+
+  test.each<[string, Script["credits"], number | null]>([
+    ["both places that say it, alike", 0.0188, 0.0188],
+    ["nothing, said to be so", 0, 0],
+    ["the frame of its model's call alone", { context: 0.0188 }, 0.0188],
+    ["its end alone", { end: 0.0188 }, 0.0188],
+    // Each is a total of the turn, which only grows.
+    ["its end, of more than the frame knew", { context: 0.0188, end: 0.0212 }, 0.0212],
+    ["the frame, where the end was not filled in", { context: 0.0188, end: 0 }, 0.0188],
+    ["neither, as an older platform", undefined, null],
+    ["what is no amount", { context: -1, end: "0.3" as never }, null],
+  ])("is read from %s", async (_, credits, took) => {
+    expect(await endOf({ pieces: ["Hi."], credits })).toMatchObject({ type: "done", usage: { input: 230, output: 30, credits: took } });
+  });
+
+  test("comes with what the host said of its count, as it came, and with what it thought", async () => {
+    const { usage: got } = await endOf({ pieces: ["Hi."], usage: { ...usage, reasoning: 12 }, credits: 0.0188 });
+    expect(got).toMatchObject({ reasoning: 12, said: { total_prompt_tokens: 230, total_quota_consumed: 0.0188, total_reasoning_tokens: 12 } });
+    // An older platform's says less, and nothing of it is taken for Energy.
+    const said = { total_prompt_tokens: 230, total_completion_tokens: 30, total_estimated_cost: 0.0123 };
+    expect((await endOf({ pieces: ["Hi."] })).usage).toEqual({ input: 230, output: 30, reasoning: null, credits: null, said });
+  });
+
+  test("is known of one that wrote nothing, which has no end of its own to say it", async () => {
+    const wordless: Script = { pieces: [], fail: { code: "empty_completion", after: 0, inRun: true }, credits: 0.0188 };
+    const counted = { input: 230, output: 30, credits: 0.0188, said: { usage: expect.anything(), totals: expect.anything() } };
+    expect(await endOf(wordless)).toMatchObject({ type: "done", usage: counted });
+    // The whole room went into thinking, as the host's count says.
+    expect(await endOf({ ...wordless, usage: { prompt: 230, completion: 200, reasoning: 200 } }))
+      .toMatchObject({ type: "failed", error: { kind: "model_only_thought" }, usage: { ...counted, output: 200, reasoning: 200 } });
+  });
+
+  test.each([["in its own stream", { inRun: true as const }], ["by a frame of its own", {}]])("is known of one that failed %s after some words", async (_, how) => {
+    const end = await endOf({ pieces: ["One ", "two "], fail: { code: "provider_error", after: 1, ...how }, credits: 0.0188 });
+    expect(end).toMatchObject({ type: "failed", error: { kind: "model_error" }, usage: { input: 230, output: 30, credits: 0.0188 } });
+  });
+
+  test("is known of one read back by another page", async () => {
+    store.model.queue("run", { pieces: ["Hi."], usage, credits: 0.0188 });
+    const { session, events } = await sent();
+    await readAll(events);
+    const got = await readAll(replay({ session, runId: "run-1", streamId: null, after: "", signal: new AbortController().signal, resumed: true }));
+    expect(last(got)).toMatchObject({ type: "done", usage: { input: 230, output: 30, credits: 0.0188 } });
+  });
+});
+
+describe("a turn left before its end, asked what it took", () => {
+  const usage = { prompt: 230, completion: 30 };
+  const words = Array.from({ length: 40 }, (_, i) => `w${i} `);
+  /** A turn whose reading is left after a while, its run cancelled, and what the host then says it took: how it
+   *  said it, and in how many calls. */
+  async function left(script: Partial<Script>, { named = true, gone = false } = {}) {
+    store.model.queue("run", { pieces: words, every: 300, usage, ...script });
+    const session = (await openSession("You are Juno.", null))!;
+    const reading = new AbortController();
+    const state = reader(runTurn({ session, runId: "run-1", system: "s", content: "Hi.", signal: reading.signal, mark: null }));
+    await vi.advanceTimersByTimeAsync(2 * SECOND);
+    reading.abort();
+    void cancelRun(session, "run-1");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.ended).toBe(true);
+    calls = [];
+    let took: unknown = "nothing yet";
+    void tookBy(session, "run-1", named ? store.model.runs[0].stream_id : null, () => gone).then((said) => (took = said));
+    await vi.advanceTimersByTimeAsync(30 * SECOND);
+    return took;
+  }
+
+  test("is told once the host has let its model go, from the frames it keeps", async () => {
+    expect(await left({ credits: 0.0188, afterCancel: 2 })).toMatchObject({ input: 230, output: 30, credits: 0.0188 });
+    expect(calls).toEqual(["frames", "frames"]);
+  });
+
+  test("one whose model writes on for ten seconds is looked at less and less often", async () => {
+    expect(await left({ credits: 0.0188, afterCancel: 33 })).toMatchObject({ credits: 0.0188 });
+    // At once, then after 1, 3, 6, 9 and 12 seconds.
+    expect(calls).toHaveLength(6);
+  });
+
+  test("one whose stream was never named is asked for it first", async () => {
+    expect(await left({ credits: 0.0188, afterCancel: 0 }, { named: false })).toMatchObject({ credits: 0.0188 });
+    expect(calls.slice(0, 2)).toEqual(["runStatus", "frames"]);
+  });
+
+  test("one of an older platform says nothing when it was cancelled, and is asked no more", async () => {
+    expect(await left({ afterCancel: 0 })).toBeNull();
+    expect(calls).toEqual(["frames"]);
+  });
+
+  test("nothing is waited for once nobody asks, nor of a run whose frames are gone", async () => {
+    expect(await left({ credits: 0.0188, afterCancel: 30 }, { gone: true })).toBeNull();
+    expect(calls).toEqual(["frames"]);
+    store.model.framesKeptMs = -1;
+    store.model.runs = [];
+    expect(await left({ credits: 0.0188, afterCancel: 0 })).toBeNull();
+    expect(calls).toEqual(["frames"]);
+  });
+
+  test("a call that only says to slow down, or whose answer was lost, is made again", async () => {
+    host.failNext("frames", "transport");
+    expect(await left({ credits: 0.0188, afterCancel: 0 })).toMatchObject({ credits: 0.0188 });
+    expect(calls).toEqual(["frames", "frames"]);
   });
 });
 

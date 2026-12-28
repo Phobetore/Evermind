@@ -62,6 +62,10 @@ test("a page arriving mid-regeneration hides the reply being replaced", async ({
     return "hidden";
   }, { timeout: 40_000 }).toBe("hidden");
 
+  // Stopped once it has a word: before the first, nothing is kept and the reply stays as it was.
+  await expect.poll(async () =>
+    (await (await request.get(`${API}/api/conversations/${convo.id}/turn`)).json()).text,
+    { message: "no word of the replacement came", timeout: 40_000 }).not.toBe("");
   await stopTurn(request, convo.id);
 
   // And it replaced rather than appended.

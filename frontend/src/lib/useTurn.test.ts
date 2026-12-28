@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Asking } from "@/data";
 import type { Outlook, TurnState } from "@/types";
-import { endOf, glancing, LiveText, saidHere, waitingLine, type Outcome } from "./useTurn";
+import { DataError } from "@/data";
+import { endOf, glancing, LiveText, NOT_ARRIVED, NOT_SENT, saidHere, stillRefused, waitingLine, type Outcome } from "./useTurn";
 
 test("what a model thinks before its reply is not shown, nor the tag that opens it while it arrives", () => {
   const words = new LiveText();
@@ -65,6 +66,32 @@ test("how a turn ended is said where it was asked for, and a closed window's end
   expect(saidHere(null, false)).toBe(true);
   // The page that asked for it is gone: no other is left to say it.
   expect(saidHere(closed, false)).toBe(true);
+});
+
+describe("what the page goes on saying of a turn it was refused", () => {
+  const running = new DataError("A reply is still being written.", { kind: "turn_running", status: 409 });
+  const lost = new DataError("No answer in time.", { kind: "network" });
+  const full = new DataError("The storage is full.", { kind: "storage_full" });
+
+  test("that another reply is being written, for as long as it is", () => {
+    expect(stillRefused(running, { running: true, inBox: true, onItsWay: false })).toBe(running);
+  });
+
+  test("then that the message in the box is still to be sent, whether or not the page saw that reply", () => {
+    expect(stillRefused(running, { running: false, inBox: true, onItsWay: false })).toBe(NOT_SENT);
+    // Another version asked for, or more of a reply: nothing is left to say.
+    expect(stillRefused(running, { running: false, inBox: false, onItsWay: false })).toBeNull();
+  });
+
+  test("a message whose answer was lost, by where it is; any other refusal as it was", () => {
+    for (const refusal of [lost, NOT_SENT, NOT_ARRIVED]) {
+      expect(stillRefused(refusal, { running: true, inBox: true, onItsWay: true })).toBe(NOT_ARRIVED);
+      expect(stillRefused(refusal, { running: false, inBox: true, onItsWay: false })).toBe(NOT_SENT);
+      expect(stillRefused(refusal, { running: false, inBox: false, onItsWay: false })).toBeNull();
+    }
+    expect(stillRefused(full, { running: false, inBox: true, onItsWay: false })).toBe(full);
+    expect(stillRefused(null, { running: false, inBox: true, onItsWay: false })).toBeNull();
+  });
 });
 
 describe("a page in sight that follows nothing glances at the turn", () => {

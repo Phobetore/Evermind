@@ -544,7 +544,7 @@ function ChatView({ id }: { id: string }) {
   const turn = useTurn(id, read, add, settled);
   // The facts the last reply went with, for the panel to mark.
   const sentFacts = useMemo(() => factsSent(messages), [messages]);
-  const { writing, text, since, lost, outcome, refused, stop, stopping, forget } = turn;
+  const { writing, text, since, lost, outcome, refused, stop, stopping, forget, typed } = turn;
   // A model that writes its thinking into the reply reasons too, for the bubble and the screen reader
   // alike. Only a change of it draws this view again, not each word.
   const reasoning = useSyncExternalStore(text.subscribe, text.reasoning);
@@ -1073,13 +1073,11 @@ function ChatView({ id }: { id: string }) {
   const chipShown = data.connections !== undefined && ais !== null;
   const answeringAi = ais ? answering(conversation.model_id, ais) : null;
   const silent = failure?.kind === "unreachable";
-  // That another reply is being written, only as long as it is.
-  const refusal = refused instanceof DataError && refused.kind === "turn_running" && !busy ? null : refused;
   // A reply that only thought, under a ceiling typed by hand that still holds: lifting it is what
   // helps, and Retry alone would fail the same way. Said without the advice on that ceiling where
   // it was Evermind's, or lifted since; as before where the source did not say which ceiling it
   // was, as the browser edition never does: its sentence names no other AI to take.
-  const thought = !lost && !refusal && failure?.kind === "model_only_thought" ? failure : null;
+  const thought = !lost && !refused && failure?.kind === "model_only_thought" ? failure : null;
   const liftable = thought && answeringAi && thoughtUnderCeilingOf(thought, answeringAi) ? answeringAi : null;
   const handSet = thought?.ceiling?.mode === "fixed" && typeof thought.ceiling.tokens === "number";
   const thoughtLine = !thought
@@ -1092,12 +1090,12 @@ function ChatView({ id }: { id: string }) {
         : null;
   // Refused as too long twice: said with the AI's name where the page knows it, and asked again,
   // which sends less now that the server has said how much it reads.
-  const tooLong = !lost && !refusal && failure?.kind === "model_too_long";
+  const tooLong = !lost && !refused && failure?.kind === "model_too_long";
   // A branch that ends on the person's message, whose reply waits for them to ask: a note, as
   // nothing failed, with what asks for it as Retry does.
   const branchEnd = failure?.kind === "branch_end";
-  const problem = lost || refusal
-    ? describeError(lost || refusal, t, t("chat.errors.connectionFailed"))
+  const problem = lost || refused
+    ? describeError(lost || refused, t, t("chat.errors.connectionFailed"))
     : tooLong && answeringAi
       ? t("chat.tooLong", { name: answeringAi.name })
       : failure?.kind === "nothing_added"
@@ -1382,7 +1380,7 @@ function ChatView({ id }: { id: string }) {
               {problem && atEnd && (
                 <div className="chat-banner mx-1 my-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-blood/40 px-4 py-3">
                   <p role="alert" className="min-w-0 flex-[1_1_12rem] text-sm text-blood">{problem}</p>
-                  {!busy && !lost && !refusal && liftable && (
+                  {!busy && !lost && !refused && liftable && (
                     <button
                       className="btn btn-ghost max-w-full shrink-0 whitespace-normal !py-1.5 text-xs"
                       disabled={lifting}
@@ -1393,7 +1391,7 @@ function ChatView({ id }: { id: string }) {
                     </button>
                   )}
                   {/* Under a ceiling typed by hand that still holds, Retry would fail the same way. */}
-                  {!busy && !lost && !refusal && !liftable && (
+                  {!busy && !lost && !refused && !liftable && (
                     <button className="btn btn-ghost max-w-full shrink-0 whitespace-normal !py-1.5 text-xs" disabled={lifting} onClick={retry}>
                       {t(tooLong ? "chat.truncated.button" : "chat.errors.retryButton")}
                     </button>
@@ -1445,6 +1443,7 @@ function ChatView({ id }: { id: string }) {
         <ChatInput
           conversationId={conversation.id}
           onSend={sendMessage}
+          onTyped={typed}
           onStop={stop}
           stopping={stopping}
           busy={busy && !lost}

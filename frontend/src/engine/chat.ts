@@ -929,13 +929,34 @@ export function trimReply(text: string, charName: string, userName: string): str
     if (index !== -1) body = body.slice(0, index);
   }
   const stripped = pyLstrip(body);
-  for (const prefix of [`${charName}:`, `${charName} :`]) {
+  for (const prefix of speakerTags(charName)) {
     if (stripped.startsWith(prefix)) {
       body = pyLstrip(stripped.slice(prefix.length));
       break;
     }
   }
   return pyRstrip(body);
+}
+
+/** What a model that writes as in a script puts before what the character says. */
+const speakerTags = (charName: string) => [`${charName}:`, `${charName} :`];
+
+/** What a page is shown of a reply once `raw` has arrived: all of it but the speaker tag at its
+ *  head, which `trimReply` takes away at the end. What may still become that tag is held back,
+ *  which a word that differs from the name settles at once, unless the head is `sure`, known before
+ *  or nothing more to come: then what was held is the reply's. The thinking some models write first
+ *  stays before it, for the page to take away and say. */
+export function replyShown(raw: string, charName: string, sure: boolean): string {
+  const text = stripThought(raw);
+  // A thinking, or a tag still arriving that may be one.
+  if (!text) return sure || pyLstrip(raw).startsWith("<think>") ? raw : "";
+  const before = raw.slice(0, raw.length - text.length);
+  const said = pyLstrip(text);
+  for (const prefix of speakerTags(charName)) {
+    if (said.startsWith(prefix)) return before + pyLstrip(said.slice(prefix.length));
+    if (!sure && prefix.startsWith(said)) return before;
+  }
+  return raw;
 }
 
 // How far back in a reply a continuation is looked for saying it again, and how much it must say

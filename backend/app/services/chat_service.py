@@ -40,6 +40,7 @@ from ..prompting.engine import (
     is_out_of_character,
     join_continuation,
     join_pen,
+    reply_shown,
     speaking_name,
     strip_thought,
     trim_reply,
@@ -659,10 +660,10 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
     turn.message_id = target["id"] if target else new_id()
     existing = target["variants"][target["active_index"]] if continue_mode else ""
     turn.text = existing
-    # A continuation's start is held back until what it says again of the reply is known, so that
-    # what a page shows is what is kept.
-    holding = continue_mode
-    shown = ""  # what a continuation has added to the reply on screen
+    # What a page shows is what is kept: a start is held back until it is known not to be the
+    # character's name, and a continuation's until what it says again of the reply is known.
+    holding = True
+    shown = ""  # what the turn has added to the message on screen, while its start is held
     turn.accepted.set()
 
     memories, lore_entries = story["memories"], story["lore_entries"]
@@ -753,7 +754,7 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
                     continue
                 first_token_at = first_token_at or time.monotonic()
                 chunks.append(event.text)
-                if continue_mode:
+                if continue_mode or holding:
                     show()
                 else:
                     turn.add(event.text)
@@ -785,19 +786,26 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
         return True
 
     def show(ended: bool = False) -> None:
-        """Shows what a continuation adds to the reply, as ``continuation_shown`` says it: the
-        reply it goes on with is shown while its start is held or its model thinks, unless it has
-        ``ended``. Nothing more once what is kept of a repeat is fixed."""
+        """Shows what has arrived, without the character's name at its head (``reply_shown``): of a
+        reply until its first word is sure, which then grows as it comes; of a continuation, what
+        it adds to the reply, as ``continuation_shown`` says it: the reply it goes on with is
+        shown while its start is held or its model thinks. All of it once it has ``ended``, and
+        nothing more once what is kept of a repeat is fixed."""
         nonlocal holding, shown
         if kept is not None:
             return
-        sight = continuation_shown(existing, "".join(chunks), ended or not holding)
-        if sight["thinking"]:
-            turn.think()
-        added = sight["added"]
-        if added is None:
-            return
-        holding = False
+        sure = ended or not holding
+        added = reply_shown("".join(chunks), char_name, sure)
+        if continue_mode:
+            sight = continuation_shown(existing, added, sure)
+            if sight["thinking"]:
+                turn.think()
+            added = sight["added"]
+            if added is None:
+                return
+            holding = False
+        elif strip_thought(added):
+            holding = False
         if len(added) > len(shown):
             turn.add(added[len(shown):])
             shown = added

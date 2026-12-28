@@ -6,16 +6,17 @@
  *  window follows it by its root while its page lives, and takes it over once that page is gone.
  *
  *  The root carries the words as they came, and every window works out alike what it shows of them:
- *  more of a reply after the version it goes on with, its start held back until what it says again
- *  of that version is known. A reply that repeats itself is stopped where it is seen to, at the host
- *  as here, and keeps what came before with the first time of the repeat; a page that takes over one
- *  stopped so finds the repeat again in what it reads back, before it judges how the run ended. */
+ *  a reply without the character's name at its head, more of a reply after the version it goes on
+ *  with, its start held back until what it says again of that version is known. A reply that repeats
+ *  itself is stopped where it is seen to, at the host as here, and keeps what came before with the first
+ *  time of the repeat; a page that takes over one stopped so finds the repeat again in what it reads
+ *  back, before it judges how the run ended. */
 import { penCeiling } from "@/engine/reserve";
 import {
   continuationShown, foldAgain, joinsTurn, penOutcome, penStoppedAtRepeat, REPEAT_CHECK_CHARS, stoppedAtRepeat, textAdded, titleGiven,
   turnContext, turnOutcome, turnPerf, turnShape, whyUnwritten, type RepeatStop, type TurnMessage, type TurnShape,
 } from "@/engine/service";
-import { stripThought, trimReply, type PromptStats } from "@/engine/chat";
+import { replyShown, stripThought, trimReply, type PromptStats } from "@/engine/chat";
 import { buildImpersonatePayload } from "@/engine/payloads";
 import { codePoints, pyRound, pyStrip } from "@/engine/text";
 import { wayFor } from "@/engine/ways";
@@ -232,17 +233,18 @@ function heldTail(text: string, marks: readonly string[]): number {
  *  ended, else all but what may start a cut. */
 const wordsOf = (T: Leading) => T.keep ?? (T.final ? T.raw : T.raw.slice(0, T.raw.length - heldTail(T.raw, T.rec.cut_at)));
 
-/** What a window shows of the words of a turn, wherever it has them from: a reply's as they are, and
- *  more of a reply after `existing`, the version it goes on with, as far as it is sure. `ended`:
- *  nothing more comes, and what was held back is shown. */
-function shownOf(continues: boolean, existing: string, words: string, ended: boolean): string {
-  return continues ? existing + (continuationShown(existing, words, ended).added ?? "") : words;
+/** What a window shows of the words of a turn, wherever it has them from: a reply's without the character's
+ *  name at their head, and more of a reply after `existing`, the version it goes on with, as far as it is
+ *  sure. `ended`: nothing more comes, and what was held back is shown. */
+function shownOf({ mode, names: { char } }: Pick<TurnRecord, "mode" | "names">, existing: string, words: string, ended: boolean): string {
+  const said = replyShown(words, char, ended);
+  return mode === "continue" ? existing + (continuationShown(existing, said, ended).added ?? "") : said;
 }
 
 /** What the readers are shown. */
 function displayed(T: Leading): string {
   if (T.repeat !== null) return T.prefix + T.repeat.kept;
-  return shownOf(T.rec.mode === "continue", T.prefix, wordsOf(T), T.final || T.stopped);
+  return shownOf(T.rec, T.prefix, wordsOf(T), T.final || T.stopped);
 }
 
 /** What these words add to the message, as they would be kept. */
@@ -595,9 +597,9 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   }
   // However the turn ends, a model that showed reasoning is learned to, so that its next ceiling
   // leaves room for it; a whole reply teaches the rest. Shown by the host's word or by the reply's
-  // own (`T.thinking`), by a count, which only a plain stream gives, or by a room that ran out
-  // before a word. Written while the reply is, and waited for before the turn is let go, so that the
-  // next turn reads it.
+  // own (`T.thinking`), by a count, which an older platform gives only of a plain stream, or by a room
+  // that ran out before a word. Written while the reply is, and waited for before the turn is let go,
+  // so that the next turn reads it.
   const thought = T.thinking || (result.kind !== "stopped" && (result.usage?.reasoning ?? 0) > 0)
     || end.failure?.kind === "model_only_thought";
   const lesson = lessonOf;
@@ -708,7 +710,7 @@ async function reading(T: Leading, system: string, content: string, again: Again
   if (T.stopped) return finish(T, { kind: "stopped" }, null, null);
   T.sent = true;
   T.sentRun = T.rec.run_id;
-  T.call = recording(T.who!, { id: T.rec.run_id, model: T.rec.model, ...T.rec.asked! });
+  T.call = recording(T.who!, { id: T.rec.run_id, model: T.rec.model, session: T.session, ...T.rec.asked! });
   const events = runTurn({
     session: T.session, runId: T.rec.run_id, system, content, model: T.rec.model, maxTokens: T.ceiling,
     signal: T.reader.signal, mark: keys.turn(T.id), reasons: T.learned?.reasons === 1,
@@ -1236,7 +1238,7 @@ async function shownBy(id: string, turn: TurnRecord, asking?: Asking): Promise<(
     // Its end is written, and its page has yet to let it go: what it added is in that text.
     if (before?.written) return existing;
     const repeat = stoppedAtRepeat(existing, addedBy(now, existing, now.partial));
-    return repeat ? existing + repeat.kept : shownOf(turn.mode === "continue", existing, now.partial, false);
+    return repeat ? existing + repeat.kept : shownOf(now, existing, now.partial, false);
   };
 }
 

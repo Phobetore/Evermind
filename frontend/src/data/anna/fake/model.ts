@@ -24,8 +24,10 @@ export type Script = {
    *  its code as `error_type`. */
   fail?: { code: string; message?: string; after: number; data?: Record<string, unknown>; inRun?: true };
   usage?: { prompt: number; completion: number; reasoning?: number };
-  /** The Energy the host says it took, for a completion or a stream: a turn's never says it. */
-  credits?: number;
+  /** The Energy the host says it took. A turn says it twice, in the frame `context` that follows each
+   *  call to its model and in the count of its end, the same in both unless told one by one here; one
+   *  with none is an older platform's, which has no such frame. */
+  credits?: number | Told;
   /** Pieces still written after a cancel; `cancelLag` by default. */
   afterCancel?: number;
   /** The model the host says it served; the hint asked for, or `SERVED`, by default. */
@@ -37,6 +39,9 @@ export type Script = {
    *  says so, as documented, and nothing of what it thinks ever comes. */
   reasons?: boolean;
 };
+
+/** What a turn says it took, where the two places that say it differ, or only one of them does. */
+export type Told = { context?: number; end?: number };
 
 /** What a call asked, for `answer` to pick its script from. */
 export type Ask = {
@@ -80,6 +85,8 @@ type Started = { id: string; at: number; script: RunRecord["script"]; served: st
 
 /** What the host adds to a turn's count, in a unit it never says: no Energy, whatever it looks like. */
 const ESTIMATED = 0.0123;
+/** What the host says its model reads at once. */
+const WINDOW = 1_048_576;
 /** The model a host serves when the call names none. */
 export const SERVED = "fake-default";
 /** Documented: past about 48 KB of text, the last frame of a stream leaves the text out. */
@@ -272,13 +279,29 @@ export class FakeModel {
     const first = run.at + s.firstAfter;
     const at = (i: number) => first + s.every * i;
     const stop = s.stop ?? "endTurn";
+    const { prompt = 0, completion = 0, reasoning = 0 } = s.usage ?? {};
+    const took = toldOf(s.credits);
     const complete = (status: string): Frame => {
       const done: TaskComplete = {
         status, model: served, provider: "fake", stop_reason: stop, truncated: stop === "maxTokens",
         max_output_tokens: run.maxTokens ?? undefined,
-        token_usage: { total_prompt_tokens: s.usage?.prompt ?? 0, total_completion_tokens: s.usage?.completion ?? 0, total_estimated_cost: ESTIMATED },
+        token_usage: {
+          total_prompt_tokens: prompt, total_completion_tokens: completion, total_estimated_cost: ESTIMATED,
+          ...(took ? {
+            total_calls: 1, total_tokens: prompt + completion, total_cache_creation_tokens: 0, total_cache_read_tokens: 0,
+            total_reasoning_tokens: reasoning, ...(took.end === undefined ? {} : { total_quota_consumed: took.end }),
+          } : {}),
+        },
       };
       return { event: "sse", ...ids, choices: [{ delta: { task_complete: done } }] };
+    };
+    /** What its call to the model took, said once that call is over, however it ended. */
+    const context = (): Frame => {
+      const counted = { input_tokens: prompt, output_tokens: completion, cache_read_tokens: 0, cache_write_tokens: 0, credits: took!.context };
+      return {
+        event: "context", ...ids, call: 1, model: served, window: WINDOW,
+        usage: { ...counted, reasoning_tokens: reasoning, thinking_credits: 0 }, totals: { calls: 1, ...counted },
+      };
     };
     let last = n;
     let terminal: Frame = complete("completed");
@@ -314,12 +337,23 @@ export class FakeModel {
     for (let i = 0; i < last; i++) {
       out.push({ seq: seq++, t: at(i), done: false, payload: { event: "sse", ...ids, choices: [{ delta: { content: s.pieces[i] } }] } });
     }
+    // Turned away before a word, or dropped from the host's line, no model was called.
+    const called = last > 0 || (run.cancelledAt === null && (!failure || failure.code === "empty_completion"));
+    if (called && took?.context !== undefined) out.push({ seq: seq++, t: end, done: false, payload: context() });
     out.push({ seq: seq++, t: end, done: false, payload: terminal });
     out.push({ seq: seq++, t: end, done: true, payload: { event: "end", run_id: run.run_id } });
     run.until = end;
     run.written = s.pieces.slice(0, last).join("");
     run.status = status;
     return out;
+  }
+
+  /** What a turn's frames say it took, once they all came; null when they say nothing of it. */
+  tookOf(run: RunRecord): number | null {
+    const said = this.timeline(run).flatMap(({ payload }) => [
+      payload.totals?.credits, payload.choices?.[0]?.delta?.task_complete?.token_usage?.total_quota_consumed,
+    ]).filter((amount) => amount !== undefined);
+    return said.length ? Math.max(...said) : null;
   }
 
   private statusOf(run: RunRecord): RunState["status"] {
@@ -552,7 +586,11 @@ export type ModelDump = {
   frameCalls: number[]; started: [string, Started][]; catalog?: Catalog;
 };
 
-const creditsOf = (s: Script) => (s.credits === undefined ? {} : { quotaConsumed: s.credits });
+/** What each of the two places of a turn says it took; null for a platform that says none. */
+const toldOf = (credits: Script["credits"]): Told | null =>
+  (credits === undefined ? null : typeof credits === "object" ? credits : { context: credits, end: credits });
+
+const creditsOf = (s: Script) => (typeof s.credits === "object" || s.credits === undefined ? {} : { quotaConsumed: s.credits });
 
 function usageOf(s: Script) {
   return {

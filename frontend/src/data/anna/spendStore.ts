@@ -99,8 +99,8 @@ export function sumsOf({ day, lines, taken }: DayRoot): DayMeta {
   return meta;
 }
 
-/** A key of a day, as a listing names it. */
-export type DayKey = { key: string; etag: string; meta: DayMeta };
+/** A key of a day, as a listing names it; `updated_at`: when it was last written, by the host's clock. */
+export type DayKey = { key: string; etag: string; updated_at: string | null; meta: DayMeta };
 
 /** A key of Spending as it was found; `meta` is null for one whose value nobody can read. */
 type Found = Omit<DayKey, "meta"> & { meta: DayMeta | null };
@@ -129,18 +129,18 @@ function isItsSums(metadata: kv.Listed["metadata"], key: string): boolean {
 async function foundUnder(prefix: string): Promise<Found[]> {
   const items = (await kv.listKeys(prefix)).filter(isOfADay);
   const days = await kv.inBatches(items.map((item) => async () => {
-    const { key, etag } = item;
-    if (isItsSums(item.metadata, key)) return { key, etag, meta: item.metadata as DayMeta };
+    const { key, etag, updated_at } = item;
+    if (isItsSums(item.metadata, key)) return { key, etag, updated_at, meta: item.metadata as DayMeta };
     // Listed without its sums, or with some this version does not read: they are made again from its lines.
     const read = await orNone(kv.readAt<DayRoot>(item, { passing: true }), "unreadable" as const);
-    if (read === "unreadable") return { key, etag, meta: null };
-    return read && { key, etag, meta: sumsOf(read.value) };
+    if (read === "unreadable") return { key, etag, updated_at, meta: null };
+    return read && { key, etag, updated_at, meta: sumsOf(read.value) };
   }));
   return days.filter((day) => day !== null);
 }
 
 const listedUnder = async (prefix: string): Promise<DayKey[]> =>
-  (await foundUnder(prefix)).flatMap(({ key, etag, meta }) => (meta ? [{ key, etag, meta }] : []));
+  (await foundUnder(prefix)).flatMap(({ meta, ...day }) => (meta ? [{ ...day, meta }] : []));
 
 function monthsOf(first: string, last: string): string[] {
   const months: string[] = [];

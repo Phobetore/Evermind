@@ -36,9 +36,23 @@ export function saidHere(outcome: Outcome, askedHere: boolean): boolean {
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** A message that got no answer, and that the server, answering since, does not have. */
-const NOT_SENT = new DataError("This message was not sent.", { kind: "not_sent" });
+export const NOT_SENT = new DataError("This message was not sent.", { kind: "not_sent" });
 /** The same, while the request that sent it is still on its way: it may yet arrive. */
-const NOT_ARRIVED = new DataError("This message has not arrived yet.", { kind: "not_arrived" });
+export const NOT_ARRIVED = new DataError("This message has not arrived yet.", { kind: "not_arrived" });
+
+/** Whether a turn was refused because another reply was being written, as one another window asked for. */
+const saysRunning = (refusal: unknown) => refusal instanceof DataError && refusal.kind === "turn_running";
+
+/** What the page goes on saying of a turn it was refused, once it knows how the turn stands. That another reply
+ *  is being written, for as long as it is; once it is over, or was before the page could look, that the message
+ *  still in the box was not sent, which nothing else would say. A message whose answer was lost, by where it is:
+ *  sent by no request any more and not there, it was not sent; until then it may still arrive. Once it is not in
+ *  the box as one on its way, it got there, whoever found it. */
+export function stillRefused(refusal: unknown, { running, inBox, onItsWay }: { running: boolean; inBox: boolean; onItsWay: boolean }): unknown {
+  const over = saysRunning(refusal) && !running;
+  if (!over && !isUnanswered(refusal) && refusal !== NOT_SENT && refusal !== NOT_ARRIVED) return refusal;
+  return inBox ? (onItsWay ? NOT_ARRIVED : NOT_SENT) : null;
+}
 /** From when the wait for a first word counts its seconds: a moment is no wait. */
 const COUNTED_FROM_MS = 3_000;
 
@@ -243,11 +257,9 @@ export function useTurn(
           }
           quiet = 0;
           setLost(null);
-          // Not sent once no request waits for it, and the server does not have it; until then it may
-          // still arrive. Once it is not on its way, it got there, whoever found it.
-          setRefused((refusal: unknown) => (isUnanswered(refusal) || refusal === NOT_SENT || refusal === NOT_ARRIVED
-            ? (loadSending(id) ? (waiting.has(id) ? NOT_ARRIVED : NOT_SENT) : null)
-            : refusal));
+          setRefused((refusal: unknown) => stillRefused(refusal, {
+            running: state.running, inBox: loadSending(id) !== null, onItsWay: waiting.has(id),
+          }));
           if (!state.running) {
             // A turn this pass saw end is told at once. A story found with nothing being written is
             // not told while a request for a turn is still unanswered, which may be yet to begin
@@ -421,5 +433,8 @@ export function useTurn(
     setRefused(null);
   }, []);
 
-  return { writing, text, thinking, since, lost, outcome, refused, ask, stop, stopping, forget };
+  /** The person types: that another reply is being written was said of the message before. */
+  const typed = useCallback(() => setRefused((refusal: unknown) => (saysRunning(refusal) ? null : refusal)), []);
+
+  return { writing, text, thinking, since, lost, outcome, refused, ask, stop, stopping, forget, typed };
 }

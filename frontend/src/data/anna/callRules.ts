@@ -7,7 +7,7 @@ import { codePoints } from "@/engine/text";
 import { tokensOfChars } from "@/engine/tokens";
 import type { DataError } from "../errors";
 import { countsOf } from "./learning";
-import { amount, codeOf, count, STOPPED_FOR_LENGTH, type ModelEvent } from "./model";
+import { amount, codeOf, count, STOPPED_FOR_LENGTH, type ModelEvent, type Usage } from "./model";
 
 export type Outcome = "running" | "whole" | "stopped" | "failed" | "refused" | "empty" | "discarded";
 
@@ -151,6 +151,8 @@ export type Heard = {
   end: CallEnd | null;
   /** The host named its model or its stream: it has the call, if no word of it came. */
   named?: boolean;
+  /** What the host said it took, asked for a turn whose reading was left before the host said so. */
+  took?: Usage | null;
 };
 
 /** The end of a plain call that threw. Its answer comes whole or not at all: a code is a refusal, but
@@ -176,11 +178,11 @@ const wordOf = (cause: unknown): string =>
 /** What ended the call, for `outcomeOf`: a refusal before a word has a status, for which the kind of
  *  the refusal stands, as the host gives no number. Any other failure has none: what was read and
  *  written until then was paid for, or may have been. So is one told by the run's status alone: no word of it
- *  was read, whatever it wrote. */
+ *  was read, whatever it wrote; and one the host says it took Energy for, whatever it is told as. */
 export function errorOf({ text, end }: Heard): CallError {
   if (end?.type !== "failed" || WORDLESS.includes(end.error.kind ?? "")) return null;
   const word = wordOf(end.error.cause);
-  const refused = text === "" && !end.unread && (TURNED_AWAY.includes(word) || (end.atStart === true && !LOST.test(word)));
+  const refused = text === "" && !end.unread && !end.usage?.credits && (TURNED_AWAY.includes(word) || (end.atStart === true && !LOST.test(word)));
   return { status: refused ? end.error.kind ?? "model_error" : null };
 }
 
@@ -189,11 +191,11 @@ export function errorOf({ text, end }: Heard): CallError {
 const neverSent = ({ text, end, named }: Heard): boolean =>
   text === "" && !named && end?.type === "failed" && codeOf(end.error.cause) === "not_found";
 
-/** A call of the host in a server's figures. It counts a call once, at its end: what it says is final.
+/** A call of the host in a server's figures. It counts a call once it is over: what it says is final.
  *  Of what a model thinks, it only ever gives the count, so that a call it did not count is estimated
  *  without it. */
 export function figuresOf(said: Heard): CallFigures {
-  const usage = said.end?.usage;
+  const usage = said.took ?? said.end?.usage;
   return {
     usage: usage ? {
       prompt_tokens: usage.input, completion_tokens: usage.output,

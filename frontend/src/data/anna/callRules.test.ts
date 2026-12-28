@@ -103,6 +103,28 @@ describe("a call answered", () => {
     }
   });
 
+  test("a turn is at what the host says it took, whole, empty or failed on its way; one an older platform says nothing of is computed", async () => {
+    const usage = { prompt: 2_091, completion: 83, reasoning: 40 };
+    const counted = { in: 2_091, out: 83, counted: "server", cost: 0.31, from: "reported" };
+    const said = await turn({ pieces: ["Hi."], usage, credits: 0.31 });
+    expect(left(said)).toMatchObject({ outcome: "whole", reasoning: 40, ...counted });
+    // Whatever the list says of its model, or does not.
+    expect(left(said, { price: {} })).toMatchObject(counted);
+    expect(left(await turn({ pieces: [], usage, credits: 0.31, fail: { code: "empty_completion", after: 0, inRun: true } }))).toMatchObject({ outcome: "empty", ...counted });
+    for (const code of ["APP_PROVIDER_ERROR", "APP_QUOTA_EXCEEDED"]) {
+      expect(left(await turn({ pieces: ["Half ", "a loaf"], usage, credits: 0.31, fail: { code, after: 1 } })), code).toMatchObject({ outcome: "failed", ...counted });
+    }
+    expect(left(await turn({ pieces: ["Hi."], usage }))).toMatchObject({ outcome: "whole", in: 2_091, out: 83, cost: 0.303354, from: "computed" });
+  });
+
+  test("a word that turns a call away is no refusal of one the host took Energy for", async () => {
+    const end = { type: "failed", error: failureOf({ code: "APP_QUOTA_EXCEEDED" })! } as const;
+    const usage = { input: 900, output: 0, reasoning: null, credits: 0.1, said: null };
+    expect(left({ text: "", end })).toEqual({ outcome: "refused", ...NOTHING });
+    expect(left({ text: "", end: { ...end, usage: { ...usage, credits: 0 } } })).toEqual({ outcome: "refused", ...NOTHING });
+    expect(left({ text: "", end: { ...end, usage } })).toMatchObject({ outcome: "failed", in: 900, cost: 0.1, from: "reported" });
+  });
+
   test("a turn the host counted but did not price is computed at the price of its list", async () => {
     const said = await turn({ pieces: ["Hi."], usage: { prompt: 2_091, completion: 83 } });
     expect(left(said)).toMatchObject({ counted: "server", cost: 0.303354, from: "computed" });
@@ -151,6 +173,18 @@ describe("a call that did not end", () => {
   test("a reply stopped before its count is estimated from what arrived", async () => {
     const script = { pieces: ["x".repeat(20), "x".repeat(15), "never read"], usage: { prompt: 2_091, completion: 83 } };
     for (const call of [turn, streamed]) expect(left(await call(script, 2), { stopped: true })).toEqual({ outcome: "stopped", ...estimated(11) });
+  });
+
+  test("a reply left before its end is what the host says it took, once it does, however it ended here", async () => {
+    const script = { pieces: ["x".repeat(20), "x".repeat(15), "never read"], usage: { prompt: 2_091, completion: 83 } };
+    const said = await turn(script, 2);
+    const took = { input: 2_091, output: 61, reasoning: 5, credits: 0.22, said: null };
+    const counted = { in: 2_091, out: 61, reasoning: 5, counted: "server", cost: 0.22, from: "reported" };
+    expect(left({ ...said, took }, { stopped: true })).toEqual({ outcome: "stopped", ...counted });
+    expect(left({ ...said, took })).toEqual({ outcome: "whole", ...counted });
+    // The end its own page kept in the story counts less than the host does.
+    const kept = { type: "done", stop: null, usage: { ...took, output: 9, credits: null }, model: null } as const;
+    expect(left({ ...said, end: kept, took })).toEqual({ outcome: "whole", ...counted });
   });
 
   test("a call refused with a code read nothing and cost nothing", async () => {

@@ -403,7 +403,8 @@ describe("more of a reply that first says it again", () => {
       if (["get", "list"].includes(call) && /^(char|f)\//.test(key)) throw Object.assign(new Error("Refused."), { code: "invalid_path" });
     };
     expect(await b.data.turns.state(id)).toMatchObject({ running: false, outcome: null });
-    expect(b.calls.filter((call) => ["runStatus", "frames", "history"].includes(call))).toEqual([]);
+    // One look at the frames of its run, for what it took: nothing of the reply is read back.
+    expect(b.calls.filter((call) => ["runStatus", "frames", "history"].includes(call))).toEqual(["frames"]);
     b.before = null;
     await until(() => ended(store, id));
     expect((await lastOf(b, id)).content).toBe(kept);

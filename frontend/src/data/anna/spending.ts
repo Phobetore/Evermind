@@ -10,7 +10,7 @@ import type { Cut } from "../types";
 import { isId, textField } from "./characters";
 import { lengthWithin } from "./input";
 import * as kv from "./kv";
-import { cardsThere, detailFromMeta, goingFromMeta, growthFromMeta, linesIn, repliesIn, sinceFromMeta, summaryFromMeta, totalFromMeta, underWay } from "./metaRules";
+import { cardsThere, detailFromMeta, goingFromMeta, growthFromMeta, leftOnAGuess, linesIn, repliesIn, sinceFromMeta, summaryFromMeta, totalFromMeta, underWay } from "./metaRules";
 import { keys } from "./schema";
 import { csvOf, dayOf, daysAfter, daysBefore, isDay, isMeasured, MEASURED_OVER, periodOf, type Things } from "./spendingRules";
 import type { Line } from "./spendLines";
@@ -152,15 +152,15 @@ export const spending: Source = {
       // It may be tomorrow already where another device is.
       const [listed, clocks] = await Promise.all([store.listPeriod(first, daysAfter(today, 1)), store.clocks()]);
       const metas = listed.map(({ meta }) => meta);
-      return { metas, clocks, total: totalFromMeta(metas, { model, card, conversation, days, today }, clocks) };
+      return { listed, metas, clocks, total: totalFromMeta(metas, { model, card, conversation, days, today }, clocks) };
     };
     if (conversation !== undefined && days === "all") {
       return holding(conversation, async () => {
         // What another page writes there from then on is how this one hears that it had a call for it: without
         // them, the total is said, and not held.
         const heard = Promise.all([keys.turn(conversation), keys.memory(conversation)].map((key) => kv.readListed(key)));
-        const { metas, clocks, total } = await read(heard.catch(() => letGo(conversation)));
-        return { total, running: underWay(metas, conversation, clocks) };
+        const { listed, metas, clocks, total } = await read(heard.catch(() => letGo(conversation)));
+        return { total, running: underWay(metas, conversation, clocks), guessed: leftOnAGuess(listed, conversation, clocks) };
       });
     }
     await written();

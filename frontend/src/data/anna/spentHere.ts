@@ -9,8 +9,9 @@
  *  so writes to neither, when its call was counted as left under way for too long; a clear by another window,
  *  where it took none of the keys this page writes; a call of another window whose line had not reached the
  *  storage when the total was read; that the line of a call of its own, counted as it ended, was never kept, the
- *  storage refusing it; and that a call under way, which its page closed too soon for the host to date, is not as
- *  old as this device's clock says when that one is ahead. */
+ *  storage refusing it; and the end of a reply whose page let its turn go and then slept for more than an hour, its
+ *  call being counted as left under way meanwhile. One that is old by this device's clock alone, which may be ahead,
+ *  is no such thing: no total that counts it is held (`holding`). */
 import type { SpentTotal } from "@/types";
 import * as kv from "./kv";
 import { addLine } from "./spendingRules";
@@ -75,15 +76,18 @@ export function callBegins(id: string): void {
   notEnded.add(id);
 }
 
-/** A call is over. `taken`: another page made it. `ending`: its line, once worked out, and whether the host was
- *  heard to its end. `kept`: the line as it stands once that is written, or null when nobody can tell. */
+/** A call is over. `taken`: another page made it. `asking`: the host is still to say what it took, for longer than the
+ *  end of a turn waits: the total is let go, and read again by whoever shows it. `ending`: its line, once worked out,
+ *  and whether the host was heard to its end. `kept`: the line as it stands once that is written, or null when nobody
+ *  can tell. */
 export function callEnds(
-  { id, conversation, taken }: { id: string; conversation: string | null; taken: boolean }, ending: Promise<{ line: Line; heard: boolean }>,
-  kept: Promise<Line | null>,
+  { id, conversation, taken, asking }: { id: string; conversation: string | null; taken: boolean; asking?: boolean },
+  ending: Promise<{ line: Line; heard: boolean }>, kept: Promise<Line | null>,
 ): void {
   onItsWay(kept);
   notEnded.delete(id);
   if (conversation === null) return;
+  if (asking) return letGo(conversation);
   moves++;
   const its = held.get(conversation);
   if (!its) return;
@@ -101,18 +105,19 @@ export function callEnds(
 
 /** The total of a conversation as `read` gives it, held from then on when it is sure to count each call of this
  *  page that is over, and no other; when it is not, the one held before goes too, as this one may say more.
- *  Read once more when a call ended meanwhile. */
+ *  `guessed`: it counts a call as left under way by this device's clock alone, whose end may come once this page
+ *  has looked at all it hears by. Read once more when a call ended meanwhile. */
 export async function holding(
-  conversation: string, read: () => Promise<{ total: SpentTotal; running: string[] }>,
+  conversation: string, read: () => Promise<{ total: SpentTotal; running: string[]; guessed?: boolean }>,
 ): Promise<SpentTotal> {
   for (let again = true; ; again = false) {
     await written();
     const before = moves;
     const ours = [...notEnded];
-    const { total, running } = await read();
+    const { total, running, guessed } = await read();
     const still = moves === before;
     if (!still && again) continue;
-    if (still && writing.size === 0 && !owes()) {
+    if (still && writing.size === 0 && !owes() && !guessed) {
       const counted = new Set(ours.filter((id) => !running.includes(id)));
       held.set(conversation, { total, elsewhere: new Set(running.filter((id) => !here.has(id))), counted, coming: new Set() });
     } else held.delete(conversation);

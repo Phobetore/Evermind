@@ -194,7 +194,8 @@ of words the story no longer says, that no turn or lease is left taken, that no 
 passes are paid at once, that every call to a model has its mark, that a live turn is
 never taken over, that what another window is shown never goes back, that a reply
 that repeats itself is kept with the first time of its repeat and says it was
-stopped, that more of a reply never says that reply's end twice, that a reply follows
+stopped, that more of a reply never says that reply's end twice, that no window is shown the character's
+name a model put at the head of its reply, and no reply keeps it, that a reply follows
 the line it answers and leaves no message before it waiting, that the list counts the
 facts each conversation's panel shows, that a search finds what the stories say, that a
 card is found by the file it was read from, and that a stop is never refused for a race.
@@ -224,8 +225,10 @@ taken over by another page, stopped for repeating themselves, continued after
 saying their end again or shown to another window as they said it, how many
 passes of the memory were paid, how many calls a clear took from Spending, how many
 condensations reached a model, and how many conversations a window still held the cost
-of, with a call of its own added at an amount the host said, and fails if no seed did
-each of these. It says beside them how many calls have no line, or one left running,
+of, with a call of its own added at an amount the host said, and how many turns are at what the
+host said they took, those stopped by the person among them, and fails if no seed did
+each of these. In one seed of three the platform is an older one, whose turns do not say what they
+took. It says beside them how many calls have no line, or one left running,
 and why, and how many were ended twice at once.
 
 ## The browser edition
@@ -290,11 +293,12 @@ leaves the host writing on: the next window, or the same one reloaded, reads the
 rest back from the host (the run's status, its frames, then the session's
 history) and never asks the model twice. What can no longer be read back is kept
 as far as it had come, marked cut short; when nothing had, the root names the message the turn
-left as it was, and the page says so for as long as that message is the newest. The root carries the words as they came,
-how long the turn has run and whether its model reasons: every window works out the
-same text from them, so that more of a reply is held back until what it says again of
-that reply is known, and a reply that repeats itself, stopped at the host where it is
-seen to, is never shown looping by the window that takes it over. The rules are the
+left as it was, and the page says so for as long as that message is the newest. The root carries
+the words as they came, how long the turn has run and whether its model reasons: every window
+works out the same text from them, so that the character's name at the head of a reply is never
+shown (nor kept), that more of a reply is held back until what it says again of that reply is
+known, and that a reply that repeats itself, stopped at the host where it is seen to, is never
+shown looping by the window that takes it over. The rules are the
 server's, recorded in `backend/tests/cases/service_rules.json` and answered by
 `frontend/src/engine/service.ts`. Regenerate keeps every version; continue,
 stop, edit and send again, the pen and the card assistant all work, and so does
@@ -313,10 +317,10 @@ first repeat, or where it begins the character's line, which this host cannot be
 asked to stop at.
 
 What a turn teaches of its model is kept under the name of the one served (`hm/{name}`) and
-read by the next turn, as a server reads its AI's row. The end of a session's turn counts no
-thinking: that a model reasons is learned from what the platform says as the turn begins, or
-from the `<think>` it wrote, however the turn ends. Only a whole reply says which model was
-served. With none kept, or one cut short or stopped for repeating itself, the next turn is built
+read by the next turn, as a server reads its AI's row. That a model reasons is learned, however the
+turn ends, from what the platform says as the turn begins, from the `<think>` it wrote, or from the
+thinking the platform counts, which an older one does not of a session's turn. Only a whole reply
+says which model was served. With none kept, or one cut short or stopped for repeating itself, the next turn is built
 for the model an earlier reply names, or for the one asked for: that one is taught it too, or the
 next turn would send the same ceiling, for the thinking to fill again. A pen, a card and a memory
 pass keep nothing that names their model, so they always teach both the one served and the one
@@ -330,6 +334,11 @@ ordinary room. A reply has its way's, or what its prompt keeps for it when the w
 for a model known to reason, what its thinking was measured to take, up to what the window leaves;
 the pen of such a model has a reply's. When that model still does nothing but think, the same ask
 would be paid for at each try: the person is told that more Energy is needed, not to try again.
+
+Between the press and the model, a turn makes five calls of the storage one after the other the first
+time, four afterwards, and opens its session: each needs what the one before it gave
+(`roundTrips.test.ts` says what, and counts them). A call takes the platform a quarter of a second and
+a session about two: one more to wait for is felt at every reply.
 
 A turn gone quiet is read back; a plain stream cannot be, and is taken for lost after two minutes
 without a frame. No frame of one says that its model reasons: one known to is given five minutes
@@ -402,10 +411,18 @@ Each call to a model leaves one line in Spending, by the names of the server's c
 (`src/data/anna/spendLines.ts`) and under its rules (`callRules.ts`, `spendingRules.ts`),
 recorded in `backend/tests/cases/calls_rules.json` and `spending.json`. The amounts are in
 Energy, which is what the platform takes for its models. A line has what the host said the
-call took, as it does of a plain call and of a plain stream; else, as the end of a session's
-turn never says it, what the model read and wrote at the price the host's list gives the
-model it served (`catalog.ts`); else it is unknown, and said so. A call turned away before a
-word took nothing.
+call took; else, of a call it says nothing of, what the model read and wrote at the price the
+host's list gives the model it served (`catalog.ts`); else it is unknown, and said so. A call
+turned away before a word took nothing.
+
+A session's turn says what it took in two places: a frame `context` once its call to the model is
+over, with the totals of the turn so far, and the count of its end (`total_quota_consumed`). The two
+are totals, which only grow: where they differ the larger is kept, and they are never added up. A turn
+that wrote nothing, or failed on its way, has only the first. The page leaves a turn before its end
+when the person stops it, or when its reply is over there (it repeats itself, or begins the person's
+line): it then reads that end in the frames the host keeps, for ten seconds at most and before it
+closes the session (`tookBy` in `model.ts`). An older platform says none of it, and the price of the
+list stands.
 
 A line goes under the day it was on the device as the call began: a device whose clock is
 wrong puts it on a wrong day. Each page writes its own calls under a key that it alone
@@ -450,9 +467,11 @@ counts for nothing until an hour has gone by. Its page tries an end the storage 
 thirty times, twenty seconds apart, each time once the storage answers one call, and at once
 when it is back on the network or on the screen, writes another line, or reads Spending. A page
 closed before that leaves the line `running`, as does one closed within about five seconds of
-its call's end; an hour on, it counts as stopped: its prompt as it was estimated, and nothing
-of what was written. A link where each call of the storage takes some half a minute keeps no
-line.
+its call's end, or ten more for a reply it stopped while the host has not said what it took. So does
+a tab that closes just as it took a reply over from another of its window, when the conversation is
+then deleted on a full storage, which refuses the stop a deletion asks for and waits on. An hour on,
+the line counts as stopped: its prompt as it was estimated, and nothing of what was written. A link
+where each call of the storage takes some half a minute keeps no line.
 
 A conversation in sight that nobody touches asks the platform nothing on a timer, where
 the self-hosted page glances at its server every five seconds: each glance would be a
@@ -837,6 +856,13 @@ Three things are worth knowing before changing it:
   with the player. It is the weaker shape, since the model reads its own opening
   as instruction rather than as its voice, so it is only ever a fallback.
   Observed on `rocinante-x-12b-v1`; `snowpiercer-15b-v4` handles either.
+
+A model may answer as in a script, "Name: words": `trim_reply` takes the character's name off the
+head of what is kept, and what a page is shown while the reply is written leaves it out too
+(`reply_shown`, in both engines). A start that may still become that name is held back; a word that
+differs from it settles it at once, and a reply that ends or is stopped there shows it, as it is
+kept. More of a reply is held back the same way, until what it says again of that reply is known
+(`continuation_shown`).
 
 ## Replies that repeat
 

@@ -105,8 +105,8 @@ export const HISTORY_LIMIT = 10;
 
 export { STOPPED_FOR_LENGTH };
 
-/** What the host counted of a call. `credits`: the Energy it says it took, which no session's turn
- *  says. `said`: all it said of the call's count, as it came, for whoever keeps it; never read. */
+/** What the host counted of a call. `credits`: the Energy it says it took; null from an older platform, whose
+ *  turns do not say. `said`: all it said of the call's count, as it came, for whoever keeps it; never read. */
 export type Usage = {
   input: number | null; output: number | null; reasoning: number | null; credits: number | null; said: Meta | null;
 };
@@ -124,8 +124,9 @@ export type ModelEvent =
   | { type: "done"; stop: string | null; usage: Usage; model: string | null }
   /** `atStart`: refused before the host said a thing of it, as a server's refusal carries a status.
    *  `stop`, `usage` and `model`: what the host said at an end that has no words, whose reasoning
-   *  still teaches what the model does. `unread`: told by the run's status alone, what it wrote
-   *  never read back: it may have written, and is never asked again. */
+   *  still teaches what the model does; of a turn that failed on its way, what it had counted by then.
+   *  `unread`: told by the run's status alone, what it wrote never read back: it may have written, and is
+   *  never asked again. */
   | { type: "failed"; error: DataError; atStart?: true; unread?: true; stop?: string | null; usage?: Usage; model?: string | null };
 
 /** `reasons`: its model is known to reason, and may say nothing for long before its first word. */
@@ -267,6 +268,9 @@ function reasons(thinking: unknown): boolean {
   return effective?.enabled === true;
 }
 
+/** The larger of two counts of one turn, or the one that is said. */
+const most = (a: number | null, b: number | null): number | null => (a === null || b === null ? a ?? b : Math.max(a, b));
+
 /** A turn's text and how it ended, as its frames say them. `shown`: the text of it already given,
  *  which its end counts as written when the frames rebuild less of it. */
 class Reading {
@@ -300,17 +304,44 @@ class Reading {
       if (reasons(frame.thinking)) this.thinking = true;
       return { meta: true };
     }
-    if (frame.event === "error") return { end: { type: "failed", error: failureOf(frame) ?? failed("model_error", frame) } };
+    if (frame.event === "context") return this.took(frame);
+    if (frame.event === "error") return { end: this.failure(failureOf(frame) ?? failed("model_error", frame)) };
     if (frame.event === "queue_timeout" || frame.event === "task_cancelled") {
-      return { end: { type: "failed", error: failed(KINDS[frame.event], frame) } };
+      return { end: this.failure(failed(KINDS[frame.event], frame)) };
     }
     if (frame.event === "end") return { end: this.end() };
     // A failure inside the run. One that only says nothing was written leaves that to the end, which
     // tells why.
     if (typeof frame.error === "string" && frame.error_type !== "empty_completion") {
-      return { end: { type: "failed", error: failed(KINDS[frame.error_type ?? ""] ?? "model_error", frame) } };
+      return { end: this.failure(failed(KINDS[frame.error_type ?? ""] ?? "model_error", frame)) };
     }
     return this.content(frame);
+  }
+
+  /** What the calls of the turn to its model took so far: said as each is over, and all there is of a turn that
+   *  fails, is cancelled or writes nothing, whose end counts nothing. */
+  private took({ usage, totals }: Frame): Record<string, never> {
+    this.counted({
+      input: count(totals?.input_tokens ?? usage?.input_tokens), output: count(totals?.output_tokens ?? usage?.output_tokens),
+      reasoning: count(totals?.reasoning_tokens ?? usage?.reasoning_tokens), credits: amount(totals?.credits ?? usage?.credits),
+      said: isRecord(usage) || isRecord(totals) ? { usage, totals } : null,
+    });
+    return {};
+  }
+
+  /** Adds what one more frame counts of the turn. The frame that follows a call and the end both say totals of the
+   *  turn, which only grow: where the two differ, the larger is the one that knew more. */
+  private counted(now: Usage): void {
+    const { input, output, reasoning, credits, said } = this.usage;
+    this.usage = {
+      input: most(input, now.input), output: most(output, now.output), reasoning: most(reasoning, now.reasoning),
+      credits: most(credits, now.credits), said: now.said ?? said,
+    };
+  }
+
+  /** A failure on the way, with what the host had counted by then: it was paid for. */
+  private failure(error: DataError): ModelEvent {
+    return { type: "failed", error, ...(this.usage === NO_USAGE ? {} : { usage: this.usage, model: this.model }) };
   }
 
   private content(frame: Frame): { delta?: string } {
@@ -327,10 +358,10 @@ class Reading {
   private complete(done: TaskComplete): void {
     this.stop = stopOf(done.stop_reason, done.truncated === true);
     const usage = done.token_usage;
-    this.usage = {
-      ...NO_USAGE, input: count(usage?.total_prompt_tokens), output: count(usage?.total_completion_tokens),
-      said: isRecord(usage) ? usage : null,
-    };
+    this.counted({
+      input: count(usage?.total_prompt_tokens), output: count(usage?.total_completion_tokens), reasoning: count(usage?.total_reasoning_tokens),
+      credits: amount(usage?.total_quota_consumed), said: isRecord(usage) ? usage : null,
+    });
     if (typeof done.model === "string" && done.model) this.model = done.model;
   }
 
@@ -338,7 +369,7 @@ class Reading {
    *  wrote: what it wrote and how it stopped are for whoever reads it to judge, as the server does. */
   end(): ModelEvent {
     const text = this.text.length >= this.shown.length ? this.text : this.shown;
-    const why = text === "" ? unwritten({ text, thought: 0, stop: this.stop }) : null;
+    const why = text === "" ? unwritten({ text, thought: this.usage.reasoning ?? 0, stop: this.stop }) : null;
     const said = { stop: this.stop, usage: this.usage, model: this.model };
     return why ? { type: "failed", error: why, ...said } : { type: "done", ...said };
   }
@@ -613,6 +644,37 @@ export async function hadRun(session: string, runId: string, gone: () => boolean
     }
     await new Promise((resolve) => setTimeout(resolve, ASK_AGAIN_MS));
     if (gone()) return "nothing";
+  }
+}
+
+/** What the host says a turn took, for whoever left its reading before its end: a turn stopped, or cut where its
+ *  reply was over, is paid for as any other, and the host says what it took only once it has let its model go. Read
+ *  from the frames it keeps, a page at a time, looked for at once, a second later, then less and less often down to
+ *  the pace a turn is read back at, until they hold that end. Null when they end without a word of it, as an older
+ *  platform's do of a turn cancelled, when they are gone, or once `gone` says that nobody waits for it. Never
+ *  fails. */
+export async function tookBy(session: string, runId: string, streamId: string | null, gone: () => boolean): Promise<Usage | null> {
+  const reading = new Reading();
+  const said = () => (reading.usage === NO_USAGE ? null : reading.usage);
+  let stream = streamId;
+  for (let [seq, waits] = [0, 0]; ;) {
+    let more = false;
+    try {
+      const { agent } = await connect();
+      stream ??= (await agent.runStatus({ app_session_uuid: session, run_id: runId })).stream_id || null;
+      const page = stream ? await agent.frames({ stream_id: stream, after_seq: seq, limit: FRAMES_PAGE }) : null;
+      for (const frame of page?.frames ?? []) {
+        seq = Math.max(seq, frame.seq);
+        if (reading.take(frame.payload).end || frame.done) return said();
+      }
+      if (page?.complete) return said();
+      more = page !== null && page.frames.length >= FRAMES_PAGE;
+    } catch (error) {
+      if (!passing(error)) return null;
+    }
+    // A full page has another behind it, there already.
+    if (!more) await new Promise((resolve) => setTimeout(resolve, Math.min(ASK_AGAIN_MS * ++waits, FRAMES_EVERY_MS)));
+    if (gone()) return null;
   }
 }
 

@@ -123,7 +123,49 @@ test.describe("sending while a reply is being written", () => {
 
     await stopTurn(request, convo.id);
     await expect(notice(page), "still saying so after it ended").toHaveCount(0);
+    await expect(report(page), "nothing said that it is still to be sent").toHaveText(t("errors.notSent"));
     await expect(page.locator("textarea").first()).toHaveValue("Et ceci ?");
+  });
+
+  test("a reply over before the page could look leaves it saying that the message was not sent, and Send sends it", async ({ page, request }) => {
+    const convo = await conversationWithReply(request, { slowly: true });
+    await page.goto(`/#/chat/${convo.id}`);
+    await expect(page.locator("textarea").first()).toBeVisible();
+    // A story slow to come: the refusal is said before it, and the reply is over by then.
+    let held = false;
+    await page.route(`**/api/conversations/${convo.id}/turn*`, async (route) => {
+      if (held) await expect.poll(() => turnRunning(request, convo.id)).toBe(false);
+      await route.continue();
+    });
+    void elsewhere(request, convo.id, { mode: "send", content: "Depuis ailleurs." });
+    await expect.poll(() => turnRunning(request, convo.id)).toBe(true);
+    held = true;
+    await send(page, "Et ceci ?");
+    await expect(notice(page), "said only once the page had looked").toBeVisible();
+    await stopTurn(request, convo.id);
+    held = false;
+    await expect(report(page)).toHaveText(t("errors.notSent"));
+
+    await page.locator('button[title="Send"]').click();
+    await expect(page.locator("[data-message-id]").filter({ hasText: "Et ceci ?" })).toBeVisible();
+    await expect(report(page)).toHaveCount(0);
+    await stopTurn(request, convo.id);
+  });
+
+  test("the person who types is no longer told why the message before was refused", async ({ page, request }) => {
+    const convo = await conversationWithReply(request, { slowly: true });
+    await page.goto(`/#/chat/${convo.id}`);
+    await expect(page.locator("textarea").first()).toBeVisible();
+    void elsewhere(request, convo.id, { mode: "send", content: "Depuis ailleurs." });
+    await expect.poll(() => turnRunning(request, convo.id)).toBe(true);
+    await send(page, "Et ceci ?");
+    await expect(notice(page)).toBeVisible();
+    await page.locator("textarea").first().fill("Et ceci ? Et encore.");
+    await expect(notice(page)).toHaveCount(0);
+    await expect(stopButton(page)).toBeVisible();
+    await stopTurn(request, convo.id);
+    await expect(stopControl(page)).toBeHidden();
+    await expect(report(page)).toHaveCount(0);
   });
 
   /** Refused, once `release` is called. Another device's reply is being written. */
