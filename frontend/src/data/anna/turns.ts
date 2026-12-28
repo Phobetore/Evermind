@@ -539,7 +539,7 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   const error = result.kind === "error" ? result.error : null;
   // Its line heard how it failed, but for an error of this page's own as it read the reply.
   const letGo = deferred<boolean>();
-  const turn = () => letGo.promise.then((mine) => root.became(T.id, T.rec.run_id, mine));
+  const turn = () => root.became(T.id, T.rec.run_id, letGo.promise);
   T.call?.ended({ stopped: result.kind === "stopped", wrote: body !== "", cut: T.repeat !== null, error: error ?? undefined, turn });
   const stop = result.kind === "done" ? result.stop : null;
   const continues = T.rec.mode === "continue";
@@ -926,7 +926,7 @@ async function takeBack(id: string, seen: TurnRecord, stopped: boolean, began: n
   // `stopped`: its call is ended there and then, whatever came of it.
   const done = (last: TurnRoot["last"] = null, call: Recording | null = null, stopped = false) => {
     const released = releaseUntil(id, rec.run_id, last);
-    if (stopped) call?.ended({ stopped, turn: () => released.then((mine) => root.became(id, rec.run_id, mine)) });
+    if (stopped) call?.ended({ stopped, turn: () => root.became(id, rec.run_id, released) });
     endSession(rec.session, call);
   };
   // Nothing says what the reply is written on until the session is kept: the page went before it

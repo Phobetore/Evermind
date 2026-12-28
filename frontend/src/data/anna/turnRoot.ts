@@ -338,9 +338,14 @@ export const neverHad = (id: string, runId: string): Promise<unknown> =>
   kv.update<TurnRoot>(keys.turn(id), (now) => (now && (now.turn?.run_id ?? runId) === runId ? { ...now, ...never(now, runId) } : undefined), { meta });
 
 /** What the root of a conversation says of a run once its turn was let go: that the host never had it (`none`);
- *  nothing (`there`); or it is `gone`, with its conversation. `mine`: this page let the turn go itself. No other had it
- *  after it, which is all that a root gone since leaves unknown. */
-export async function became(id: string, runId: string, mine: boolean): Promise<"none" | "gone" | "there"> {
+ *  nothing (`there`); or it is `gone`, with its conversation. `letGo`: whether this page let the turn go itself, once it
+ *  has. No other had it after it, which is all that a root gone since leaves unknown. */
+export async function became(id: string, runId: string, letGo: boolean | Promise<boolean>): Promise<"none" | "gone" | "there"> {
+  // Looked at first as it is: a page that had the turn before this one may have noted it already, and this one may
+  // take longer to let the turn go than the line of the call waits for it.
+  const now = await kv.readListed<TurnRoot>(keys.turn(id)).catch(() => null);
+  if (now && neverIn(now.value).includes(runId)) return "none";
+  const mine = await letGo;
   const got = await kv.readListed<TurnRoot>(keys.turn(id));
   return !got ? (mine ? "there" : "gone") : neverIn(got.value).includes(runId) ? "none" : "there";
 }
