@@ -194,7 +194,8 @@ of words the story no longer says, that no turn or lease is left taken, that no 
 passes are paid at once, that every call to a model has its mark, that a live turn is
 never taken over, that what another window is shown never goes back, that a reply
 that repeats itself is kept with the first time of its repeat and says it was
-stopped, that more of a reply never says that reply's end twice, that a reply follows
+stopped, that more of a reply never says that reply's end twice, that no window is shown the character's
+name a model put at the head of its reply, and no reply keeps it, that a reply follows
 the line it answers and leaves no message before it waiting, that the list counts the
 facts each conversation's panel shows, that a search finds what the stories say, that a
 card is found by the file it was read from, and that a stop is never refused for a race.
@@ -294,7 +295,8 @@ history) and never asks the model twice. What can no longer be read back is kept
 as far as it had come, marked cut short; when nothing had, the root names the message the turn
 left as it was, and the page says so for as long as that message is the newest. The root carries the words as they came,
 how long the turn has run and whether its model reasons: every window works out the
-same text from them, so that more of a reply is held back until what it says again of
+same text from them, so that the character's name at the head of a reply is never shown (nor kept),
+that more of a reply is held back until what it says again of
 that reply is known, and a reply that repeats itself, stopped at the host where it is
 seen to, is never shown looping by the window that takes it over. The rules are the
 server's, recorded in `backend/tests/cases/service_rules.json` and answered by
@@ -844,6 +846,13 @@ Three things are worth knowing before changing it:
   with the player. It is the weaker shape, since the model reads its own opening
   as instruction rather than as its voice, so it is only ever a fallback.
   Observed on `rocinante-x-12b-v1`; `snowpiercer-15b-v4` handles either.
+
+A model may answer as in a script, "Name: words": `trim_reply` takes the character's name off the
+head of what is kept, and what a page is shown while the reply is written leaves it out too
+(`reply_shown`, in both engines). A start that may still become that name is held back; a word that
+differs from it settles it at once, and a reply that ends or is stopped there shows it, as it is
+kept. More of a reply is held back the same way, until what it says again of that reply is known
+(`continuation_shown`).
 
 ## Replies that repeat
 

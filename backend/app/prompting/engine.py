@@ -720,11 +720,36 @@ def trim_reply(text: str, char_name: str, user_name: str) -> str:
         if index != -1:
             text = text[:index]
     stripped = text.lstrip()
-    for prefix in (f"{char_name}:", f"{char_name} :"):
+    for prefix in _speaker_tags(char_name):
         if stripped.startswith(prefix):
             text = stripped[len(prefix):].lstrip()
             break
     return text.rstrip()
+
+
+def _speaker_tags(char_name: str) -> tuple[str, str]:
+    """What a model that writes as in a script puts before what the character says."""
+    return f"{char_name}:", f"{char_name} :"
+
+
+def reply_shown(raw: str, char_name: str, sure: bool) -> str:
+    """What a page is shown of a reply once ``raw`` has arrived: all of it but the speaker tag at
+    its head, which ``trim_reply`` takes away at the end. What may still become that tag is held
+    back, which a word that differs from the name settles at once, unless the head is ``sure``,
+    known before or nothing more to come: then what was held is the reply's. The thinking some
+    models write first stays before it, for the page to take away and say."""
+    text = strip_thought(raw)
+    if not text:
+        # A thinking, or a tag still arriving that may be one.
+        return raw if sure or raw.lstrip().startswith("<think>") else ""
+    before = raw[:len(raw) - len(text)]
+    said = text.lstrip()
+    for prefix in _speaker_tags(char_name):
+        if said.startswith(prefix):
+            return before + said[len(prefix):].lstrip()
+        if not sure and prefix.startswith(said):
+            return before
+    return raw
 
 
 # How far back in a reply a continuation is looked for saying it again, and how much it must say

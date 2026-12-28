@@ -20,7 +20,7 @@ let first: number | null = null;
 let played = 0;
 /** Seeds left unplayed because the twenty minutes ran out. */
 let cut = 0;
-const seen = { owed: 0, inside: 0, runs: 0, takeovers: 0, passes: 0, repeated: 0, echoed: 0, echoesShown: 0, capped: 0, spent: 0 };
+const seen = { owed: 0, inside: 0, runs: 0, takeovers: 0, passes: 0, repeated: 0, echoed: 0, named: 0, echoesShown: 0, capped: 0, spent: 0 };
 /** What the calls left in Spending, and in how many seeds. */
 const COUNTED = ["calls", "lines", "doubles", "clears", "cleared", "full", "condensed", "held", "withCalls", "added", "reported", "energy", "said", "saidLate", "unsaid"] as const;
 const spending = { doubleSeeds: 0, ...(Object.fromEntries(COUNTED.map((key) => [key, 0])) as Record<(typeof COUNTED)[number], number>) };
@@ -40,7 +40,8 @@ afterAll(() => {
   process.stdout.write(`storm: ${seen.runs} replies sent to the host, ${seen.takeovers} taken over by another page, `
     + `${seen.passes} passes of the memory paid\n`);
   process.stdout.write(`storm: ${seen.repeated} versions kept of a reply stopped for repeating itself, `
-    + `${seen.echoed} of more of a reply that first said it again, ${seen.echoesShown} shown to another window as they said it\n`);
+    + `${seen.echoed} of more of a reply that first said it again, ${seen.echoesShown} shown to another window as they said it; `
+    + `${seen.named} that began with the character's name\n`);
   process.stdout.write(`storm: ${seen.capped} replies refused for their price in the stream and asked once more under a ceiling, `
     + `${seen.spent} told that more Energy is needed\n`);
   process.stdout.write(`storm: ${spending.calls} calls to a model, ${spending.lines} with a line in Spending as the storm settled, for ${spending.energy.toFixed(1)} Energy, `
@@ -82,6 +83,7 @@ it.for(seeds)("the storm of seed %i keeps every invariant", { timeout: 120_000 }
     seen.capped += checked.capped;
     seen.spent += checked.spent;
     seen.echoed += checked.echoed;
+    seen.named += checked.named;
     seen.echoesShown += checked.echoesShown;
     const its = checked.spending;
     for (const key of COUNTED) spending[key] += its[key];
@@ -101,13 +103,14 @@ it("every seed asked for was played", () => {
 
 // A rule that no seed could break would be held by nothing. Asked of as many as the ordinary suite plays: a
 // seed or two played alone rarely land a pass inside a cut.
-it.skipIf(SEEDS < ENOUGH)("some seed lands a pass of the memory inside a cut, takes a reply over, pays a pass, stops a reply for its repeat, joins more of a reply that said it again, shows one to another window, asks one refused for its price once more, says more Energy is needed when it only thought, clears Spending, condenses a memory, and holds what a conversation has cost, with a call added at an amount the host said, and has a turn, and one stopped, at what the host said it took", () => {
+it.skipIf(SEEDS < ENOUGH)("some seed lands a pass of the memory inside a cut, takes a reply over, pays a pass, stops a reply for its repeat, joins more of a reply that said it again, shows one to another window, takes a name off the head of one, asks one refused for its price once more, says more Energy is needed when it only thought, clears Spending, condenses a memory, and holds what a conversation has cost, with a call added at an amount the host said, and has a turn, and one stopped, at what the host said it took", () => {
   if (played < SEEDS) return;
   expect(seen.inside).toBeGreaterThan(0);
   expect(seen.takeovers).toBeGreaterThan(0);
   expect(seen.passes).toBeGreaterThan(0);
   expect(seen.repeated).toBeGreaterThan(0);
   expect(seen.echoed).toBeGreaterThan(0);
+  expect(seen.named).toBeGreaterThan(0);
   expect(seen.echoesShown).toBeGreaterThan(0);
   expect(seen.capped).toBeGreaterThan(0);
   expect(seen.spent).toBeGreaterThan(0);

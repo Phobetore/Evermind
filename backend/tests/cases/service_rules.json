@@ -5122,6 +5122,266 @@
    }
   },
   {
+   "fn": "reply_shown",
+   "name": "nothing has come yet",
+   "input": {
+    "raw": "",
+    "char_name": "Juno Alcott",
+    "sure": false
+   },
+   "expected": ""
+  },
+  {
+   "fn": "reply_shown",
+   "name": "a start that may still be her name is held",
+   "input": {
+    "raw": "Juno Al",
+    "char_name": "Juno Alcott",
+    "sure": false
+   },
+   "expected": ""
+  },
+  {
+   "fn": "reply_shown",
+   "name": "her name whole is held until what follows it",
+   "input": {
+    "raw": "Juno Alcott",
+    "char_name": "Juno Alcott",
+    "sure": false
+   },
+   "expected": ""
+  },
+  {
+   "fn": "reply_shown",
+   "name": "her name and a space may still have their colon",
+   "input": {
+    "raw": "Juno Alcott ",
+    "char_name": "Juno Alcott",
+    "sure": false
+   },
+   "expected": ""
+  },
+  {
+   "fn": "reply_shown",
+   "name": "her name and its colon are left out",
+   "input": {
+    "raw": "Juno Alcott: *She glances",
+    "char_name": "Juno Alcott",
+    "sure": false
+   },
+   "expected": "*She glances"
+  },
+  {
+   "fn": "reply_shown",
+   "name": "a colon after a space too",
+   "input": {
+    "raw": "Juno Alcott : *She glances",
+    "char_name": "Juno Alcott",
+    "sure": false
+   },
+   "expected": "*She glances"
+  },
+  {
+   "fn": "reply_shown",
+   "name": "a name with nothing after its colon shows nothing",
+   "input": {
+    "raw": "Juno Alcott:",
+    "char_name": "Juno Alcott",
+    "sure": false
+   },
+   "expected": ""
+  },
+  {
+   "fn": "reply_shown",
+   "name": "a name with nothing after its colon shows nothing, even once nothing more comes",
+   "input": {
+    "raw": "Juno Alcott: ",
+    "char_name": "Juno Alcott",
+    "sure": true
+   },
+   "expected": ""
+  },
+  {
+   "fn": "reply_shown",
+   "name": "a word that differs from her name is shown whole at once",
+   "input": {
+    "raw": "Junon: hers",
+    "char_name": "Juno Alcott",
+    "sure": false
+   },
+   "expected": "Junon: hers"
+  },
+  {
+   "fn": "reply_shown",
+   "name": "her name with no colon is the reply's",
+   "input": {
+    "raw": "Juno Alcott smiles",
+    "char_name": "Juno Alcott",
+    "sure": false
+   },
+   "expected": "Juno Alcott smiles"
+  },
+  {
+   "fn": "reply_shown",
+   "name": "another who speaks keeps their name",
+   "input": {
+    "raw": "Warden: halt",
+    "char_name": "Juno Alcott",
+    "sure": false
+   },
+   "expected": "Warden: halt"
+  },
+  {
+   "fn": "reply_shown",
+   "name": "a held start is shown once nothing more comes",
+   "input": {
+    "raw": "Juno Al",
+    "char_name": "Juno Alcott",
+    "sure": true
+   },
+   "expected": "Juno Al"
+  },
+  {
+   "fn": "reply_shown",
+   "name": "her name whole is shown once nothing more comes",
+   "input": {
+    "raw": "Juno Alcott",
+    "char_name": "Juno Alcott",
+    "sure": true
+   },
+   "expected": "Juno Alcott"
+  },
+  {
+   "fn": "reply_shown",
+   "name": "spaces alone are held",
+   "input": {
+    "raw": " \n",
+    "char_name": "Juno Alcott",
+    "sure": false
+   },
+   "expected": ""
+  },
+  {
+   "fn": "reply_shown",
+   "name": "spaces alone are kept once nothing more comes",
+   "input": {
+    "raw": " \n",
+    "char_name": "Juno Alcott",
+    "sure": true
+   },
+   "expected": " \n"
+  },
+  {
+   "fn": "reply_shown",
+   "name": "the spaces before her name go with it",
+   "input": {
+    "raw": "\n Juno Alcott: Yes",
+    "char_name": "Juno Alcott",
+    "sure": false
+   },
+   "expected": "Yes"
+  },
+  {
+   "fn": "reply_shown",
+   "name": "her name further in the reply stays",
+   "input": {
+    "raw": "Yes.\nJuno Alcott: no",
+    "char_name": "Juno Alcott",
+    "sure": false
+   },
+   "expected": "Yes.\nJuno Alcott: no"
+  },
+  {
+   "fn": "reply_shown",
+   "name": "only the first of two is left out",
+   "input": {
+    "raw": "Juno Alcott: Juno Alcott: yes",
+    "char_name": "Juno Alcott",
+    "sure": false
+   },
+   "expected": "Juno Alcott: yes"
+  },
+  {
+   "fn": "reply_shown",
+   "name": "a thinking is given as it comes",
+   "input": {
+    "raw": "<think>Juno",
+    "char_name": "Juno Alcott",
+    "sure": false
+   },
+   "expected": "<think>Juno"
+  },
+  {
+   "fn": "reply_shown",
+   "name": "a tag still arriving that may open a thinking is held",
+   "input": {
+    "raw": "<thi",
+    "char_name": "Juno Alcott",
+    "sure": false
+   },
+   "expected": ""
+  },
+  {
+   "fn": "reply_shown",
+   "name": "a tag still arriving is shown once nothing more comes",
+   "input": {
+    "raw": "<thi",
+    "char_name": "Juno Alcott",
+    "sure": true
+   },
+   "expected": "<thi"
+  },
+  {
+   "fn": "reply_shown",
+   "name": "her name after a thinking is left out, and the thinking kept",
+   "input": {
+    "raw": "<think>She waits.</think>\nJuno Alcott: Yes",
+    "char_name": "Juno Alcott",
+    "sure": false
+   },
+   "expected": "<think>She waits.</think>\nYes"
+  },
+  {
+   "fn": "reply_shown",
+   "name": "what may be her name after a thinking is held",
+   "input": {
+    "raw": "<think>She waits.</think>\nJuno",
+    "char_name": "Juno Alcott",
+    "sure": false
+   },
+   "expected": "<think>She waits.</think>\n"
+  },
+  {
+   "fn": "reply_shown",
+   "name": "a name that begins as a thinking tag does is held whole",
+   "input": {
+    "raw": "<3 Lu",
+    "char_name": "<3 Luna",
+    "sure": false
+   },
+   "expected": ""
+  },
+  {
+   "fn": "reply_shown",
+   "name": "and is left out",
+   "input": {
+    "raw": "<3 Luna: yes",
+    "char_name": "<3 Luna",
+    "sure": false
+   },
+   "expected": "yes"
+  },
+  {
+   "fn": "reply_shown",
+   "name": "a name that ends on an emoji",
+   "input": {
+    "raw": "Zoé 🌙: oui",
+    "char_name": "Zoé 🌙",
+    "sure": false
+   },
+   "expected": "oui"
+  },
+  {
    "fn": "text_added",
    "name": "a reply without its name, its blanks at the end and the person's line",
    "input": {

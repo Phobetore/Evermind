@@ -77,6 +77,7 @@ const ADAPTERS: Record<string, Adapter> = {
   estimate_tokens: via(["estimateTokens"], (i) => engine.estimateTokens(i.text)),
   strip_thought: via(["stripThought"], (i) => engine.stripThought(i.text)),
   trim_reply: via(["trimReply"], (i) => engine.trimReply(i.text, i.char_name, i.user_name)),
+  reply_shown: via(["replyShown"], (i) => engine.replyShown(i.raw, i.char_name, i.sure)),
   words: via(["words"], (i) => engine.words(i.value)),
   is_movable: via(["isMovable"], (i) => engine.isMovable(i.fact)),
   movable_facts: via(["movableFacts"], (i) => engine.movableFacts(i.memories)),

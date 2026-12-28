@@ -13,6 +13,7 @@ export {
   splitExamples,
   stripThought,
   trimReply,
+  replyShown,
   joinContinuation,
   continuationSettled,
 } from "./chat";
