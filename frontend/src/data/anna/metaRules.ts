@@ -4,11 +4,12 @@
 import type { Spending, SpendingDetail, SpentTotal } from "@/types";
 import type { Cut } from "../types";
 import type { Exact } from "./amounts";
+import { serverMs } from "./clock";
 import {
   detailOfTallies, growthOfDays, isLeft, sinceOf, staleOf, summaryOfTallies, tallyOf, totalOfTallies,
   type Growth, type Period, type Since, type Tally, type Things, type TotalAsked,
 } from "./spendingRules";
-import { DRAFTS, ENERGY, IN_GROUP, IN_RUNNING, STATES, USES, type DayMeta, type DayRoot, type GroupOfCalls, type Line, type RunningCall } from "./spendLines";
+import { DRAFTS, ENERGY, IN_GROUP, IN_RUNNING, RUNNING_AT_MOST_MS, STATES, USES, type DayMeta, type DayRoot, type GroupOfCalls, type Line, type RunningCall } from "./spendLines";
 
 /** The host's time and this device's, in milliseconds, told once for one reading of Spending. The host's
  *  is null when it could not be: no line it dated is then called old. */
@@ -118,12 +119,26 @@ export function sinceFromMeta(metas: readonly DayMeta[], noted: string | null, n
 export const repliesIn = ({ ids, g }: DayMeta, model: string): number =>
   g.reduce((all, group) => (group[IN_GROUP.measured] && ids[group[IN_GROUP.model]] === model ? all + group[IN_GROUP.calls] : all), 0);
 
+/** The calls of a conversation these keys say run, but for the copies of those ended elsewhere (`ended`). */
+const runningIn = (metas: readonly DayMeta[], conversation: string, ended: ReadonlySet<string>): RunningCall[] =>
+  metas.flatMap(({ ids, running }) => running.filter((call) => ids[call[IN_RUNNING.conversation]] === conversation && !ended.has(call[0])));
+
+/** Whether one has been so for longer than any lasts. */
+const leftIn = ([, started_at, server_at]: RunningCall, { server, device }: Clocks): boolean => isLeft({ started_at, server_at }, server, device);
+
 /** The calls of a conversation these keys have under way, without those left so for too long, which a total counts as
  *  stopped. */
-export function underWay(metas: readonly DayMeta[], conversation: string, clocks: Clocks): string[] {
-  const ended = endedOf(metas);
-  const its = metas.flatMap(({ ids, running }) => running.filter((call) => ids[call[IN_RUNNING.conversation]] === conversation && !ended.has(call[0])));
-  return its.filter(([, started_at, server_at]) => !isLeft({ started_at, server_at }, clocks.server, clocks.device)).map(([id]) => id);
+export const underWay = (metas: readonly DayMeta[], conversation: string, clocks: Clocks): string[] =>
+  runningIn(metas, conversation, endedOf(metas)).filter((call) => !leftIn(call, clocks)).map(([id]) => id);
+
+/** Whether a total counts a call of a conversation as stopped on this device's word alone, whose clock may be hours
+ *  off: the host never dated it, and its end may still come. Not once its key has not been written for as long as a
+ *  call can last, by the host's clock: it is older than that, whatever a device says. */
+export function leftOnAGuess(days: readonly { meta: DayMeta; updated_at: string | null }[], conversation: string, clocks: Clocks): boolean {
+  const written = (at: string | null) => (clocks.server === null ? null : serverMs(at));
+  const lately = days.filter(({ updated_at }) => written(updated_at) === null || clocks.server! - written(updated_at)! < RUNNING_AT_MOST_MS);
+  return runningIn(lately.map(({ meta }) => meta), conversation, endedOf(days.map(({ meta }) => meta)))
+    .some((call) => call[IN_RUNNING.server_at] === null && leftIn(call, clocks));
 }
 
 /** What a clear would take: the calls made before the day `before`, or all of them, as clearOf counts them. */
