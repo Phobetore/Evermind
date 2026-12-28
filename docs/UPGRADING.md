@@ -8,6 +8,26 @@ program, and your data lives somewhere of its own (the `data` folder, or the
 If you are installing for the first time, you want [INSTALL.md](../INSTALL.md)
 instead. Coming from further back, read every section from your version up.
 
+## From 3.14.1 to 3.14.2
+
+This update asks for a restart and a reload of your pages. The database does not
+change. Nearly all of it is for a phone or a tablet; with a mouse, nothing looks
+different.
+
+- **The keyboard no longer covers the box you type in.** On a phone it opened over
+  the box, which came back into sight only at the first letter. The page now gets
+  shorter with the keyboard: the character's name, the last words of the story and the
+  box all stay on the screen. A field at the foot of a form comes up over it too.
+- **Nothing is drawn under the notch, the status bar or the bar at the bottom** of a
+  phone that gives Evermind its whole screen, held upright or on its side.
+- **Touching the word Tags, or the empty part of its box, no longer takes a tag away.**
+  It did, without a word. It now puts you in the line where you type one.
+- **Every button, slider and box is large enough for a finger**, on a tablet as on the
+  smallest phone. The small cross that empties a search is one of them.
+- **In the list of conversations, "scenario", "branch" and "draft" are written out on a
+  phone**, where there was only an icon. On the smallest phones, a card's kind is no
+  longer cut in the middle of its word, and Cancel stays in the message you are changing.
+
 ## From 3.14.0 to 3.14.1
 
 This update asks for a restart and a reload of your pages. The database does not
