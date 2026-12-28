@@ -43,6 +43,8 @@ async function writing(
   const convo = await conversationWithReply(request, { slowly: true });
   await inLocale(page, locale);
   await page.goto(`/#/chat/${convo.id}`);
+  // Drawn first: what is held back from here on is not what the page opens with, on a slow computer either.
+  await expect(page.locator("textarea").first()).toBeVisible();
   await beforeSend(convo.id);
   await page.locator("textarea").first().fill("Slowly now.");
   await sendOf(page, locale).click();

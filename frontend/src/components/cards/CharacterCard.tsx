@@ -78,10 +78,11 @@ export function CharacterCard({
           }}
           title={character.is_favorite ? t("characters.removeFavoriteTitle") : t("characters.addFavoriteTitle")}
           className={clsx(
-            // Below md, 46px of reachable area around 34px of drawing: the button is the area, and
-            // its circle is drawn inside it, so that nothing of it reaches past its own box. From md
-            // up, the circle alone.
-            "absolute right-1.5 top-1.5 z-10 rounded-full p-1.5 transition-all md:right-3 md:top-3 md:p-0 md:backdrop-blur",
+            // Below md and under a finger, 46px of reachable area around 34px of drawing: the button is
+            // the area, and its circle is drawn inside it, so that nothing of it reaches past its own box.
+            // From md up with a mouse, the circle alone. Under a finger it is over the caption too, which a
+            // long name on a narrow tile brings up to it.
+            "absolute right-1.5 top-1.5 z-10 rounded-full p-1.5 transition-all pointer-coarse:z-20 md:not-pointer-coarse:right-3 md:not-pointer-coarse:top-3 md:not-pointer-coarse:p-0 md:not-pointer-coarse:backdrop-blur",
             character.is_favorite ? "text-ember-400" : "hover-actions text-parchment-dim hover:text-ember-300",
           )}
         >
@@ -90,7 +91,7 @@ export function CharacterCard({
               // Blurred from sm up only, the circle's own blur, which the button takes from md up:
               // on a phone, 300 cards would make 600 blurred layers, over backgrounds nearly opaque
               // all the same.
-              "block rounded-full border p-2 transition-all sm:max-md:backdrop-blur md:p-1.5",
+              "block rounded-full border p-2 transition-all sm:max-md:backdrop-blur md:not-pointer-coarse:p-1.5",
               character.is_favorite ? "border-ember-500/60 bg-ink-950/60" : "border-ink-600/60 bg-ink-950/70",
             )}
           >
@@ -109,17 +110,22 @@ export function CharacterCard({
       )}
 
       {/* Opaque: the tone glows are translucent, and on light artwork the label would not read. It
-          stops short of the star (2rem and its border, 0.75rem from the edge), cut by an ellipsis
-          rather than run under it on the narrowest phone. */}
-      <div className={clsx("absolute left-3 top-3", onToggleFavorite ? "right-[calc(3rem+2px)]" : "right-3")}>
+          stops short of the star (2rem and its border, 0.75rem from the edge), whole or not at all: its
+          box is one label high, and one too wide for it goes to a second line, out of sight. On a
+          phone under 360px, thinner sides and no icon, for the longest word to hold. */}
+      <div
+        className={clsx(
+          "absolute left-3 top-3 flex h-[calc(1lh+0.25rem+2px)] flex-wrap overflow-hidden font-display text-[0.7rem]",
+          onToggleFavorite ? "right-[calc(3rem+2px)]" : "right-3",
+        )}
+      >
+        <span aria-hidden className="h-full w-0" />
         <Tag
           tone={isScenario ? "arcane" : "ember"}
-          className="max-w-full !bg-ink-950/85 sm:backdrop-blur-sm"
+          className="shrink-0 whitespace-nowrap !bg-ink-950/85 max-[359px]:!px-1 sm:backdrop-blur-sm"
         >
-          {isScenario && <BookOpenText className="mr-1 h-3 w-3 shrink-0" />}
-          <span className="min-w-0 truncate">
-            {isScenario ? t("chat.panel.kindScenario") : t("chat.panel.kindCharacter")}
-          </span>
+          {isScenario && <BookOpenText className="mr-1 h-3 w-3 shrink-0 max-[359px]:hidden" />}
+          {isScenario ? t("chat.panel.kindScenario") : t("chat.panel.kindCharacter")}
         </Tag>
       </div>
 

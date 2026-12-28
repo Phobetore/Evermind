@@ -30,7 +30,7 @@ import { clsx } from "clsx";
 import {
   BookOpenText, ChevronDown, FileDown, ImagePlus, Loader2, Sparkles, Trash2, UserRound,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
 type Draft = CharacterInput;
@@ -122,6 +122,7 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
   // since, it is refused rather than written over the other save.
   const readAt = useRef(initial?.updated_at);
   const heading = useRef<HTMLHeadingElement>(null);
+  const tagsId = useId();
   const seeSavedButton = useRef<HTMLButtonElement>(null);
   // The save button is disabled while it saves, and lets the focus go: the choice takes it.
   useEffect(() => {
@@ -754,8 +755,8 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
           onChange={(greetings) => set("alternate_greetings", greetings)}
         />
 
-        <Field label={t("characters.form.tagsLabel")}>
-          <TagInput value={draft.tags} onChange={(tags) => set("tags", tags)} />
+        <Field label={t("characters.form.tagsLabel")} of={tagsId}>
+          <TagInput id={tagsId} value={draft.tags} onChange={(tags) => set("tags", tags)} />
         </Field>
 
         <Field

@@ -58,10 +58,12 @@ export function Modal({
       // Its margin to the screen's edges in px, as the close button's sides and cross: under very large
       // text, in rem they took the title half the window's width, and cut its words where they ran out
       // of it. The window's own sides stay in rem, as the head and foot of a list stuck over them are.
-      className="fixed inset-0 z-40 m-0 flex h-full max-h-none w-full max-w-none items-center justify-center border-0 bg-ink-950/75 p-[12px] text-parchment backdrop-blur-sm animate-fade backdrop:bg-transparent sm:p-[16px]"
+      // To what a phone's edges take of the screen, where they take some: the window is never higher
+      // than what is left.
+      className="fixed inset-0 z-40 m-0 flex h-full max-h-none w-full max-w-none items-center justify-center border-0 bg-ink-950/75 pt-[calc(var(--margin)+var(--edge-top))] pr-[calc(var(--margin)+var(--edge-right))] pb-[calc(var(--margin)+var(--edge-bottom))] pl-[calc(var(--margin)+var(--edge-left))] text-parchment backdrop-blur-sm animate-fade backdrop:bg-transparent [--margin:12px] sm:[--margin:16px]"
     >
       <div
-        className={`panel max-h-[92dvh] w-full sm:max-h-[88dvh] ${tall ? "h-[92dvh] [overflow-anchor:none] sm:h-[88dvh]" : ""} ${wide ? "max-w-2xl" : "max-w-md"} overflow-y-auto p-4 animate-rise sm:p-6`}
+        className={`panel max-h-[min(92dvh,100%)] w-full sm:max-h-[min(88dvh,100%)] ${tall ? "h-[92dvh] [overflow-anchor:none] sm:h-[88dvh]" : ""} ${wide ? "max-w-2xl" : "max-w-md"} overflow-y-auto p-4 animate-rise sm:p-6`}
       >
         {/* The title has all the room the close button leaves, whose sides, gap and cross are in px. */}
         <div className="mb-4 flex items-center justify-between gap-[16px]">

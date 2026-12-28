@@ -17,7 +17,7 @@ export function Sidebar() {
   const { pathname } = useLocation();
   const t = useT();
   return (
-    <aside className="hidden w-56 shrink-0 flex-col border-r border-ink-700 bg-ink-900/70 md:flex">
+    <aside className="hidden w-56 shrink-0 flex-col border-r border-ink-700 bg-ink-900/70 pt-(--edge-top) pb-(--edge-bottom) md:flex">
       {/* The link is what winks the mark: over the word Evermind too, and from the keyboard. */}
       <Link to="/" className="flex items-center gap-2.5 px-5 pt-6 pb-7">
         <Mark decorative className="h-7 w-7 shrink-0 text-ember-400" />

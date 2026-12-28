@@ -166,7 +166,7 @@ export function HomePage() {
                 // Each tab as wide as its label, the spare room shared: equal widths would break the
                 // longest label at 320 pixels. Under very large text the row wraps between the tabs,
                 // and a word breaks only where it alone is wider than the screen.
-                "max-w-full flex-auto rounded-lg px-2 py-3 font-display text-sm font-medium transition-colors [overflow-wrap:break-word] sm:flex-none sm:px-4 sm:py-1.5",
+                "max-w-full flex-auto rounded-lg px-2 py-3 font-display text-sm font-medium transition-colors [overflow-wrap:break-word] sm:flex-none sm:px-4 sm:not-pointer-coarse:py-1.5",
                 tab === value
                   ? "bg-ink-700 text-parchment shadow-sm"
                   : "text-mist hover:text-parchment",

@@ -4,6 +4,7 @@ import { data } from "@/data";
 import { DataError } from "@/data/errors";
 import { useT } from "@/i18n/useT";
 import { describeError } from "@/lib/errors";
+import { focusInPlace } from "@/lib/fieldInSight";
 import { KeyRound, Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router";
@@ -37,7 +38,8 @@ export function LoginPage() {
   useEffect(() => {
     // Below the sentence that says why, the field takes the focus where it is: brought into sight, on
     // a small screen with very large text it would scroll the start of that sentence off the top.
-    field.current?.focus({ preventScroll: ended });
+    if (ended && field.current) focusInPlace(field.current);
+    else field.current?.focus();
   }, [ended]);
 
   // Nothing to unlock: no password is set, or this device is already in.
@@ -82,7 +84,7 @@ export function LoginPage() {
         }}
       />
 
-      <div className="relative flex min-h-full items-center justify-center px-[min(1.5rem,24px)] py-8">
+      <div className="relative flex min-h-full items-center justify-center pt-[calc(2rem+var(--edge-top))] pr-[calc(min(1.5rem,24px)+var(--edge-right))] pb-[calc(2rem+var(--edge-bottom))] pl-[calc(min(1.5rem,24px)+var(--edge-left))]">
         <div className="w-full max-w-sm animate-rise">
           <div className="mb-9 flex flex-col items-center text-center">
             {/* Turning while the password is checked: the one moment the whole page is Evermind waiting on itself. */}
