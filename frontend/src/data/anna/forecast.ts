@@ -3,33 +3,19 @@
  *  what a story's next turn would read, which all of it is worked out beside. Nothing here asks a model for anything. */
 import { outlookWithoutAi } from "@/engine/outlook";
 import { wayFor } from "@/engine/ways";
+import { HEAVY } from "@/lib/energy";
 import { estimateOfEntry, REPLY_GUESS, type Reader } from "@/lib/estimate";
 import type { Energy, EnergyAhead, Message, Outlook } from "@/types";
 import type { DataSource } from "../contract";
 import { cardAsk } from "./assist";
-import { asCounted } from "./calls";
 import { askedNow, forecastPrice, limitsNow, priceNow, quotaOf, type Price } from "./catalog";
+import { energyOf, energyOfPrompt, FORECAST_WRITES } from "./foreseen";
 import { readLearned } from "./hostModel";
 import { marginFor, measuredReplies, thinkingTaken, type ModelRow } from "./learning";
-import { hostReply, promptTokens, type Limits } from "./model";
+import { hostReply, type Limits } from "./model";
 import * as pass from "./pass";
 import { learnedFor, penAsk, readInputs, wayOffered, type TurnInputs } from "./prompt";
 import { PASSAGES_AVAILABLE } from "./ways";
-
-/** The tokens a model writes for what is not a reply, whose length nothing here measures: worked out from what the
- *  platform took for each on 28 December 2026, at the price of our model then. To set them again, ask for each on the
- *  platform, read in Spending what it took and what its prompt counted, and divide what is left by the price of a token
- *  written. */
-export const FORECAST_WRITES = {
-  /** 0.14 Energy on a story of nine exchanges: a few sentences, over half the room the pen has. */
-  pen: 300,
-  /** 0.18 over eight exchanges, a little less over short ones: some facts and a paragraph. */
-  pass: 400,
-  /** Never taken yet: the facts of a few passes, said again in fewer words, are about as long as a pass. */
-  condense: 400,
-  /** 0.27 from a brief of 130 characters, every field filled. */
-  card: 1_300,
-} as const;
 
 /** What a pass reads beside the turns: its instructions, the summary and the facts of a story that has some. */
 const PASS_READS = 2_900;
@@ -38,13 +24,6 @@ const TYPED = 70;
 /** Replies between two automatic updates, and so the exchanges each reads: the newest messages, half of them replies,
  *  are left for the next. */
 const EXCHANGES_A_PASS = pass.MAINTENANCE_EVERY - pass.HOLD_BACK / 2;
-
-const cost = (read: number, written: number, { price_in, price_out }: Price) => (read * price_in + written * price_out) / 1_000_000;
-
-/** What a call takes that reads `read` tokens, as the host counts them, and most often writes `written`, sent `most` as
- *  its ceiling. */
-export const energyOf = (read: number, written: number, most: number, price: Price): Energy =>
-  ({ likely: cost(read, Math.min(written, most), price), most: cost(read, most, price) });
 
 /** What is known of the model an action will be served by. */
 type Known = { learned: ModelRow | null; limits: Limits; price: Price };
@@ -67,17 +46,19 @@ function readerOf({ learned, limits, price }: Known): Reader {
 function replyAhead(entry: Outlook["current"], known: Known): Energy {
   const estimate = estimateOfEntry(readerOf(known), entry.way, entry);
   const likely = estimate.kind === "amount" ? (estimate.fuller ?? estimate.per100) / 100 : 0;
-  const most = cost(entry.used_tokens, hostReply(entry.way.reply_room, known.learned, known.limits).sent, known.price);
+  const { most } = energyOf(entry.used_tokens, 0, hostReply(entry.way.reply_room, known.learned, known.limits).sent, known.price);
   return { likely: Math.min(likely, most), most };
 }
 
 /** What a pass or a Condense of this prompt takes; null when it would ask nothing. `asked`: what is known of the model
  *  asked for, which may not be the one last served: either known to reason gives the pass room for it. */
-function passAhead(prompt: Parameters<typeof promptTokens>[0] | null, writes: number, way: Parameters<typeof pass.roomsFor>[1], known: Known, asked: ModelRow | null): Energy | null {
+function passAhead(
+  prompt: Parameters<typeof pass.roomsFor>[0] | null, writes: number, way: Parameters<typeof pass.roomsFor>[1], known: Known, asked: ModelRow | null,
+): Energy | null {
   if (prompt === null) return null;
-  const reasons = known.learned?.reasons === 1 ? known.learned : asked?.reasons === 1 ? asked : null;
-  const { first } = pass.roomsFor(prompt, way, askedNow(), known.limits, reasons !== null);
-  return energyOf(asCounted(promptTokens(prompt), known.learned), writes + thinkingTaken(reasons ?? {}), first, known.price);
+  const reasoning = pass.reasoningOf([known.learned, asked]);
+  const { first } = pass.roomsFor(prompt, way, askedNow(), known.limits, reasoning !== null);
+  return energyOfPrompt(prompt, writes, first, known.price, known.learned, reasoning);
 }
 
 /** The story once one more reply is in it: what the look that follows that reply counts, and leaves unread. */
@@ -96,13 +77,13 @@ function ahead(id: string, inputs: TurnInputs, entry: Outlook["current"], known:
     passAhead(memory && messages && (pass.extractionOf(inputs, memory, messages)?.payload ?? null), FORECAST_WRITES.pass, way, known, asked);
   const next = withOneMore(inputs);
   const pen = penAsk(inputs, known.learned, known.limits);
+  const setOff = memory !== null && pass.setsOff(id, inputs.messages, next, memory, inputs.auto_memory)
+    ? update(pass.passWindow(next, null, pass.HOLD_BACK)) : null;
   return {
     reply: replyAhead(entry, known),
-    memory: memory !== null && pass.setsOff(id, inputs.messages, next, memory, inputs.auto_memory)
-      ? update(pass.passWindow(next, null, pass.HOLD_BACK)) : null,
-    pen: energyOf(
-      asCounted(promptTokens(pen.payload), known.learned), FORECAST_WRITES.pen + thinkingTaken(known.learned ?? {}), pen.room, known.price,
-    ),
+    // One that heavy waits for the person: no reply sets it off.
+    memory: setOff !== null && setOff.likely > HEAVY ? null : setOff,
+    pen: energyOfPrompt(pen.payload, FORECAST_WRITES.pen, pen.room, known.price, known.learned),
     remember: update(inputs.messages),
     condense: passAhead(memory && pass.condensationOf(inputs, memory)?.payload || null, FORECAST_WRITES.condense, way, known, asked),
   };
@@ -134,7 +115,7 @@ export async function outlook(id: string, options?: { only?: "current" }): Promi
 async function card({ prompt, kind, existing }: Parameters<NonNullable<DataSource["energy"]>["card"]>[0]): Promise<Energy> {
   const price = await forecastPrice(askedNow());
   const { payload, learned, maxTokens } = await cardAsk({ prompt, kind, existing });
-  return energyOf(asCounted(promptTokens(payload), learned), FORECAST_WRITES.card + thinkingTaken(learned ?? {}), maxTokens, price);
+  return energyOfPrompt(payload, FORECAST_WRITES.card, maxTokens, price, learned);
 }
 
 /** What an automatic update takes, on a long story under the way offered: for whoever sets the memory, in no story. */
@@ -151,4 +132,5 @@ export const energy: NonNullable<DataSource["energy"]> = {
   card,
   update,
   left: async (options) => (await quotaOf(options))?.remainingCU ?? null,
+  onUpdate: pass.onUpdate,
 };

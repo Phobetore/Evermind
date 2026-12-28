@@ -3,6 +3,9 @@
 import type { Translate as T } from "@/i18n/I18nProvider";
 import { figuresOf100 } from "./money";
 
+/** Above this much for one action, the person is asked first, and nothing they did not ask for leaves by itself. */
+export const HEAVY = 20;
+
 /** The least an action is said to take, when it takes anything. */
 const LEAST = 0.01;
 

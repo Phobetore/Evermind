@@ -10,16 +10,20 @@ import {
 } from "@/engine/payloads";
 import { pyStrip } from "@/engine/text";
 import { wayFor, type Way } from "@/engine/ways";
-import type { Message } from "@/types";
+import type { Energy, Message } from "@/types";
+import { HEAVY } from "@/lib/energy";
+import type { DataSource } from "../contract";
 import { DataError } from "../errors";
 import type { ConsolidateResult, ExtractResult } from "../types";
 import { answeredBy, asCounted, forConversation, recording, type Recording, type Who } from "./calls";
-import { askedNow, limitsNow } from "./catalog";
+import { askedNow, limitsNow, priceNow } from "./catalog";
+import { energyOfPrompt, FORECAST_WRITES } from "./foreseen";
 import { age, fresh, serverMs, serverStamp, serverTime } from "./clock";
 import { learnReasons, readLearned, servedBefore, showsThinking } from "./hostModel";
 import * as kv from "./kv";
+import type { ModelRow } from "./learning";
 import {
-  changeMemory, factOrder, factsOf, forgottenOf, inForce, memoryDue, newFact, outdate, readMemory, remembered, settleOwed,
+  changeMemory, factOrder, factsOf, forgottenOf, inForce, memoryDue, newFact, outdate, readMemory, remembered, settleOwed, withMisses,
   type StoredFact, type StoredMemory, type Texts,
 } from "./memories";
 import { complete, hostReply, mostWritten, promptTokens, STOPPED_FOR_LENGTH, unwritten, windowLeft, type Limits } from "./model";
@@ -162,6 +166,38 @@ export function lookComing(id: string): () => void {
   };
 }
 
+/** Automatic passes that may fail in a row: past them none leaves by itself, or a model that always fails would be paid
+ *  every few replies for as long as the story goes on. */
+export const MISSES_MOST = 3;
+
+/** Whether they have: until a pass or a Remember succeeds, and only the person can ask for one. */
+const isPaused = ({ misses = 0 }: StoredMemory) => misses >= MISSES_MOST;
+
+/** What the conversation tells once they have. */
+const PAUSED: Failed = { error: "The automatic memory stopped after three failures in a row.", kind: "memory_paused", operation: "pass" };
+
+type Hear = Parameters<NonNullable<DataSource["energy"]>["onUpdate"]>[0];
+const hearers = new Set<Hear>();
+
+/** Tells of each automatic update this page makes: as its first call leaves, and once it is over, its memory written and
+ *  let go. Gives back what stops the telling. */
+export function onUpdate(hear: Hear): () => void {
+  const own: Hear = (said) => hear(said);
+  hearers.add(own);
+  return () => void hearers.delete(own);
+}
+
+function say(said: Parameters<Hear>[0]): void {
+  for (const hear of [...hearers]) {
+    try {
+      hear(said);
+    } catch (error) {
+      // Whoever hears of a pass never makes it fail.
+      console.error("An update of the memory could not be told:", error);
+    }
+  }
+}
+
 /** Whether the look after the next whole reply will set an update off: what the page then does, worked out ahead of it,
  *  and what it is about to do after the last one with it. `next`: the story with that reply in it. Where the two could
  *  still go either way, on the side that says more: an update may be said that does not leave, never one that leaves
@@ -171,7 +207,7 @@ export function setsOff(id: string, messages: readonly Message[], next: readonly
   const since = running && running.page !== PAGE ? age(running.since) ?? 0 : Infinity;
   const held = since < (running?.ms ?? LEASE_MS);
   // One that runs reads what makes one due, and is over by then, or still in the way.
-  if (working.get(id) === "pass" || (held && running?.op === "pass")) return false;
+  if (isPaused(memory) || working.get(id) === "pass" || (held && running?.op === "pass")) return false;
   const due = (story: readonly Message[], { waits }: { waits: boolean }) => !waits && passDue(story, memory.position, autoMemory);
   const counted = leftAfterReply(memory.left);
   if (!looks.has(id)) return due(next, counted);
@@ -235,8 +271,10 @@ function slotsAfter(slots: Slots | null, operation: Operation, body: Failed | nu
 type Answer = { text: string; thought: number; stop: string | null; model: string | null; call: Recording };
 
 /** The lease this page holds, as it last wrote it, and the bytes of the memory it read: what the
- *  write at its end may carry, a new set of slices with them. */
-type Held = { id: string; op: Operation; since: string; weight: number };
+ *  write at its end may carry, a new set of slices with them. `asked`: whether a call of it left for the
+ *  model; `took`: what the host said its calls took, null once one was not said; `energy`: what an automatic
+ *  pass was foreseen to take. */
+type Held = { id: string; op: Operation; since: string; weight: number; asked: boolean; took: number | null; energy: Energy | null };
 
 const mine = (memory: StoredMemory, held: Held) =>
   memory.running !== null && memory.running.page === PAGE && memory.running.since === held.since;
@@ -259,7 +297,7 @@ async function take(id: string, op: Operation): Promise<Held> {
     return { memory: { ...memory, running: { since, op, page: PAGE } } };
   });
   if (refused) throw busy();
-  return { id, op, since, weight: 0 };
+  return { id, op, since, weight: 0, asked: false, took: 0, energy: null };
 }
 
 /** A new date for the lease before a call that carries `bytes`, only while it is still this
@@ -307,6 +345,9 @@ async function keepWith(held: Held, then: (memory: StoredMemory) => StoredMemory
 const ownRoom = ({ reply_room }: Way, limits: Limits): number =>
   Math.min(passCeiling(reply_room === null ? null : hostReply(reply_room, null, limits).sent) ?? MIN_ANSWER_TOKENS, mostWritten(limits));
 
+/** Of what is known of the models a pass may be answered by, that of the one known to reason; null when none is. */
+export const reasoningOf = (rows: readonly (ModelRow | null)[]): ModelRow | null => rows.find((row) => row?.reasons === 1) ?? null;
+
 /** The ceilings of a pass of this prompt: its own (`own`), what the window leaves beside the prompt, never past what a
  *  plain call of this model may write (`left`), the room an earlier answer showed it needs (`room`), and the one it is
  *  asked with first. A model known to reason (`thinks`) is sent at once the room a second ask would give it, where the
@@ -322,7 +363,7 @@ export function roomsFor(
 }
 
 /** The model's answer to a pass, asked again once, with more room, if it ran out of it: the
- *  server's `_ask`. The lease is renewed before each call. A call whose answer was lost throws
+ *  server's `_ask`. An automatic one foreseen to take more than HEAVY asks nothing: it waits for the person. The lease is renewed before each call. A call whose answer was lost throws
  *  `model_connection_lost`, its lease to be kept. `messages`: the story, whose replies name the model served.
  *  An answer that does not read is of no use to anyone, whatever is asked after it. */
 async function ask(
@@ -331,17 +372,33 @@ async function ask(
 ): Promise<Answer> {
   const model = askedNow();
   const limits = limitsNow(model);
-  const known = Promise.all([...new Set([servedBefore(messages, model), model])].map((name) => readLearned(name)));
-  const { own, left, room, first } = roomsFor(payload, way, model, limits, (await known).some((row) => row?.reasons === 1));
+  const served = servedBefore(messages, model);
+  const known = await Promise.all([...new Set([served, model])].map((name) => readLearned(name)));
+  const reasoning = reasoningOf(known);
+  const { own, left, room, first } = roomsFor(payload, way, model, limits, reasoning !== null);
+  if (held.op === "pass") {
+    held.energy = energyOfPrompt(payload, FORECAST_WRITES.pass, first, priceNow(served), known[0], reasoning);
+    if (held.energy.likely > HEAVY) {
+      throw new DataError("This update of the memory would take a lot of Energy: it waits for the person.", { kind: "memory_heavy" });
+    }
+  }
   const turns = payload.messages.map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content }) as const);
-  const tokens_in = known.then(([row]) => asCounted(promptTokens(payload), row));
+  const tokens_in = asCounted(promptTokens(payload), known[0]);
   let attempt = 0;
+  const took = (credits: number | null) => (held.took = held.took === null || credits === null ? null : held.took + credits);
   const call = async (maxTokens: number): Promise<Answer> => {
     const request = { system: payload.system, messages: turns, model, maxTokens, mark: keys.memory(held.id) };
     // The answer comes down, and its facts go up again in the write after it.
     await renew(held, kv.sizeOf(request) + held.weight + 2 * TOKEN_BYTES * maxTokens);
+    if (!held.asked && held.energy) say({ conversation_id: held.id, energy: held.energy, over: false });
+    held.asked = true;
     const line = recording(who, { model, attempt: attempt++, tokens_in });
-    const answer = await answeredBy(line, complete(request), (text) => !reads(text));
+    const answer = await answeredBy(line, complete(request), (text) => !reads(text)).catch((error: unknown) => {
+      // Refused for its price, it was for nothing; of any other failure the host says nothing.
+      took(kindOf(error) === "model_no_credit" ? 0 : null);
+      throw error;
+    });
+    took(answer.usage.credits);
     return { text: answer.text, thought: answer.usage.reasoning ?? 0, stop: answer.stop, model: answer.model, call: line };
   };
   // An answer that shows its model reasons says so whether or not it reads, as soon as it is there:
@@ -376,7 +433,9 @@ async function ask(
 
 /** One operation of the memory under its lease, for one conversation at a time in this page. A
  *  failure is kept for the conversation to tell (`failed`) unless it says nothing failed; an
- *  automatic pass that failed waits MAINTENANCE_EVERY - 1 whole replies. A call whose answer was
+ *  automatic pass that failed waits MAINTENANCE_EVERY - 1 whole replies, and the one that makes MISSES_MOST in a
+ *  row, each having asked the model, says that the automatic memory stopped. One whose answer a change made useless is
+ *  none of them: its lease is let go as the change is seen. A call whose answer was
  *  lost keeps the lease until it lapses. */
 async function underLease<T>(id: string, op: Operation, work: (held: Held) => Promise<T>): Promise<T> {
   if (working.has(id)) throw busy();
@@ -389,9 +448,12 @@ async function underLease<T>(id: string, op: Operation, work: (held: Held) => Pr
     if (held) {
       const kind = kindOf(error);
       const kept = kind !== undefined && NOT_FAILURES.has(kind) ? null : bodyOf(error, op);
-      const failedNow = (memory: StoredMemory): StoredMemory => (kept
-        ? { ...memory, failed: slotsAfter(memory.failed, op, kept), ...(op === "pass" ? { left: MAINTENANCE_EVERY - 1 } : {}) }
-        : memory);
+      const missed = op === "pass" && held.asked;
+      const failedNow = (memory: StoredMemory): StoredMemory => {
+        const now = missed ? withMisses(memory, (memory.misses ?? 0) + 1) : memory;
+        const body = missed && isPaused(now) ? PAUSED : kept;
+        return body ? { ...now, failed: slotsAfter(now.failed, op, body), ...(op === "pass" ? { left: MAINTENANCE_EVERY - 1 } : {}) } : now;
+      };
       // Busy: the lease is no longer this page's, and nothing is written.
       if (kind === "model_connection_lost") await keepWith(held, failedNow);
       else if (kind !== "memory_busy") await lift(held, failedNow);
@@ -399,6 +461,8 @@ async function underLease<T>(id: string, op: Operation, work: (held: Held) => Pr
     throw error;
   } finally {
     working.delete(id);
+    // Its memory is written and let go: whoever hears it may read what comes next.
+    if (held?.asked && held.energy) say({ conversation_id: id, energy: held.energy, over: true, took: held.took });
   }
 }
 
@@ -491,7 +555,7 @@ async function remember(id: string, op: "pass" | "extract", holdBack: number): P
         ({ memory, texts } = remembered(memory, top, summary === now.summary ? null : summary));
       }
       return {
-        memory: { ...memory, running: null, failed: slotsAfter(now.failed, op, null), left: 0, edits_seen: Math.max(now.edits_seen, seen) },
+        memory: withMisses({ ...memory, running: null, failed: slotsAfter(now.failed, op, null), left: 0, edits_seen: Math.max(now.edits_seen, seen) }, 0),
         texts,
       };
     });
@@ -641,6 +705,7 @@ async function passIfDue(id: string, looked: () => void): Promise<void> {
   // A lease of another page still holds: the next reply asks again, and the wait counts nothing.
   const lease = memory.running;
   if (lease && lease.page !== PAGE && (await fresh(lease.since, lease.ms ?? LEASE_MS))) return;
+  if (isPaused(memory)) return;
   if (memory.left > 0) {
     // Counted on the fresh value: two pages that finish a reply at once count two.
     let waits = false;

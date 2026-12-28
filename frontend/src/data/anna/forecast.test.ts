@@ -108,7 +108,7 @@ const tookLast = ({ store: { model } }: Scene) => model.tookOf(model.runs.at(-1)
 
 describe("a reply", () => {
   test("is foreseen at what its prompt and a reply of its length take", async () => {
-    const { energyOf } = await import("./forecast");
+    const { energyOf } = await import("./foreseen");
     const price = { price_in: IN, price_out: OUT };
     // The figures of the platform, on a story that begins.
     expect(energyOf(1_856, 400, 1_024, price).likely).toBeCloseTo(0.1787, 4);
@@ -329,7 +329,7 @@ describe("what is asked for by hand", () => {
     }
     await s.talk(3);
     await learned(s, { token_ratio: 0.9, token_ratio_n: 4 });
-    const { FORECAST_WRITES } = await import("./forecast");
+    const { FORECAST_WRITES } = await import("./foreseen");
     const { condense, pen } = await s.ahead();
     const asked = () => {
       const { request } = [...s.store.model.completions, ...s.store.model.streams].at(-1)!;
@@ -356,7 +356,7 @@ describe("what is asked for by hand", () => {
 
   test("a card is foreseen by its brief and what is written of it already, and an update as the settings tell of one", async () => {
     const s = await scene();
-    const { FORECAST_WRITES } = await import("./forecast");
+    const { FORECAST_WRITES } = await import("./foreseen");
     const energy = s.data.energy!;
     const short = await settled(energy.card({ prompt: "A thief of the docks.", kind: "character", existing: {} }));
     const long = await settled(energy.card({ prompt: words(2_000), kind: "character", existing: { description: words(1_000) } }));

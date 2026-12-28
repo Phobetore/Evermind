@@ -246,6 +246,11 @@ export interface DataSource {
     update(): Promise<Energy>;
     /** What is left, as the host last said it; null when it does not. `fresh`: asked again past a minute. */
     left(options?: { fresh?: boolean }): Promise<number | null>;
+    /** Told of each automatic update of a memory this page makes, as it leaves and once it is over: `took`, what the host
+     *  said it took, null when it did not say of all of it. Gives back what stops the telling. */
+    onUpdate(
+      hear: (said: { conversation_id: string; energy: Energy } & ({ over: false } | { over: true; took: number | null })) => void,
+    ): () => void;
   };
 
   /** Everything the person has here, made into files they take to an Evermind of their own. Absent

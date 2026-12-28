@@ -30,7 +30,7 @@ import { CLOCK_JUMP_MS, CLOCK_RTT_MAX_MS } from "../clock";
 import { sizeOf } from "../kv";
 import { cardsThere, linesIn, modelsServed, sinceFromMeta } from "../metaRules";
 import { inForce, type StoredFact } from "../memories";
-import { LEASE_MS } from "../pass";
+import { LEASE_MS, MAINTENANCE_EVERY, MISSES_MOST, passDue } from "../pass";
 import { daysAfter, periodOf, summaryOf, totalOf } from "../spendingRules";
 import type { StoredMessage } from "../story";
 import { ALIVE_MS } from "../turnRoot";
@@ -247,6 +247,12 @@ export type Watch = {
   leases: Map<string, { at: number; marks: Set<string> }[]>;
   /** The page whose lease each memory holds now, or null. */
   leased: Map<string, unknown>;
+  /** What each memory's root said last: the operation it is held for, whether a pass's failure is kept, and what is left
+   *  of its wait. */
+  memories: Map<string, { op: unknown; failed: boolean; left: number }>;
+  /** How many automatic passes in a row asked the model and failed, by their memory's key, counted from what their
+   *  roots showed of them and never read from the count they keep. */
+  misses: Map<string, number>;
   /** When each run was first named by its root, in the count of calls. */
   claimedAt: Map<string, number>;
   /** Lines a model read that were gone from the story as its reply was kept, with the run's claim
@@ -358,6 +364,12 @@ function booksOf(store: FakeStore): Books {
   return known;
 }
 
+/** What a memory's root says now of its passes. */
+function memoryAt(store: FakeStore, key: string): { op: unknown; failed: boolean; left: number } {
+  const { running, failed, left } = (store.peek(key) ?? {}) as { running?: { op?: unknown } | null; failed?: { pass?: unknown } | null; left?: number };
+  return { op: running?.op ?? null, failed: failed?.pass !== undefined, left: left ?? 0 };
+}
+
 /** What a call that landed says of the invariants, read in the storage at that moment. */
 function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string): void {
   const now = store.now();
@@ -414,6 +426,11 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
       watch.leases.set(key, [...leases, { at: now, marks: storyMarks(store, key.slice(2)) }]);
     }
     watch.leased.set(key, typeof since === "string" ? lease!.page : null);
+    const [was, is] = [watch.memories.get(key), memoryAt(store, key)];
+    watch.memories.set(key, is);
+    // A failure starts its wait again; a success lets the lease go with no failure kept.
+    if (was?.op === "pass" && is.left === MAINTENANCE_EVERY - 1 && was.left !== is.left) watch.misses.set(key, (watch.misses.get(key) ?? 0) + 1);
+    else if ((was?.op === "pass" || was?.op === "extract") && is.op === null && !is.failed) watch.misses.delete(key);
     return;
   }
   // T4, in each prompt: the memory it carries tells only of words its story held when the turn or
@@ -477,9 +494,13 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
     }
     // T7: a pass reaches the model under its lease, still fresh by the server's clock; or its
     // conversation was deleted while the call was on its way, which no lease holds back.
-    const memory = store.peek(key) as { running?: { since?: unknown; ms?: number } | null } | undefined;
+    const memory = store.peek(key) as { running?: { since?: unknown; ms?: number; op?: unknown } | null } | undefined;
     const lease = memory?.running;
     const since = stampMs(lease?.since);
+    // T14: past MISSES_MOST failures in a row, none leaves by itself.
+    if (lease?.op === "pass" && (watch.misses.get(key) ?? 0) >= MISSES_MOST) {
+      watch.violations.push(`T14 an automatic pass of ${key.slice(2, 8)} left after ${watch.misses.get(key)} failures in a row (${w.name})`);
+    }
     if (memory && (!lease || !(now - since < (lease.ms ?? LEASE_MS)))) {
       watch.violations.push(`T7 a pass of ${key.slice(2, 8)} reached the model ${lease ? `under a lease ${Math.round((now - since) / SECOND)} s old` : "with no lease"} (${w.name})`);
     }
@@ -892,6 +913,8 @@ export type Checked = {
   dear: number;
   /** Replies of a model known to reason told that they only thought. */
   thought: number;
+  /** Conversations whose automatic memory had stopped, with replies enough for a pass that never left. */
+  stopped: number;
   /** Calls asked of the model that stands in for ours, which the host's list no longer holds. */
   standIn: number;
   /** What the replies did: runs sent, turns taken over, passes of the memory paid. */
@@ -947,7 +970,7 @@ export async function storm(
   const faults: string[] = [];
   const watch: Watch = {
     seq: 0, roots: new Map(), replies: new Map(), sessions: new Map(), cancels: new Map(), held: new Set(),
-    knows, thought: 0, violations: [], dead: new Set(), takeovers: 0, heldAtStart: new Map(), leases: new Map(), leased: new Map(), claimedAt: new Map(), belowRead: [], owners: new Map(), trace: options.trace,
+    knows, thought: 0, violations: [], dead: new Set(), takeovers: 0, heldAtStart: new Map(), leases: new Map(), leased: new Map(), memories: new Map(), misses: new Map(), claimedAt: new Map(), belowRead: [], owners: new Map(), trace: options.trace,
   };
   /** Passes landed and operations settled, in the order they happened. */
   let events = 0;
@@ -984,7 +1007,9 @@ export async function storm(
   // case this edition does not guard against. A card and two conversations of fourteen messages
   // the memory has not read come with it: the first whole reply of each is due a pass. On two seeds in three
   // the second was read, in three passes, the first of which left facts enough to condense. Made from a window
-  // of its own, on time and on a fast link: a link that slow cannot create a key at all.
+  // of its own, on time and on a fast link: a link that slow cannot create a key at all. One seed in five, the
+  // memory of the first comes with as many passes failed in a row as may be: played one after the other, three
+  // failures would take more replies than a storm writes.
   const first = await windowOn(store, "w0", { skew: 0, link: null, leafMs: 0 }, { id: "win_w0", watch });
   await drive(first.data.settings.get());
   const read = asks() < 2 / 3;
@@ -1013,6 +1038,11 @@ export async function storm(
         }
         return { memory, texts: new Map(texts) };
       }));
+      if (seed % 5 === 4 && c === 0) {
+        const failed = { pass: { error: "Stopped.", kind: "memory_paused", operation: "pass" as const }, last: "pass" as const };
+        await drive(first.memories.changeMemory(conv.id, async (now) => ({ memory: { ...now, failed, left: 1, misses: MISSES_MOST } })));
+        watch.misses.set(`f/${conv.id}`, MISSES_MOST);
+      }
     }
     await rest();
   }
@@ -2256,7 +2286,9 @@ async function checkOnce(result: Result, label: string, fail: (s: string) => voi
  *  no turn paid twice nor two at once, no refused message kept, no memory of a story that is gone,
  *  no turn left taken, no two passes paid at once, no call to a model without its mark, no reply
  *  written after a story its model did not read, and no stop refused for a race. */
-async function checkTurns(result: Result, fail: (s: string) => void): Promise<{ repeated: number; echoed: number; named: number; acted: number }> {
+async function checkTurns(
+  result: Result, fail: (s: string) => void,
+): Promise<{ repeated: number; echoed: number; named: number; acted: number; stopped: number }> {
   const { store, watch } = result;
   const raw = server(store);
   const say = (s: string) => fail(`[turns] ${s}`);
@@ -2473,8 +2505,14 @@ async function checkTurns(result: Result, fail: (s: string) => void): Promise<{ 
       }
     }
   }
+  // The conversations whose memory stayed stopped with replies enough for a pass.
+  let stopped = 0;
+  for (const [key, misses] of watch.misses) {
+    const [story, memory] = [await w.data.conversations.get(key.slice(2)).catch(() => null), raw.value<{ position: number }>(key)];
+    if (misses >= MISSES_MOST && story && memory && passDue(story.messages!, memory.position, true)) stopped++;
+  }
   await w.kv.idle();
-  return { repeated, echoed, named, acted };
+  return { repeated, echoed, named, acted, stopped };
 }
 
 /** The lines a memory names, in its root and in its slices. */
@@ -2546,7 +2584,7 @@ export async function check(result: Result): Promise<Checked> {
   const books = booksOf(result.store);
   const seen = books.violations.length;
   await checkOnce(result, "first", fail);
-  const { repeated, echoed, named, acted } = await checkTurns(result, fail);
+  const { repeated, echoed, named, acted, stopped } = await checkTurns(result, fail);
   vi.setSystemTime(Date.now() + 25 * HOUR);
   const sweeper = await windowOn(result.store, "sweeper", { skew: 0, link: null, leafMs: 0 });
   await sweeper.sweep.sweep(await sweeper.sweep.serverNow());
@@ -2562,7 +2600,7 @@ export async function check(result: Result): Promise<Checked> {
   return {
     dear: model.runs.filter(isDear).length, thought: result.watch.thought,
     standIn: model.runs.filter((run) => run.model !== DEFAULT_MODEL).length,
-    repeated, echoed, named, acted, echoesShown: result.echoesShown, owed: result.owed, runs: model.runs.length, takeovers: result.watch.takeovers,
+    repeated, echoed, named, acted, stopped, echoesShown: result.echoesShown, owed: result.owed, runs: model.runs.length, takeovers: result.watch.takeovers,
     passes: model.completions.filter((c) => c.mark?.startsWith("f/")).length, spending,
   };
 }
