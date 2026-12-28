@@ -19,6 +19,7 @@ import { mono } from "./host";
 import { learnReasons, readLearned, showsThinking } from "./hostModel";
 import { checkWritable, lengthWithin, refused } from "./input";
 import * as kv from "./kv";
+import type { ModelRow } from "./learning";
 import {
   askedBounded, hostReply, mostWritten, promptTokens, stream, STOPPED_FOR_LENGTH, windowLeft, type PlainCall,
 } from "./model";
@@ -381,30 +382,37 @@ async function write(job: Job, request: PlainCall, room: number, root: AssistRoo
 const partsOf = (existing: Record<string, unknown>): Slice[] | null =>
   Object.keys(existing).length ? cut([["e", JSON.stringify(existing)]]) : null;
 
+/** What a card is asked with now: its prompt, the model asked for and what is known of it, and its ceilings, the one it
+ *  is sent (`maxTokens`) and the ordinary one (`room`). A model known to reason, which the server sends none, is given
+ *  what the window leaves, up to the most a plain call may write: its thinking would fill a card's room again at every
+ *  press, each one paid for. */
+export async function cardAsk({ prompt, kind, existing }: { prompt: string; kind: Kind; existing: Record<string, unknown> }): Promise<{
+  payload: ReturnType<typeof buildCardPayload>; model: string; learned: ModelRow | null; reasons: boolean; room: number; maxTokens: number;
+}> {
+  const model = askedNow();
+  const limits = limitsNow(model);
+  const payload = buildCardPayload({ prompt, kind, existing });
+  const [way, learned] = await Promise.all([wayOffered(), readLearned(model)]);
+  const own = hostReply(way.reply_room, null, limits).sent;
+  const room = Math.min(withRoomForACard({ context_size: limits.window, max_tokens: own }, payload).max_tokens, limits.output ?? Infinity);
+  const reasons = learned?.reasons === 1;
+  return { payload, model, learned, reasons, room, maxTokens: reasons ? Math.max(room, Math.min(windowLeft(payload, limits.window), mostWritten(limits))) : room };
+}
+
 /** A card begun: refused before anything is written when its brief, with the instructions and the
  *  least room a card needs, cannot fit the host's window, as the server refuses one before its
  *  model; then its root, the person's fields written once beside it; then its stream, not waited
  *  for. A root that could not be written starts no stream. */
 async function begin(asked: ReturnType<typeof checkedAssist>): Promise<string> {
   const { prompt, kind, existing } = asked;
-  const payload = buildCardPayload({ prompt, kind, existing });
-  const model = askedNow();
-  const limits = limitsNow(model);
-  const refusal = cardBriefFits({ context_size: limits.window }, payload, prompt, existing, kind);
+  const refusal = cardBriefFits({ context_size: limitsNow().window }, buildCardPayload({ prompt, kind, existing }), prompt, existing, kind);
   if (refusal) {
     throw new DataError(
       `The brief is too long: about ${refusal.params.needed} tokens with the instructions and the card, where its context holds ${refusal.params.context}.`,
       { status: 422, kind: refusal.kind, params: refusal.params },
     );
   }
-  // A ceiling is always sent: without one the host counts the model's own, far past a card. A model
-  // known to reason, which the server sends none, is given what the window leaves, up to the most a
-  // plain call may write: its thinking would fill a card's room again at every press, each one paid for.
-  const own = hostReply((await wayOffered()).reply_room, null, limits).sent;
-  const room = Math.min(withRoomForACard({ context_size: limits.window, max_tokens: own }, payload).max_tokens, limits.output ?? Infinity);
-  const learned = await readLearned(model);
-  const reasons = learned?.reasons === 1;
-  const maxTokens = reasons ? Math.max(room, Math.min(windowLeft(payload, limits.window), mostWritten(limits))) : room;
+  const { payload, model, learned, reasons, room, maxTokens } = await cardAsk({ prompt, kind, existing });
   // A card is written whatever the clock: its date only says when it began.
   const started = await serverTime().then(serverStamp, () => null);
   const id = kv.id32();

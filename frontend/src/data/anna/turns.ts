@@ -11,15 +11,12 @@
  *  itself is stopped where it is seen to, at the host as here, and keeps what came before with the first
  *  time of the repeat; a page that takes over one stopped so finds the repeat again in what it reads
  *  back, before it judges how the run ended. */
-import { penCeiling } from "@/engine/reserve";
 import {
   continuationShown, foldAgain, joinsTurn, penOutcome, penStoppedAtRepeat, REPEAT_CHECK_CHARS, stoppedAtRepeat, textAdded, titleGiven,
   turnContext, turnOutcome, turnPerf, turnShape, whyUnwritten, type RepeatStop, type TurnMessage, type TurnShape,
 } from "@/engine/service";
 import { joinContinuation, joinReply, replyShown, stripThought, trimReply, type PromptStats } from "@/engine/chat";
-import { buildImpersonatePayload } from "@/engine/payloads";
 import { codePoints, pyRound, pyStrip } from "@/engine/text";
-import { wayFor } from "@/engine/ways";
 import type { Message, Outlook, SpentTotal, TurnEvent, TurnFailure, TurnState } from "@/types";
 import type { DataSource } from "../contract";
 import { DataError } from "../errors";
@@ -31,13 +28,14 @@ import { age, fresh, serverMs } from "./clock";
 import { mono } from "./host";
 import { countedBefore, learn, learnReasons, readLearned, servedBefore, thoughtFirst } from "./hostModel";
 import * as kv from "./kv";
+import { outlook } from "./forecast";
 import { countsOf, replyLesson, type ModelRow } from "./learning";
 import {
-  askedBounded, besidePrompt, cancelRun, closeSession, HOST_WINDOW, hostReply, NO_USAGE, openSession, promptTokens, replay, runTurn,
-  STOPPED_FOR_LENGTH, stream, type ModelEvent, type PlainCall, type Usage,
+  askedBounded, cancelRun, closeSession, HOST_WINDOW, NO_USAGE, openSession, promptTokens, replay, runTurn, STOPPED_FOR_LENGTH, stream,
+  type ModelEvent, type PlainCall, type Usage,
 } from "./model";
-import { scheduleIfDue } from "./pass";
-import { learnedFor, names, outlook, readInputs, sessionPrompt, turnPrompt } from "./prompt";
+import { lookComing, scheduleIfDue } from "./pass";
+import { learnedFor, names, penAsk, readInputs, sessionPrompt, turnPrompt } from "./prompt";
 import { keys } from "./schema";
 import { nowHere } from "./spendStore";
 import { spentOn } from "./spentHere";
@@ -701,6 +699,9 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   // the story: otherwise trying again would ask for a reply to another.
   const last = failure && !gone && answered ? endOf(T.rec, failure, kept) : null;
   await taught;
+  // A whole reply kept: the memory may be due a pass, from the page that wrote it, as the server
+  // looks after every whole reply. Said from now, for whoever works out what the next reply will take.
+  const look = end.saved === "whole" && reply !== null && failure === null && !gone && answered ? lookComing(T.id) : null;
   // The end is written: the turn leaves the page, and its release takes its place in the same step.
   const released = releaseUntil(T.id, T.rec.run_id, last, T.sentRun !== T.rec.run_id).then(letGo.settle);
   glances.set(T.id, "due");
@@ -713,9 +714,7 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   T.readers.clear();
   await released;
   endSession(T.session, T.call);
-  // A whole reply kept: the memory may be due a pass, from the page that wrote it, as the server
-  // looks after every whole reply.
-  if (end.saved === "whole" && reply !== null && failure === null && !gone && answered) scheduleIfDue(T.id);
+  if (look) scheduleIfDue(T.id, look);
 }
 
 /** The reply read as it comes, the run being sent once. `again`: what it may be asked again with,
@@ -1357,14 +1356,10 @@ async function state(id: string, asking?: Asking): Promise<TurnState> {
     glances.delete(id);
     return got;
   }
-  let glance: Outlook["current"] | null = null;
-  try {
-    glance = (await outlook(id, { only: "current" })).current;
-  } catch {
-    // The page reads it itself.
-  }
+  // Side by side, as each may wait for the host's list of models. A glance that fails is read by the page itself.
+  const [glance, spent] = await Promise.all([outlook(id, { only: "current" }).then((read) => read.current, () => null), spentOf(id)]);
   if (glances.get(id) === "due") glances.set(id, { revision: got.revision, glance });
-  return { ...got, glance, ...(await spentOf(id)) };
+  return { ...got, glance, ...spent };
 }
 
 /** How the turn stands, from this page when it leads it, else from its root. A turn whose page is
@@ -1590,20 +1585,9 @@ async function impersonate(id: string, draft = ""): Promise<{ text: string }> {
   if (!inputs.messages.length) {
     throw new DataError("Nothing to write: the conversation is empty.", { kind: "conversation_empty", status: 400 });
   }
-  const way = wayFor(inputs.conversation, inputs.settings);
   const model = askedNow();
   const { served, learned } = await learnedFor(inputs.messages, model);
-  const { window, output } = limitsNow(model);
-  const { sent, bounded, connection } = hostReply(way.reply_room, learned, { window, output });
-  const payload = buildImpersonatePayload({
-    character: inputs.character, persona: inputs.persona, conversation: inputs.conversation,
-    messages: inputs.messages, connection, history_limit: way.history_limit, draft,
-  });
-  // The budget and the story are those of a reply; what the pen may write is its own room.
-  const beside = (ceiling: number) => besidePrompt(ceiling, connection.max_tokens, payload, window);
-  const roomOf = (ceiling: number) => penCeiling({ max_tokens: ceiling, reasons: learned?.reasons })!;
-  const room = roomOf(beside(sent));
-  const again = roomOf(beside(bounded));
+  const { payload, room, again, own } = penAsk(inputs, learned, limitsNow(model), draft);
   const call: PlainCall = {
     system: payload.system,
     messages: payload.messages.map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content })),
@@ -1614,7 +1598,7 @@ async function impersonate(id: string, draft = ""): Promise<{ text: string }> {
   const tokens_in = asCounted(promptTokens(payload), learned);
   const recorded = (attempt: number) => recording(forConversation("pen", inputs), { model, attempt, tokens_in });
   const pen = await readPen(call, again, pyStrip(draft) ? draft : "", who.user, who.char, payload.stop, recorded);
-  const end = penOutcome(pen.raw, pen.thought, pen.stop, pen.kept, room !== beside(sent), who.user, who.char);
+  const end = penOutcome(pen.raw, pen.thought, pen.stop, pen.kept, own, who.user, who.char);
   pen.call.ended({ wrote: end.text !== "", cut: pen.kept !== null });
   // As a reply teaches it: the next ceiling leaves room for its thinking. Nothing kept names the
   // model that wrote this, so the next press is built for the one the story names.

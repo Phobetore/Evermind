@@ -1,0 +1,413 @@
+import { readFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { estimateTokens } from "@/engine/tokens";
+import type { EnergyAhead, Outlook } from "@/types";
+import type { Catalog } from "./host";
+import { FakeHost, FakeStore, type Call } from "./fake/store";
+import type { Ask, Script } from "./fake/model";
+import { openWindow } from "./fake/window";
+import { DEFAULT_MODEL } from "./model";
+import type { StoredMessage } from "./story";
+
+// What each action will take of the person's Energy, said before it is asked for: with the prompts its call will be
+// made of, at the price the host's list gives, and with the update of the memory it will set off.
+
+const SECOND = 1_000;
+const MINUTE = 60 * SECOND;
+/** The price of our model on the platform. */
+const [IN, OUT] = [57.47, 180.08];
+/** What the platform counted of a prompt for each token the engine estimates. */
+const COUNTED = 0.905;
+const taken = (read: number, wrote: number) => (read * IN + wrote * OUT) / 1e6;
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: Date.UTC(2026, 11, 28, 10) });
+});
+afterEach(() => vi.useRealTimers());
+
+async function until(done: () => boolean | Promise<boolean>, most = 10 * MINUTE, step = 100): Promise<void> {
+  for (let ms = 0; ms < most; ms += step) {
+    if (await done()) return;
+    await vi.advanceTimersByTimeAsync(step);
+  }
+  throw new Error("It never came.");
+}
+
+async function settled<T>(work: Promise<T>): Promise<T> {
+  let out: { value: T } | { error: unknown } | null = null;
+  work.then((value) => (out = { value }), (error: unknown) => (out = { error }));
+  await until(() => out !== null);
+  const got = out as unknown as { value: T } | { error: unknown };
+  if ("error" in got) throw got.error;
+  return got.value;
+}
+
+const priced = (inputCU: number, outputCU: number, more: object = {}): Catalog => ({
+  models: [{
+    modelName: DEFAULT_MODEL, serviceTypes: ["text"], pricing: { unit: "per_million_tokens", inputCU, outputCU },
+    capabilities: { contextLength: 1_048_576, maxOutputTokens: 131_072, thinking: { supported: true, canDisable: true } }, ...more,
+  }],
+  quota: { remainingCU: 226.38 },
+});
+
+const words = (tokens: number) => "The tide comes in, and she waits. ".repeat(Math.ceil((tokens / COUNTED) * 3.5 / 34)).slice(0, Math.round((tokens / COUNTED) * 3.5));
+
+/** A script that says what the platform would of a call: its prompt counted, what it wrote, and what both took. */
+function counting(text: string, read: number, wrote = Math.round(estimateTokens(text) * COUNTED)): Script {
+  const prompt = Math.round(read * COUNTED);
+  return { pieces: [text], usage: { prompt, completion: wrote }, credits: taken(prompt, wrote) };
+}
+const readBy = (ask: Ask) => (ask.request
+  ? ask.request.messages.reduce((sum, m) => sum + estimateTokens(m.content), estimateTokens(ask.request.systemPrompt ?? ""))
+  : estimateTokens(ask.system ?? "") + estimateTokens(ask.content ?? ""));
+const FACTS = JSON.stringify({ facts: Array.from({ length: 4 }, (_, i) => ({ content: `She keeps the lamp lit, night ${i}. ${words(40)}` })), summary: words(150) });
+
+/** A conversation of Ana's in a page, on a host that counts and charges as the platform does, each reply of `wrote`
+ *  tokens. */
+async function scene({ greeting = "Welcome.", catalog = priced(IN, OUT), wrote = 80, card = {}, store = new FakeStore() }: {
+  greeting?: string; catalog?: Catalog; wrote?: number; card?: object; store?: FakeStore;
+} = {}) {
+  store.model.setCatalog(catalog);
+  store.model.answer("run", (ask) => counting(words(wrote), readBy(ask), wrote));
+  store.model.answer("complete", (ask) => counting(FACTS, readBy(ask)));
+  const { host, data } = await openWindow(store);
+  const [story, kv, pass] = await Promise.all([import("./story"), import("./kv"), import("./pass")]);
+  const calls: { call: Call; key: string }[] = [];
+  host.beforeCall = (call, key) => void calls.push({ call, key });
+  const made = await settled(data.characters.create({ name: "Ana", description: "A baker.", greeting, ...card } as never));
+  const { id } = await settled(data.conversations.create({ character_id: made.id, persona_id: null, model_id: null }));
+  const s = {
+    store, host, data, id, calls, kv, pass,
+    ahead: async (): Promise<EnergyAhead> => (await settled(data.conversations.outlook(id, { only: "current" }))).current.energy!,
+    current: async () => (await settled(data.conversations.outlook(id, { only: "current" }))).current,
+    reply: async (mode: "send" | "regenerate" | "continue" = "send", content = "And then?") => {
+      await settled(data.turns.start({ conversation_id: id, mode, ...(mode === "send" ? { content } : {}) }));
+      await until(async () => !(await data.turns.state(id)).running);
+    },
+    /** What the end of the last turn carries of the next. */
+    glance: async () => ((await settled(data.turns.state(id))) as { glance?: Outlook["current"] | null }).glance!,
+    /** The passes that left. */
+    passes: () => store.model.completions.length,
+    quiet: () => vi.advanceTimersByTimeAsync(MINUTE),
+    async talk(n: number, says = (p: number) => `Turn ${p}. ${words(p % 2 ? 40 : 80)}`) {
+      let at = (await story.head(id))!.story.last_position;
+      for (let i = 0; i < 2 * n; i++) {
+        at++;
+        const message = {
+          id: kv.id32(), role: at % 2 ? "user" : "assistant", variants: [says(at)], active_index: 0, meta: {}, created_at: "2026-12-28T10:00:00",
+        } as Omit<StoredMessage, "position">;
+        await settled(story.append(id, message, message.id));
+      }
+    },
+  };
+  return s;
+}
+type Scene = Awaited<ReturnType<typeof scene>>;
+const learned = (s: Scene, value: object) => settled(new FakeHost(s.store).storage.set({ key: `hm/${DEFAULT_MODEL}`, value }));
+const tookLast = ({ store: { model } }: Scene) => model.tookOf(model.runs.at(-1)!)!;
+
+describe("a reply", () => {
+  test("is foreseen at what its prompt and a reply of its length take", async () => {
+    const { energyOf } = await import("./forecast");
+    const price = { price_in: IN, price_out: OUT };
+    // The figures of the platform, on a story that begins.
+    expect(energyOf(1_856, 400, 1_024, price).likely).toBeCloseTo(0.1787, 4);
+    expect(energyOf(1_856, 400, 1_024, price).most).toBeCloseTo(0.2911, 4);
+    // What it may write bounds what it is said to.
+    expect(energyOf(1_856, 400, 200, price)).toEqual({ likely: taken(1_856, 200), most: taken(1_856, 200) });
+
+    const s = await scene();
+    const { used_tokens, energy } = await s.current();
+    expect(energy!.reply.likely).toBeCloseTo(taken(used_tokens, 400), 9);
+    expect(energy!.reply.most).toBeCloseTo(taken(used_tokens, 1_024), 9);
+  });
+
+  test("is foreseen, once one has been counted, at the length this model writes", async () => {
+    const s = await scene();
+    const before = (await s.ahead()).reply.likely;
+    await s.reply();
+    const { used_tokens, energy } = await s.current();
+    expect(energy!.reply.likely).toBeCloseTo(taken(used_tokens, 80), 5);
+    expect(energy!.reply.likely).toBeLessThan(before);
+    // The next one takes that, and the little the person writes.
+    await s.reply();
+    expect(energy!.reply.likely / tookLast(s)).toBeGreaterThan(0.95);
+    expect(energy!.reply.likely / tookLast(s)).toBeLessThan(1.05);
+  });
+
+  test("of a model that reasons is foreseen with its thinking: what is guessed of it, then what it took", async () => {
+    const s = await scene();
+    await learned(s, { reasons: 1 });
+    const { used_tokens, energy } = await s.current();
+    expect(energy!.reply.likely).toBeCloseTo(taken(used_tokens, 400 + 3_072), 9);
+    expect(energy!.reply.most).toBeCloseTo(taken(used_tokens, 1_024 + 3_072), 9);
+    await learned(s, { reasons: 1, reply_tokens_avg: { medium: { avg: 900, n: 2 }, thinking: { avg: 700, n: 2 } } });
+    const next = await s.current();
+    expect(next.energy!.reply.likely).toBeCloseTo(taken(next.used_tokens, 900), 9);
+  });
+
+  test("a price moved in the list moves the forecast, and the model last served to this story sets it", async () => {
+    const s = await scene();
+    const before = (await s.ahead()).reply;
+    s.store.model.setCatalog(priced(2 * IN, 2 * OUT));
+    await vi.advanceTimersByTimeAsync(60 * MINUTE);
+    await s.ahead();
+    await vi.advanceTimersByTimeAsync(SECOND);
+    const after = (await s.ahead()).reply;
+    expect(after.likely).toBeCloseTo(2 * before.likely, 9);
+    expect(after.most).toBeCloseTo(2 * before.most, 9);
+
+    const { models } = priced(IN, OUT);
+    const t = await scene({ catalog: { models: [...models, { modelName: "maker/dear", pricing: { unit: "per_million_tokens", inputCU: 1_000, outputCU: 1_000 } }] } });
+    t.store.model.answer("run", (ask) => ({ ...counting(words(80), readBy(ask), 80), model: "maker/dear" }));
+    await t.reply();
+    const { used_tokens, energy } = await t.current();
+    expect(energy!.reply.likely).toBeCloseTo((used_tokens + 80) / 1_000, 3);
+  });
+
+  test("with no list to go by, is foreseen all the same", async () => {
+    const s = await scene({ catalog: { models: [] } });
+    const { used_tokens, energy } = await s.current();
+    expect(energy!.reply.likely).toBeCloseTo(taken(used_tokens, 400), 9);
+  });
+});
+
+describe("the update of the memory that a reply sets off", () => {
+  test("the reply that will set off an update counts it, and no other does", async () => {
+    const s = await scene();
+    const said: boolean[] = [];
+    const left: boolean[] = [];
+    for (let n = 0; n < 20; n++) {
+      const { memory, reply } = await s.ahead();
+      const before = s.passes();
+      await s.reply();
+      // What the end of the turn carries is worked out while the page decides whether an update leaves.
+      const glance = await s.glance();
+      await s.quiet();
+      said.push(memory !== null);
+      left.push(s.passes() > before);
+      if (memory) {
+        // The very prompt that then left, its newest messages held back, at the length an update most often has.
+        const { request } = s.store.model.completions.at(-1)!;
+        const read = readBy({ window: "", request }) * COUNTED;
+        for (const off of [memory.likely / taken(read, 400), memory.most / taken(read, request.maxTokens!)]) {
+          expect(Math.abs(off - 1), `the update of reply ${n + 1}`).toBeLessThan(0.02);
+        }
+      }
+      expect(reply.likely / tookLast(s), `reply ${n + 1}`).toBeGreaterThan(0.85);
+      expect(reply.likely / tookLast(s), `reply ${n + 1}`).toBeLessThan(n === 0 ? 2 : 1.5);
+      const now = (await s.current()).energy!;
+      // An update that has landed since changed what there is to read, and not whether the next reply sets one off.
+      if (s.passes() > before) expect(glance.energy!.memory, `after reply ${n + 1}`).toEqual(now.memory);
+      else expect(glance.energy, `after reply ${n + 1}`).toEqual(now);
+    }
+    expect(said).toEqual(left);
+    // The first after eight replies, then one every six: three in twenty, and each was said.
+    expect(left.map((gone, i) => (gone ? i + 1 : 0)).filter(Boolean)).toEqual([8, 14, 20]);
+  });
+
+  // The page looks at the memory after the end of the reply, over calls that take their time; the end of the turn is
+  // worked out before it has, as it does or after, from whenever it is asked.
+  test.each([0, 100, 250, 450, 700, 1_000])("one that failed is counted again only by the reply that will try it again, in an end asked for %i ms after it", async (after) => {
+    const s = await scene();
+    s.store.model.answer("complete", () => ({ pieces: ["Not JSON."] }));
+    const takes = () => new Promise<void>((resolve) => setTimeout(resolve, 100));
+    [s.host.beforeCall, s.host.afterCall] = [takes, takes];
+    const said: number[] = [];
+    const left: number[] = [];
+    for (let n = 1; n <= 17; n++) {
+      const before = s.passes();
+      let ended = false;
+      await settled(s.data.turns.start({ conversation_id: s.id, mode: "send", content: "And then?" }));
+      void s.data.turns.follow(s.id, (event) => void (ended ||= "end" in event));
+      await until(() => ended, MINUTE, 10);
+      await vi.advanceTimersByTimeAsync(after);
+      if ((await s.glance()).energy!.memory) said.push(n + 1);
+      await s.quiet();
+      if (s.passes() > before) left.push(n);
+    }
+    expect(left).toEqual([8, 15]);
+    expect(said).toEqual(left);
+  });
+
+  /** A reply after which the storage no longer lets the page go on: it has yet to look at the memory as its end is told. */
+  async function unlooked(s: Scene): Promise<EnergyAhead> {
+    const runs = s.store.model.runs.length;
+    await settled(s.data.turns.start({ conversation_id: s.id, mode: "send", content: "And then?" }));
+    await until(() => s.store.model.runs.length > runs);
+    s.host.beforeCall = (call, key) => (call === "set" && key === `t/${s.id}` ? new Promise(() => {}) : undefined);
+    while ((await settled(s.data.turns.state(s.id))).running) await vi.advanceTimersByTimeAsync(100);
+    return (await s.glance()).energy!;
+  }
+
+  test("before the page has looked at the memory, one about to leave is not counted again, and one that will be tried again is counted when it will", async () => {
+    const leaving = await scene();
+    await leaving.talk(7);
+    expect((await leaving.ahead()).memory).not.toBeNull();
+    expect((await unlooked(leaving)).memory).toBeNull();
+
+    // The update of the eighth failed, and waits for the fifteenth.
+    for (const [replies, counted] of [[12, false], [13, true]] as const) {
+      const s = await scene();
+      s.store.model.answer("complete", () => ({ pieces: ["Not JSON."] }));
+      for (let n = 1; n <= replies; n++) {
+        await s.reply();
+        await s.quiet();
+      }
+      expect((await unlooked(s)).memory !== null, `after reply ${replies + 1}`).toBe(counted);
+    }
+  });
+
+  test("one kept from leaving by what another page asked of the memory is counted by the next reply", async () => {
+    const s = await scene();
+    await s.talk(7);
+    const other = await openWindow(s.store);
+    s.store.model.answer("complete", (ask) => ({ ...counting(FACTS, readBy(ask)), firstAfter: 60 * SECOND }));
+    void other.data.memories.extract(s.id).catch(() => {});
+    await until(() => s.passes() === 1);
+    expect((await unlooked(s)).memory).not.toBeNull();
+  });
+
+  test("one whose page went is counted again once its lease has lapsed", async () => {
+    const s = await scene();
+    // This page has asked something of the memory before: it knows the server's time.
+    await s.talk(1);
+    await settled(s.data.memories.extract(s.id));
+    await s.talk(8);
+    const other = await openWindow(s.store);
+    s.store.model.answer("run", (ask) => ({ ...counting(words(80), readBy(ask)) }));
+    s.store.model.answer("complete", (ask) => ({ ...counting(FACTS, readBy(ask)), firstAfter: 60 * SECOND }));
+    await settled(other.data.turns.start({ conversation_id: s.id, mode: "send", content: "And then?" }));
+    await until(() => s.passes() === 2);
+    other.host.halt();
+    expect((await s.ahead()).memory).toBeNull();
+    await vi.advanceTimersByTimeAsync(20 * MINUTE);
+    expect((await s.ahead()).memory).not.toBeNull();
+  });
+
+  test("with the automatic memory off, none is counted", async () => {
+    const s = await scene();
+    await s.talk(12);
+    expect((await s.ahead()).memory).not.toBeNull();
+    await settled(s.data.settings.update({ auto_memory: false } as never));
+    const { memory, remember } = await s.ahead();
+    expect(memory).toBeNull();
+    // Asked for by hand, it still takes what it takes.
+    expect(remember!.likely).toBeGreaterThan(0);
+  });
+
+  test("one that runs is not counted again by the next reply, in the page that runs it or in another", async () => {
+    const s = await scene();
+    await s.talk(8);
+    s.store.model.answer("complete", (ask) => ({ ...counting(FACTS, readBy(ask)), firstAfter: 30 * SECOND }));
+    expect((await s.ahead()).memory).not.toBeNull();
+    await s.reply();
+    await until(() => s.passes() === 1);
+    expect((await s.ahead()).memory).toBeNull();
+    const other = await openWindow(s.store);
+    expect((await settled(other.data.conversations.outlook(s.id, { only: "current" }))).current.energy!.memory).toBeNull();
+  });
+});
+
+describe("what is asked for by hand", () => {
+  test("nothing to read, and too few facts, take nothing", async () => {
+    const s = await scene();
+    const { remember, condense, memory } = await s.ahead();
+    expect({ remember, condense, memory }).toEqual({ remember: null, condense: null, memory: null });
+    await s.talk(1);
+    expect((await s.ahead()).remember).not.toBeNull();
+    await settled(s.data.memories.extract(s.id));
+    expect((await s.ahead()).remember).toBeNull();
+  });
+
+  test("Remember, Condense and the pen are foreseen with the prompt their call is then made of", async () => {
+    const s = await scene();
+    s.store.model.answer("complete", (ask) => counting(JSON.stringify({ facts: Array.from({ length: 5 }, (_, i) => ({ content: `Fact ${s.passes()}.${i}` })), summary: "So far." }), readBy(ask)));
+    for (let n = 0; n < 4; n++) {
+      await s.talk(3);
+      await settled(s.data.memories.extract(s.id));
+    }
+    await s.talk(3);
+    await learned(s, { token_ratio: 0.9, token_ratio_n: 4 });
+    const { FORECAST_WRITES } = await import("./forecast");
+    const { condense, pen } = await s.ahead();
+    const asked = () => {
+      const { request } = [...s.store.model.completions, ...s.store.model.streams].at(-1)!;
+      return { read: readBy({ window: "", request }), most: request.maxTokens! };
+    };
+    const near = (energy: { likely: number; most: number }, writes: number) => {
+      const { most, ...prompt } = asked();
+      const read = Math.round(prompt.read * 0.9);
+      expect(energy.likely).toBeCloseTo(taken(read, writes), 9);
+      expect(energy.most).toBeCloseTo(taken(read, most), 9);
+    };
+    s.store.model.queue("stream", { pieces: ["I nod."] });
+    await settled(s.data.turns.impersonate(s.id));
+    near(pen, FORECAST_WRITES.pen);
+    s.store.model.streams.length = 0;
+    s.store.model.queue("complete", { pieces: [JSON.stringify({ groups: [{ group: 1, facts: ["One."] }] })] });
+    await settled(s.data.memories.consolidate(s.id));
+    near(condense!, FORECAST_WRITES.condense);
+    // The facts just merged are fewer to read.
+    const { remember } = await s.ahead();
+    await settled(s.data.memories.extract(s.id));
+    near(remember!, FORECAST_WRITES.pass);
+  });
+
+  test("a card is foreseen by its brief and what is written of it already, and an update as the settings tell of one", async () => {
+    const s = await scene();
+    const { FORECAST_WRITES } = await import("./forecast");
+    const energy = s.data.energy!;
+    const short = await settled(energy.card({ prompt: "A thief of the docks.", kind: "character", existing: {} }));
+    const long = await settled(energy.card({ prompt: words(2_000), kind: "character", existing: { description: words(1_000) } }));
+    expect(long.likely - short.likely).toBeCloseTo(taken(3_000 / COUNTED, 0), 2);
+    s.store.model.queue("stream", { pieces: ["{}"] });
+    await settled(s.data.characters.assist.start({ prompt: "A thief of the docks.", kind: "character", existing: {}, client_id: "c" } as never));
+    await until(() => s.store.model.streams.length === 1);
+    const { request } = s.store.model.streams[0];
+    expect(short.likely).toBeCloseTo(taken(readBy({ window: "", request }), FORECAST_WRITES.card), 9);
+    expect(short.most).toBeCloseTo(taken(readBy({ window: "", request }), request.maxTokens!), 9);
+    // A brief being typed, not yet one that could be sent, is foreseen all the same.
+    expect((await settled(energy.card({ prompt: "", kind: "scenario", existing: {} }))).likely).toBeGreaterThan(0);
+
+    expect((await settled(energy.update())).likely).toBeCloseTo(taken(2_900 + 6 * (70 + 400), FORECAST_WRITES.pass), 9);
+  });
+
+  test("what is left is what the host said last, asked again past a minute when it is asked for fresh", async () => {
+    const s = await scene();
+    expect(await settled(s.data.energy!.left())).toBe(226.38);
+    s.store.model.setCatalog({ ...priced(IN, OUT), quota: { remainingCU: 200 } });
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(await settled(s.data.energy!.left())).toBe(226.38);
+    expect(await settled(s.data.energy!.left({ fresh: true }))).toBe(200);
+    s.store.model.setCatalog({ models: priced(IN, OUT).models });
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(await settled(s.data.energy!.left({ fresh: true }))).toBeNull();
+  });
+});
+
+// Taken on the platform on 28 December 2026, at the price above, by the starter card of the same name.
+describe("against what the platform took", () => {
+  const juno = () => {
+    const { data } = JSON.parse(readFileSync(new URL("../../../../library/juno-alcott-violinist.json", import.meta.url), "utf8")) as { data: Record<string, string> };
+    return { name: data.name, description: data.description, personality: data.personality, scenario: data.scenario, example_dialogues: data.mes_example };
+  };
+  const near = (said: number, took: number) => {
+    // Never more than 15 % under, and under twice: with nothing learned yet, a reply is foreseen longer than it is.
+    expect(said / took).toBeGreaterThan(0.85);
+    expect(said / took).toBeLessThan(1.5);
+  };
+
+  test("a card written from a brief of 130 characters took 0.27, a pass over eight exchanges 0.18, the pen after nine 0.14, a reply 0.125", async () => {
+    const card = juno();
+    const s = await scene({ card, greeting: card.scenario });
+    near((await settled(s.data.energy!.card({ prompt: "x".repeat(130), kind: "character", existing: {} }))).likely, 0.27);
+    await learned(s, { token_ratio: COUNTED, token_ratio_n: 6, reply_tokens_avg: { medium: { avg: 80, n: 6 } } });
+    await s.talk(4);
+    near((await s.ahead()).reply.likely, 0.125);
+    await s.talk(4);
+    near((await s.ahead()).memory!.likely, 0.18);
+    await s.talk(1);
+    near((await s.ahead()).pen.likely, 0.14);
+  });
+});

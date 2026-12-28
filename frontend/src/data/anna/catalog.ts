@@ -150,8 +150,12 @@ export function limitsNow(model = askedNow()): Limits {
 const whole = (listed: Listed | null): Price | null =>
   (listed === null || listed.price_in === null || listed.price_out === null ? null : { price_in: listed.price_in, price_out: listed.price_out });
 
-/** The price an action is foreseen at, for the model it will most likely be served by: the list's, else that of the model
- *  asked for, else the one kept. Never waited for past FORECAST_WAIT_MS. */
+/** The price an action is foreseen at, for the model it will most likely be served by: the list's, as it was last read,
+ *  else that of the model asked for, else the one kept. */
+export const priceNow = (model: string): Price =>
+  whole(inList(model)) ?? whole(inList(askedNow())) ?? { price_in: FALLBACK.price_in, price_out: FALLBACK.price_out };
+
+/** The same, for a page that may have no list yet: it is waited for, never past FORECAST_WAIT_MS. */
 export async function forecastPrice(model: string): Promise<Price> {
   const coming = list();
   if (last === null) {
@@ -159,7 +163,7 @@ export async function forecastPrice(model: string): Promise<Price> {
     await Promise.race([coming, new Promise((resolve) => (timer = setTimeout(resolve, FORECAST_WAIT_MS)))]);
     clearTimeout(timer);
   }
-  return whole(inList(model)) ?? whole(inList(askedNow())) ?? { price_in: FALLBACK.price_in, price_out: FALLBACK.price_out };
+  return priceNow(model);
 }
 
 /** What is left of the person's Energy, as the list said when it was last read, which may be an hour

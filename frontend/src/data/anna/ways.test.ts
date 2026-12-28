@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, test, vi } from "vitest";
 import type { CharacterInput, ConversationPatch } from "../types";
 import { buildChatPayload } from "@/engine";
+import type { Outlook } from "@/types";
 import { fakePrepare } from "./fake/media";
 import { HOST_WINDOW, hostReply } from "./model";
 import { FakeHost, FakeStore, type Call } from "./fake/store";
@@ -430,6 +431,12 @@ type Case = { name: string; input: { story: Record<string, any>; conversation: R
 const recorded = (JSON.parse(readFileSync(new URL("../../../../backend/tests/cases/outlook.json", import.meta.url), "utf8")) as { cases: Case[] })
   .cases;
 
+/** An outlook without what the server never says: the Energy each action takes, which is this edition's own. */
+function asTheServers({ current: { energy, ...current }, ...rest }: Outlook) {
+  expect(energy).toBeDefined();
+  return { current, ...rest };
+}
+
 describe("what a conversation reads, worked out in the page", () => {
   for (const name of ["a short story, its own way alone", "a short story, every way"]) {
     test(`the outlook computed in the page equals the server's on the same story: ${name}`, async () => {
@@ -448,7 +455,7 @@ describe("what a conversation reads, worked out in the page", () => {
         await w.story.append(convo.id, { ...message, id: messageId, created_at: "2026-11-28T10:00:00+00:00" }, messageId);
       }
 
-      expect(await w.data.conversations.outlook(convo.id, c.input.only_current ? { only: "current" } : undefined))
+      expect(asTheServers(await w.data.conversations.outlook(convo.id, c.input.only_current ? { only: "current" } : undefined)))
         .toStrictEqual(c.expected);
     });
   }
@@ -490,7 +497,7 @@ describe("what a conversation reads, worked out in the page", () => {
       await patch(again, convo.id, {
         summary: conversation.summary, play_style: conversation.play_style, play_overrides: conversation.play_overrides,
       });
-      expect(await again.data.conversations.outlook(convo.id, c.input.only_current ? { only: "current" } : undefined))
+      expect(asTheServers(await again.data.conversations.outlook(convo.id, c.input.only_current ? { only: "current" } : undefined)))
         .toStrictEqual(c.expected);
     });
   }

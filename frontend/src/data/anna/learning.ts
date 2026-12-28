@@ -211,6 +211,23 @@ function learnCache(averages: Averages, length: string, held: number | null, cac
   return true;
 }
 
+const LENGTHS = ["short", "medium", "long"] as const;
+
+/** What the model's whole replies took by length, its thinking counted in, and what its thinking took of them: each
+ *  rounded as the server says them of an AI, null until one has measured it. */
+export function measuredReplies(model: ModelRow): Record<(typeof LENGTHS)[number] | "thinking", number | null> {
+  const averages = replyAverages(model);
+  const [short, medium, long, thinking] = [...LENGTHS, "thinking"].map((each) => {
+    const kept = averageOf(averages[each]);
+    return kept && roundHalfEven(kept.avg);
+  });
+  return { short, medium, long, thinking };
+}
+
+/** What a model known to reason takes for its thinking, as measured, or as guessed until it is; nothing of another. */
+export const thinkingTaken = (model: ModelRow): number =>
+  (model.reasons === 1 ? measuredReplies(model).thinking ?? THINKING_ALLOWANCE : 0);
+
 /** What a model that reasons is given on top of the reply for its thinking. */
 export function thinkingAllowance(model: ModelRow): number {
   const thinking = averageOf(replyAverages(model).thinking);

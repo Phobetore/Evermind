@@ -326,9 +326,27 @@ export interface OutlookEntry {
   cap_short: number | null;
 }
 
+/** What an action takes of the person's Energy, in the browser edition. `likely`: what it most often takes, and what the
+ *  page says. `most`: what its request may take at most, which is what the host weighs it by. */
+export interface Energy { likely: number; most: number }
+
+/** What may be asked of a conversation next, and what each would take. */
+export interface EnergyAhead {
+  /** Sent, written again or gone on with. */
+  reply: Energy;
+  /** The update of the memory that this reply will set off; null when it sets none off. */
+  memory: Energy | null;
+  pen: Energy;
+  /** Null when there is nothing to read, so that nothing is asked. */
+  remember: Energy | null;
+  /** Null with too few facts, so that nothing is asked. */
+  condense: Energy | null;
+}
+
 /** The conversation's AI under its way, then every AI under its way, then every way with its AI. */
 export interface Outlook {
-  current: OutlookEntry & { way: Way & { adjusted: boolean } };
+  /** `energy`: in the browser edition alone, from the same reading. */
+  current: OutlookEntry & { way: Way & { adjusted: boolean }; energy?: EnergyAhead };
   models: OutlookEntry[];
   ways: (OutlookEntry & { way: Way })[];
 }

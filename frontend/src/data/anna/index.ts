@@ -13,6 +13,7 @@ import { device } from "./device";
 import { turns } from "./turns";
 import { ways } from "./ways";
 import { backup } from "./exportFile";
+import { energy } from "./forecast";
 
 // Meant to ship: the page says which edition it is, so that a style or a test can tell. A unit
 // test's window has no page.
@@ -40,6 +41,7 @@ export const data: DataSource = {
   ways,
   spending,
   backup,
+  energy,
 };
 
 startSweep();

@@ -1,13 +1,14 @@
 /** The prompt of a turn, from what this edition keeps: what a turn reads of a conversation, the
  *  same reading its outlook makes, then the engine's prompt, then that prompt as one turn of a
- *  session of the host. */
+ *  session of the host; and the pen's, of the same reading. */
 import { buildChatPayload, speakingName, type ChatInput, type PromptPayload } from "@/engine/chat";
-import { outlookWithoutAi, type OutlookStory } from "@/engine/outlook";
+import type { OutlookStory } from "@/engine/outlook";
+import { buildImpersonatePayload } from "@/engine/payloads";
+import { penCeiling } from "@/engine/reserve";
 import { REMINDER_FIELDS, wayFor, type ReminderFields, type Way } from "@/engine/ways";
-import type { CharacterWithLore, Message, Outlook } from "@/types";
+import type { CharacterWithLore, Message } from "@/types";
 import { DataError } from "../errors";
 import type { Asking } from "../types";
-import { askedNow, limitsNow } from "./catalog";
 import { isId, promptCard } from "./characters";
 import { SYSTEM_MAX } from "./host";
 import * as kv from "./kv";
@@ -18,7 +19,6 @@ import { besidePrompt, hostReply, type Limits } from "./model";
 import { keys } from "./schema";
 import type { App } from "./settings";
 import * as story from "./story";
-import { PASSAGES_AVAILABLE } from "./ways";
 
 const notFound = () =>
   new DataError("Conversation not found.", { kind: "not_found", resource: "conversation", status: 404 });
@@ -42,6 +42,8 @@ export type TurnInputs = Omit<OutlookStory, "messages"> & {
     id: string; summary: string; author_note: string;
     play_style: string; play_overrides: story.Played["play_overrides"];
   };
+  /** The setting of the automatic memory, as it is kept: off only when it says so. */
+  auto_memory: unknown;
 };
 
 /** What a prompt reads of the settings root: the instructions for every conversation and the ways. */
@@ -115,6 +117,7 @@ export async function readInputs(id: string, asking?: Asking): Promise<TurnInput
     lore_entries: character.lore_entries,
     settings: settingsOf(app?.value ?? null),
     conversation: { id, summary: textOf(memory?.summary), author_note: textOf(root.author_note), ...story.wayOf(root) },
+    auto_memory: app?.value.values?.auto_memory,
   };
 }
 
@@ -181,20 +184,22 @@ export async function learnedFor(
   return { served, learned: await (served === asked && guess ? guess : readLearned(served)) };
 }
 
-/** What its next turn would read under its way and under every other, worked out here as the
- *  server works it out for a conversation with no AI (`outlookWithoutAi`): the host brings the
- *  model, so there is no other AI to count; what its replies taught is counted as the turn counts
- *  it. Its story as a turn reads it (`readInputs`). */
-export async function outlook(id: string, options?: { only?: "current" }): Promise<Outlook> {
-  const asked = askedNow();
-  const guess = readLearned(asked);
-  const inputs = await readInputs(id);
-  const { learned } = await learnedFor(inputs.messages, asked, guess);
-  const limits = limitsNow(asked);
-  return outlookWithoutAi(inputs, inputs.conversation, {
-    onlyCurrent: options?.only === "current", passages: PASSAGES_AVAILABLE, window: limits.window,
-    given: (room) => hostReply(room, learned, limits),
+/** The pen's prompt after what is typed (`draft`), and its ceilings: the one it is sent (`room`), and the one it is asked
+ *  again with when more is refused for its price (`again`). The budget and the story are those of a reply; what the pen
+ *  may write is its own room (`own`), but for a model known to reason, which is given a reply's. */
+export function penAsk(inputs: TurnInputs, learned: ModelRow | null, limits: Limits, draft = ""): {
+  payload: ReturnType<typeof buildImpersonatePayload>; room: number; again: number; own: boolean;
+} {
+  const way = wayFor(inputs.conversation, inputs.settings);
+  const { sent, bounded, connection } = hostReply(way.reply_room, learned, limits);
+  const payload = buildImpersonatePayload({
+    character: inputs.character, persona: inputs.persona, conversation: inputs.conversation,
+    messages: inputs.messages, connection, history_limit: way.history_limit, draft,
   });
+  const beside = (ceiling: number) => besidePrompt(ceiling, connection.max_tokens, payload, limits.window);
+  const roomOf = (ceiling: number) => penCeiling({ max_tokens: ceiling, reasons: learned?.reasons })!;
+  const room = roomOf(beside(sent));
+  return { payload, room, again: roomOf(beside(bounded)), own: room !== beside(sent) };
 }
 
 /** The heading of the story in a session's system prompt: a session holds one turn, so the turns
