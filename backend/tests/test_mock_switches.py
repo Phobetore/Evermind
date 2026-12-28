@@ -402,6 +402,17 @@ def test_a_continuation_that_echoes_goes_on_with_another_reply_than_the_one_it_c
         assert len(text.split()) > 10, text
 
 
+def test_a_continuation_goes_on_with_an_action_in_each_of_the_ways_a_model_does(mock):
+    reply = "*She walks to the door and"
+    gone_on = "opens it slowly, one hand on the latch."
+    for how, start in (("AGAIN", f"*{gone_on}* \""), ("CLOSED", f"* {gone_on} \""),
+                       ("UNMARKED", f"{gone_on} \"")):
+        text = continued(mock, reply, f"MOCK_GOES_ON_{how}")
+        assert text.startswith(start) and "*She steps aside.*" in text, text
+    # Only a continuation: any other ask gets a reply.
+    assert gone_on not in ask(mock, CHAT, "MOCK_GOES_ON_AGAIN")["text"]
+
+
 def test_a_card_with_a_stray_quote_holds_it_inside_an_alternate_opening_and_goes_on(mock):
     system = "You are a card-writer."
     text = ask(mock, system, "MOCK_STRAY_QUOTE")["text"]
