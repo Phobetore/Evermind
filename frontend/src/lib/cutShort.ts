@@ -157,7 +157,7 @@ export function describeCut(
 
 /** For display only: the action a cut version left open in its last paragraph, closed, so that a
  *  bare `*` is not shown. Open means an odd number of single asterisks there, `**` not counted
- *  and `\*` not one. The stored text is never changed: Continue lets the model close it. */
+ *  and `\*` not one. The stored text is never changed: Continue goes on with the action. */
 export function closeOpenAction(text: string): string {
   const trimmed = text.trimEnd();
   const last = trimmed.split(/\n[ \t]*\n/).pop() ?? "";
