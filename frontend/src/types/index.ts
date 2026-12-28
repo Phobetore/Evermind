@@ -334,6 +334,10 @@ export interface Energy { likely: number; most: number }
 export interface EnergyAhead {
   /** Sent, written again or gone on with. */
   reply: Energy;
+  /** What tells how much a message typed for that reply adds to it (`replyWith`), in the tokens the host counts: the
+   *  `price` of one that is read, how many it counts for each the engine estimates (`ratio`), how many more the prompt
+   *  holds before older words leave it (`room`), and how many of those there are to leave (`story`). */
+  typing: { price: number; ratio: number; room: number; story: number };
   /** The update of the memory that this reply will set off; null when it sets none off. */
   memory: Energy | null;
   pen: Energy;

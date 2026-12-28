@@ -3,7 +3,7 @@
  *  what a story's next turn would read, which all of it is worked out beside. Nothing here asks a model for anything. */
 import { outlookWithoutAi } from "@/engine/outlook";
 import { wayFor } from "@/engine/ways";
-import { HEAVY } from "@/lib/energy";
+import { HEAVY, TYPED } from "@/lib/energy";
 import { estimateOfEntry, REPLY_GUESS, type Reader } from "@/lib/estimate";
 import type { Energy, EnergyAhead, Message, Outlook } from "@/types";
 import type { DataSource } from "../contract";
@@ -19,8 +19,6 @@ import { PASSAGES_AVAILABLE } from "./ways";
 
 /** What a pass reads beside the turns: its instructions, the summary and the facts of a story that has some. */
 const PASS_READS = 2_900;
-/** What a person types for a reply. */
-const TYPED = 70;
 /** Replies between two automatic updates, and so the exchanges each reads: the newest messages, half of them replies,
  *  are left for the next. */
 const EXCHANGES_A_PASS = pass.MAINTENANCE_EVERY - pass.HOLD_BACK / 2;
@@ -28,12 +26,15 @@ const EXCHANGES_A_PASS = pass.MAINTENANCE_EVERY - pass.HOLD_BACK / 2;
 /** What is known of the model an action will be served by. */
 type Known = { learned: ModelRow | null; limits: Limits; price: Price };
 
+/** What the host counts of a prompt for each token the engine estimates, as its replies showed. */
+const ratioOf = (learned: ModelRow | null): number => (learned?.token_ratio_n ? learned.token_ratio : null) ?? 1;
+
 /** The host's model as the estimates read an AI, in the one rule every screen of either edition shows a figure by. */
 function readerOf({ learned, limits, price }: Known): Reader {
   const model = learned ?? {};
   const { thinking, ...replyTokens } = measuredReplies(model);
   return {
-    window: limits.window, margin: marginFor(model, limits.window), ratio: (model.token_ratio_n ? model.token_ratio : null) ?? 1,
+    window: limits.window, margin: marginFor(model, limits.window), ratio: ratioOf(learned),
     reserve: (room) => hostReply(room, learned, limits).connection.max_tokens,
     replyTokens, reasons: model.reasons === 1 ? true : null, thinkingMeasured: thinking !== null, thinkingTokens: thinking,
     // The host says nothing of a cache.
@@ -49,6 +50,11 @@ function replyAhead(entry: Outlook["current"], known: Known): Energy {
   const { most } = energyOf(entry.used_tokens, 0, hostReply(entry.way.reply_room, known.learned, known.limits).sent, known.price);
   return { likely: Math.min(likely, most), most };
 }
+
+/** What a message typed for that reply would add to it. */
+const typingAhead = ({ used_tokens, budget, parts }: Outlook["current"], { learned, price }: Known): EnergyAhead["typing"] => ({
+  price: price.price_in / 1_000_000, ratio: ratioOf(learned), room: Math.max(0, budget - used_tokens), story: parts.history,
+});
 
 /** What a pass or a Condense of this prompt takes; null when it would ask nothing. `asked`: what is known of the model
  *  asked for, which may not be the one last served: either known to reason gives the pass room for it. */
@@ -81,6 +87,7 @@ function ahead(id: string, inputs: TurnInputs, entry: Outlook["current"], known:
     ? update(pass.passWindow(next, null, pass.HOLD_BACK)) : null;
   return {
     reply: replyAhead(entry, known),
+    typing: typingAhead(entry, known),
     // One that heavy waits for the person: no reply sets it off.
     memory: setOff !== null && setOff.likely > HEAVY ? null : setOff,
     pen: energyOfPrompt(pen.payload, FORECAST_WRITES.pen, pen.room, known.price, known.learned),

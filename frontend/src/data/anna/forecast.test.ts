@@ -146,6 +146,24 @@ describe("a reply", () => {
     expect(next.energy!.reply.likely).toBeCloseTo(taken(next.used_tokens, 900), 9);
   });
 
+  test("with a long message typed for it is foreseen near what it takes, on a story that begins as on one that fills what is read", async () => {
+    const { replyWith } = await import("@/lib/energy");
+    for (const [way, before, tokens] of [["balanced", 3, 1_000], ["maximum", 250, 1_000], ["balanced", 3, 16_000], ["maximum", 250, 16_000]] as const) {
+      const s = await scene();
+      await settled(s.data.conversations.update(s.id, { play_style: way } as never));
+      await learned(s, { token_ratio: COUNTED, token_ratio_n: 6, reply_tokens_avg: { medium: { avg: 80, n: 6 }, long: { avg: 80, n: 6 } } });
+      await s.talk(before);
+      const ahead = await s.ahead();
+      const typed = words(tokens);
+      const said = replyWith(ahead, typed);
+      await s.reply("send", typed);
+      const name = `${way}, ${tokens} typed`;
+      expect(said.likely / tookLast(s), name).toBeGreaterThan(0.85);
+      expect(said.likely / tookLast(s), name).toBeLessThan(1.15);
+      expect(said.most, name).toBeGreaterThan(said.likely);
+    }
+  });
+
   test("a price moved in the list moves the forecast, and the model last served to this story sets it", async () => {
     const s = await scene();
     const before = (await s.ahead()).reply;

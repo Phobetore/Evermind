@@ -1,10 +1,24 @@
 // An amount of the browser edition's Energy as the page says it ahead of what will take it.
 
+import { estimateTokens } from "@/engine";
 import type { Translate as T } from "@/i18n/I18nProvider";
+import type { Energy, EnergyAhead } from "@/types";
 import { figuresOf100 } from "./money";
 
 /** Above this much for one action, the person is asked first, and nothing they did not ask for leaves by itself. */
 export const HEAVY = 20;
+
+/** The tokens a person types for a reply, most often. */
+export const TYPED = 70;
+
+/** What a reply takes with this text typed for it, asking nothing of anyone: a box may ask it at each key. As much as is
+ *  most often typed adds nothing, or the figure would move at every word for less than it is rounded to. Past the room
+ *  the prompt has left, older words of the story leave it for the message, which is always sent whole. */
+export function replyWith({ reply, typing: { price, ratio, room, story } }: Pick<EnergyAhead, "reply" | "typing">, text: string): Energy {
+  const typed = Math.max(0, estimateTokens(text) * ratio - TYPED);
+  const more = Math.max(Math.min(typed, room), typed - story) * price;
+  return { likely: reply.likely + more, most: reply.most + more };
+}
 
 /** The least an action is said to take, when it takes anything. */
 const LEAST = 0.01;
