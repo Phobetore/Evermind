@@ -92,7 +92,7 @@ export function ImportReport({
 
       {(kept.length > 0 || read.report.newer) && (
         <details>
-          <summary className="cursor-pointer font-semibold text-parchment-dim">
+          <summary className="cursor-pointer font-semibold text-parchment-dim pointer-coarse:py-3">
             {t("cards.report.kept")}
           </summary>
           {read.report.newer && <p className="mt-1">{t("cards.report.newer")}</p>}

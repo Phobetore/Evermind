@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { chat, conversationWithReply, makeCharacter, makeConversation, openPanel, panelOpener, settled, t, withPortrait } from "./fixtures";
+import { addModel, chat, conversationWithReply, makeCharacter, makeConversation, MOCK, openPanel, panelOpener, settled, t, withPortrait } from "./fixtures";
 import { eachScreen, labelsThatPress, tooSmall, underTheEdges, type Made } from "./phone";
 
 /**
@@ -160,6 +160,34 @@ test.describe("on a touch screen", () => {
         const wrong = [...await tooSmall(page, within), ...await labelsThatPress(page)];
         found.push(...wrong.map((one) => `${screen}: ${one}`));
       });
+      expect(found).toEqual([]);
+    });
+  }
+
+  // What this edition alone has: the AIs a person adds, and which of them answers.
+  for (const width of [320, 768]) {
+    test(`every control of My AIs answers across 44 px at ${width}px`, async ({ page, request }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const convo = await conversationWithReply(request);
+      const ai = await addModel(request, { base_url: MOCK, model: "e2e-touched", name: "Touched" });
+      await page.setViewportSize({ width, height: 700 });
+      const dialog = page.getByRole("dialog");
+      const found: string[] = [];
+      const look = async (screen: string, within?: string) => {
+        await settled(page, true);
+        found.push(...(await tooSmall(page, within)).map((one) => `${screen}: ${one}`));
+      };
+      await page.goto(`/#/settings/ai/${ai.id}`);
+      await page.locator("main details > summary").click();
+      await look("an AI");
+      await page.getByRole("button", { name: t("ai.page.edit"), exact: true }).click();
+      await expect(dialog.getByPlaceholder(t("ai.service.keyKeep"))).toBeVisible();
+      await look("its service", "dialog[open]");
+      await page.goto("about:blank");
+      await page.goto(`/#/chat/${convo.id}`);
+      await page.locator("[data-ai-chip]").click();
+      await expect(dialog.getByRole("button", { name: /Touched/ })).toBeVisible();
+      await look("the AIs of a conversation", "dialog[open]");
       expect(found).toEqual([]);
     });
   }

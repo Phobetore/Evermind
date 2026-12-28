@@ -53,10 +53,11 @@ export async function eachScreen(
   await dialog.locator("input[type=file]").setInputFiles({
     name: "card.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({
       spec: "chara_card_v2", spec_version: "2.0",
-      data: { name: `Imported ${Date.now()}`, description: "Keeps the ferry.", first_mes: "Climb in.", extensions: { depth_prompt: { prompt: "Slowly.", depth: 4, role: "system" } } },
+      data: { name: `Imported ${Date.now()}`, description: "Keeps the ferry.", first_mes: "Climb in.", extensions: { of_another_tool: { on: true } } },
     })),
   });
   await expect(dialog.getByRole("button", { name: t("cards.report.save"), exact: true })).toBeVisible();
+  await dialog.locator("details > summary").click();
   await shown("the report of an import", "dialog[open]");
   await close();
 
