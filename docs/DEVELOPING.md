@@ -335,6 +335,11 @@ for a model known to reason, what its thinking was measured to take, up to what 
 the pen of such a model has a reply's. When that model still does nothing but think, the same ask
 would be paid for at each try: the person is told that more Energy is needed, not to try again.
 
+Between the press and the model, a turn makes five calls of the storage one after the other the first
+time, four afterwards, and opens its session: each needs what the one before it gave
+(`roundTrips.test.ts` says what, and counts them). A call takes the platform a quarter of a second and
+a session about two: one more to wait for is felt at every reply.
+
 A turn gone quiet is read back; a plain stream cannot be, and is taken for lost after two minutes
 without a frame. No frame of one says that its model reasons: one known to is given five minutes
 for its first word. Stopped, either ends there and then, whatever it waits for.
