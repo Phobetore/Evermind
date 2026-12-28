@@ -535,6 +535,26 @@ ${name.slice(0, 75)}`, `${name.slice(75)}: I take it.`, " More.", " And more."],
     expect(store.model.runs).toHaveLength(1);
   });
 
+  test("a reply whose host no longer answers is read no more after half an hour: its words are kept, it is told, and never asked again", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: ["Some ", "words, ", "then more."], fail: { code: "transport", after: 2 } }, { pieces: ["Asked twice."] });
+    let asked = 0;
+    a.host.beforeCall = (call) => {
+      if (call === "runStatus" || call === "frames" || call === "history") a.host.failNext(call, (asked++, "transport"));
+    };
+    await send(a, id, "Hello?");
+    const from = Date.now();
+    while (!(await ended(store, id)) && Date.now() - from < 60 * MINUTE) await vi.advanceTimersByTimeAsync(10 * SECOND);
+    expect((Date.now() - from) / MINUTE).toBeGreaterThan(29);
+    expect((Date.now() - from) / MINUTE).toBeLessThan(32);
+    // Its reading asked ninety times; what it took is asked for apart, for ten seconds, at the end.
+    expect(asked).toBeGreaterThanOrEqual(90);
+    expect(asked).toBeLessThan(110);
+    expect((await turnOf(store, id)).last).toMatchObject({ kind: "model_connection_lost" });
+    expect((await messagesOf(a, id)).at(-1)).toMatchObject({ role: "assistant", content: "Some words,", meta: { interrupted: [0] } });
+    expect(store.model.runs).toHaveLength(1);
+  });
+
   test("a reply that says nothing to a greeting is asked once more under the same ceiling, and refused for its price there, is told", async () => {
     const then: [Script, string | null][] = [[{ pieces: ["At last."] }, null], [{ pieces: [], fail: { code: "QUOTA_EXCEEDED", after: 0 } }, "model_no_credit"]];
     for (const [script, kind] of then) {

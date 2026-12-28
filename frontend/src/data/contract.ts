@@ -34,8 +34,8 @@ export interface DeviceStore {
 
 /** Everything the interface asks of where its data lives. An edition brings one of these; the
  *  interface never learns whether it is a server across the network or something else.
- *  `connections`, `access`, `updates`, `spending`, `energy`, `backup` and `restore` are the seven
- *  things an edition may not have: the interface asks before it draws any of them. */
+ *  `connections`, `access`, `updates`, `spending`, `energy`, `onSlow`, `backup` and `restore` are the
+ *  eight things an edition may not have: the interface asks before it draws any of them. */
 export interface DataSource {
   /** Which edition this is: the self-hosted server, or the app on Anna. */
   readonly edition: "http" | "anna";
@@ -252,6 +252,11 @@ export interface DataSource {
       hear: (said: { conversation_id: string; energy: Energy } & ({ over: false } | { over: true; took: number | null })) => void,
     ): () => void;
   };
+
+  /** Told when a call of the storage has gone unanswered for three seconds, and when none does any more: one sign for
+   *  whatever was written that shows nothing of itself meanwhile. Gives back what stops the telling. Absent where a
+   *  call is answered in a few milliseconds. */
+  onSlow?(hear: (slow: boolean) => void): () => void;
 
   /** Everything the person has here, made into files they take to an Evermind of their own. Absent
    *  where it is on a machine of theirs already. */

@@ -3,7 +3,7 @@ import { DataError } from "../errors";
 import { hostOf, useHost, type AnnaAgent, type Frame, type HistoryMessage, type Runtime } from "./host";
 import {
   COMPLETE_MAX, DEFAULT_MODEL, FIRST_FRAME_MS, HELD_RUN_MS, QUIET_MS, THINKING_OFF, cancelRun, closeSession, complete, failureOf,
-  openSession, replay, runTurn, stopOf, stream, tookBy, type ModelEvent,
+  openSession, replay, runTurn, stopOf, stream, tookBy, UNANSWERED_MOST, type ModelEvent,
 } from "./model";
 import { wellFormed } from "./whole";
 import { sdkOf } from "./fake/sdk";
@@ -621,6 +621,57 @@ describe("a turn read back", () => {
     expect(textOf(got)).toBe("xy");
     expect(count("runStatus")).toBe(2);
     expect(count("history")).toBe(2);
+  });
+
+  /** The host's answers to one of its calls lost, but those `answers` lets through, by their rank. */
+  function loses(call: "runStatus" | "frames" | "history", answers: (n: number) => boolean = () => false) {
+    const seen = { asked: 0 };
+    host.beforeCall = (made) => {
+      calls.push(made);
+      if (made === call && !answers(++seen.asked)) host.failNext(call, seen.asked % 2 ? "transport" : "rate_limited");
+    };
+    return seen;
+  }
+
+  test.each(["runStatus", "frames", "history"] as const)("a host that never answers is asked ninety times, and no run is sent: %s", async (call) => {
+    const { session, streamId } = await ended(["Some ", "words."]);
+    if (call === "history") store.model.framesKeptMs = 0;
+    store.model.sessionIdleMs = store.model.sessionsKeptMs = 24 * 60 * MINUTE;
+    const seen = loses(call);
+    const got = await readAll(back(session, streamId, "Some "), 60 * MINUTE);
+    expect(seen.asked).toBe(UNANSWERED_MOST);
+    expect(UNANSWERED_MOST).toBe(90);
+    // Told that it was never read back, so that it is never asked of the model again either.
+    expect(last(got)).toMatchObject({ type: "failed", error: { kind: "model_connection_lost" }, unread: true });
+    expect(store.model.runs).toHaveLength(1);
+  });
+
+  test("one answer in between starts the count again", async () => {
+    const pieces = Array.from({ length: 600 }, (_, i) => `${i} `);
+    const { session, streamId } = await ended(pieces);
+    store.model.framesKeptMs = store.model.sessionIdleMs = store.model.sessionsKeptMs = 24 * 60 * MINUTE;
+    // The first page comes at the ninetieth ask, the second at the ninetieth after it.
+    const seen = loses("frames", (n) => n % UNANSWERED_MOST === 0);
+    const got = await readAll(back(session, streamId), 90 * MINUTE);
+    expect(seen.asked).toBe(2 * UNANSWERED_MOST);
+    expect(textOf(got)).toBe(pieces.join(""));
+    expect(last(got)).toMatchObject({ type: "done" });
+  });
+
+  test("the count goes from the frames to the history: each door that opens starts it again, and none that does not", async () => {
+    const { session, streamId } = await ended(["Some ", "words."]);
+    store.model.sessionIdleMs = store.model.sessionsKeptMs = 24 * 60 * MINUTE;
+    // Sixty of a status, one answer, then frames gone after sixty more: the history is left ninety of its own only if
+    // that refusal counts as an answer, as it is one.
+    let [asked, history] = [0, 0];
+    host.beforeCall = (made) => {
+      if (made === "runStatus" && ++asked <= 60) host.failNext("runStatus", "transport");
+      if (made === "frames") host.failNext("frames", ++asked <= 121 ? "transport" : "not_found");
+      if (made === "history") host.failNext("history", (history++, "transport"));
+    };
+    const got = await readAll(back(session, streamId), 90 * MINUTE);
+    expect(history).toBe(UNANSWERED_MOST);
+    expect(last(got)).toMatchObject({ type: "failed", unread: true });
   });
 
   test("once the frames are gone, the history gives the reply", async () => {

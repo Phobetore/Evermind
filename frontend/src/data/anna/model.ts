@@ -110,6 +110,10 @@ export const FRAMES_EVERY_MS = 3_000;
 /** A read refused for too many calls, or whose answer was lost, is made again this much later:
  *  the platform counts by the minute, and a turn's frames are kept for minutes after it ends. */
 export const FRAMES_WAIT_MS = 20_000;
+/** A turn whose reading back was not answered this many times in a row, a lost answer or a refusal for too many calls, is
+ *  read no more: thirty minutes at that pace, long past what the host keeps of it. Counted in questions and not in time, as
+ *  a phone that sleeps asks nothing. */
+export const UNANSWERED_MOST = 90;
 /** The most frames the platform gives in one page. */
 export const FRAMES_PAGE = 500;
 /** A session holds one turn, its prompt and its reply: ten leaves room for what the host adds. */
@@ -252,6 +256,20 @@ function wait(ms: number, signal: AbortSignal): Promise<void> {
     const timer = setTimeout(done, ms);
     signal.addEventListener("abort", done, { once: true });
   });
+}
+
+/** How long one reading back goes on asking: `answered`, the host said something; `goesOn`, once FRAMES_WAIT_MS has passed
+ *  after a question that was not answered, false when it was one too many. */
+function patience(signal: AbortSignal) {
+  let unanswered = 0;
+  return {
+    answered: () => void (unanswered = 0),
+    goesOn: async (): Promise<boolean> => {
+      if (++unanswered >= UNANSWERED_MOST) return false;
+      await wait(FRAMES_WAIT_MS, signal);
+      return true;
+    },
+  };
 }
 
 /** The live turns being read, each woken when the link comes back: a stream rarely outlives a
@@ -480,7 +498,8 @@ export async function* runTurn(a: Bounded & {
  *  session's history once the frames are gone. `after`: the text of this turn already given, of
  *  which nothing comes again. `resumed`: read by a page that did not send it, for which a run the
  *  host never had was lost with the window that was sending it. `unanswered`: the call that sent it, by
- *  this page, has had no answer yet, and may still be on its way. Nothing is ever sent again. */
+ *  this page, has had no answer yet, and may still be on its way. Nothing is ever sent again. A host that no
+ *  longer answers ends it, never read back (UNANSWERED_MOST). */
 export async function* replay(a: {
   session: string | null; runId: string; streamId: string | null; after: string; signal: AbortSignal; resumed?: boolean; unanswered?: boolean;
 }): AsyncGenerator<ModelEvent> {
@@ -493,15 +512,19 @@ export async function* replay(a: {
   const session = a.session;
   let status: RunState | null = null;
   let onItsWay = a.unanswered === true;
+  const asking = patience(a.signal);
+  const lost = (error: unknown): ModelEvent => ({ type: "failed", error: failed("model_connection_lost", error), unread: true });
   for (;;) {
     if (a.signal.aborted) return;
     try {
       status = await host.agent.runStatus({ app_session_uuid: session, run_id: a.runId });
     } catch (error) {
       if (passing(error)) {
-        await wait(FRAMES_WAIT_MS, a.signal);
-        continue;
+        if (await asking.goesOn()) continue;
+        yield lost(error);
+        return;
       }
+      asking.answered();
       const code = codeOf(error);
       // The host does not know this run, its session alive: it never left the page that sent it.
       if (code === "not_found") {
@@ -520,6 +543,7 @@ export async function* replay(a: {
       yield { type: "failed", error: failureOf(error)!, unread: true };
       return;
     }
+    asking.answered();
     // A turn still waiting for its stream: asked again until it has one.
     if (!status.stream_id && !a.streamId && (status.status === "queued" || status.status === "running")) {
       await wait(FRAMES_EVERY_MS, a.signal);
@@ -560,8 +584,9 @@ export async function* replay(a: {
       page = await host.agent.frames({ stream_id: streamId, after_seq: seq, limit: FRAMES_PAGE });
     } catch (error) {
       if (passing(error)) {
-        await wait(FRAMES_WAIT_MS, a.signal);
-        continue;
+        if (await asking.goesOn()) continue;
+        yield lost(error);
+        return;
       }
       // The frames are gone, or were never kept.
       if (status.status === "failed") {
@@ -572,6 +597,7 @@ export async function* replay(a: {
       yield* fromHistory(host, session, given === null ? a.after : reading.text.slice(0, given), a.signal);
       return;
     }
+    asking.answered();
     for (const frame of page.frames) {
       seq = Math.max(seq, frame.seq);
       const said = reading.take(frame.payload);
@@ -599,8 +625,10 @@ function textOfMessage(message: HistoryMessage): string {
 }
 
 /** The reply as the session's history keeps it, after what was given; a window closed when the
- *  history has nothing more of it. */
+ *  history has nothing more of it. Asked for as many times as anything else of a reading: what led here
+ *  was an answer. */
 async function* fromHistory(host: AnnaHost, session: string, after: string, signal: AbortSignal): AsyncGenerator<ModelEvent> {
+  const asking = patience(signal);
   for (;;) {
     if (signal.aborted) return;
     let messages: HistoryMessage[];
@@ -608,8 +636,9 @@ async function* fromHistory(host: AnnaHost, session: string, after: string, sign
       messages = (await host.agent.history({ app_session_uuid: session, limit: HISTORY_LIMIT })).messages;
     } catch (error) {
       if (passing(error)) {
-        await wait(FRAMES_WAIT_MS, signal);
-        continue;
+        if (await asking.goesOn()) continue;
+        yield { type: "failed", error: failed("model_connection_lost", error), unread: true };
+        return;
       }
       yield { type: "failed", error: failed("window_closed", error) };
       return;

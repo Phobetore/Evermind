@@ -1,5 +1,5 @@
 import type { DataSource } from "../contract";
-import { EDITION_MARK } from "./host";
+import { EDITION_MARK, onSlow } from "./host";
 import { characters } from "./characters";
 import { personas } from "./personas";
 import { settings } from "./settings";
@@ -42,6 +42,7 @@ export const data: DataSource = {
   spending,
   backup,
   energy,
+  onSlow,
 };
 
 startSweep();

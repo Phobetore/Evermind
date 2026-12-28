@@ -305,6 +305,43 @@ export function hostOf(anna: Runtime): AnnaHost {
   };
 }
 
+/** A call of the storage with no answer for this long is slow, and the person is told that something is under way: what
+ *  they did shows nothing of itself until the storage has it. */
+export const SLOW_MS = 3_000;
+
+const hearers = new Set<(slow: boolean) => void>();
+/** The calls that are slow now. */
+let slowCalls = 0;
+
+const tell = () => {
+  for (const hear of [...hearers]) hear(slowCalls > 0);
+};
+
+/** Told when a call of the storage has gone unanswered for SLOW_MS, at once when one has already, and when none does any
+ *  more. Gives back what stops the telling. */
+export function onSlow(hear: (slow: boolean) => void): () => void {
+  const own = (slow: boolean) => hear(slow);
+  hearers.add(own);
+  if (slowCalls > 0) own(true);
+  return () => void hearers.delete(own);
+}
+
+/** A call of the storage that the page waits for, looked after until it is over, answered or given up: its own timer, and
+ *  so none while nothing waits. */
+export function awaited<T>(call: Promise<T>): Promise<T> {
+  let slow = false;
+  const timer = setTimeout(() => {
+    slow = true;
+    if (++slowCalls === 1) tell();
+  }, SLOW_MS);
+  const over = () => {
+    clearTimeout(timer);
+    if (slow && --slowCalls === 0) tell();
+  };
+  call.then(over, over);
+  return call;
+}
+
 let host: Promise<AnnaHost> | null = null;
 let current: AnnaHost | null = null;
 
