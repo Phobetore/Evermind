@@ -4,7 +4,7 @@
 // a whole reply measured; and where the pen is stopped and how it ends. Arguments in Python's
 // order. Python's `x or y` falls back on 0, "" and null alike, and is kept so.
 
-import { activeContent, autoTitle, continuationSettled, CONTINUE_INSTRUCTION, joinContinuation, joinPen, trimReply } from "./chat";
+import { activeContent, autoTitle, continuationSettled, CONTINUE_INSTRUCTION, joinPen, joinReply, replySoFar, trimReply } from "./chat";
 import type { PromptStats } from "./chat";
 import { isRecord } from "./llmJson";
 import { cutBeforeRepeat, cutRepeat, repeatWords } from "./repeats";
@@ -215,22 +215,24 @@ export function rewrittenMeta(meta: Record<string, unknown> | null, index: numbe
 
 /** What a page is shown of a continuation once `raw` has arrived: `added`, what it adds to the
  *  reply `existing`, joined to it, as far as that is sure, or null while its start is held back:
- *  until what it says again of the reply is known, unless it is `sure`, known before or nothing
- *  more to come. No space at its end yet, for a closing mark that follows takes it away with it.
+ *  until what it says again of the reply is known, unless it is `sure`, nothing more to come. In an
+ *  action the reply stopped inside, no further than what the next words cannot change
+ *  (`replySoFar`). No space at its end yet, for a closing mark that follows takes it away with it.
  *  `thinking`: nothing but thinking has come, which a model may write into it first: it is never
  *  shown, as a reply's is not. */
 export function continuationShown(existing: string, raw: string, sure: boolean): { added: string | null; thinking: boolean } {
   const body = stripThought(raw);
   if (!body) return { added: null, thinking: pyLstrip(raw).startsWith("<think>") };
   if (!sure && !continuationSettled(existing, body)) return { added: null, thinking: false };
-  return { added: pyRstrip(joinContinuation(existing, body).slice(existing.length)), thinking: false };
+  const joined = sure ? joinReply(existing, body) : replySoFar(existing, body);
+  return { added: pyRstrip(joined.slice(existing.length)), thinking: false };
 }
 
 /** What a turn whose model wrote `raw` adds to the message, as it is saved: the reply trimmed, and
  *  a continuation joined to `existing`, the version it goes on with. */
 export function textAdded(raw: string, existing: string, continueMode: boolean, charName: string, userName: string): string {
   const body = trimReply(raw, charName, userName);
-  return continueMode ? joinContinuation(existing, body).slice(existing.length) : body;
+  return continueMode ? joinReply(existing, body).slice(existing.length) : body;
 }
 
 /** A reply in progress is looked at for a repeat each time this many characters more have arrived,

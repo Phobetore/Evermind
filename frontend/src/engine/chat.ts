@@ -1118,30 +1118,44 @@ const INLINE_SPACES_AT_START = /^[ \t\u00a0\u202f]+/;
 const ENDED_SENTENCE = /[.!?…]+(?:[”")\]]|[ \u00a0\u202f]?»)*(?=[ \t\u00a0\u202f]|$)/;
 // What a text ends on when its sentence is over, or gives way to what is said.
 const SENTENCE_OVER = new Set([...".!?…:»”\""]);
+// How far a reply's action may run: its line, and those after it while they begin with a word.
+const ACTION_LINES = /^[^\n]*(?:\n[\p{L}\p{N}][^\n]*)*/u;
 
 /** Whether `rest`, what follows a mark put right after `typed`, goes on with its sentence: a small
  *  letter, past a comma or an ellipsis, where the sentence was not over. */
 const goesOn = (typed: string, rest: string): boolean =>
   /^[ \t\u00a0\u202f,.…]*\p{Ll}/u.test(rest) && !SENTENCE_OVER.has(pyRstrip(typed).slice(-1));
 
+/** Whether `said`, with no mark before it, goes on with the sentence `reply` stops in: a word,
+ *  capital or not, as nothing says the action ended. */
+const completes = (reply: string, said: string): boolean =>
+  /^[ \t\u00a0\u202f,.…]*[\p{L}\p{N}]/u.test(said) && !SENTENCE_OVER.has(pyRstrip(reply).slice(-1));
+
 /** What goes on with an action, closed: where it already is, further on in its line, or else after
- *  its first sentence. Null when another mark comes before that. */
-function closedAfterItsSentence(rest: string): string | null {
+ *  its first sentence. Null when another mark comes before that. A `reply`'s may be closed on a line
+ *  after it, and is left open where the text stops before its sentence ends, since more of it may be
+ *  asked for. */
+function closedAfterItsSentence(rest: string, reply: boolean): string | null {
   const line = rest.split("\n", 1)[0];
-  const mark = line.indexOf("*");
-  if (mark !== -1 && closesHere(line, mark)) return rest;
+  const lines = reply ? ACTION_LINES.exec(rest)![0] : line;
+  const mark = lines.indexOf("*");
+  if (mark !== -1 && closesHere(lines, mark)) return rest;
   const ended = ENDED_SENTENCE.exec(line);
   const end = ended ? ended.index + ended[0].length : pyRstrip(line).length;
-  return mark !== -1 && mark < end ? null : `${rest.slice(0, end)}*${rest.slice(end)}`;
+  if (mark !== -1 && mark < end) return null;
+  if (reply && !ended && !pyStrip(rest.slice(line.length))) return rest;
+  return `${rest.slice(0, end)}*${rest.slice(end)}`;
 }
 
-/** What the pen adds to an action `typed` leaves open, the mark it begins with put right. */
-function inTheAction(typed: string, joined: string): string {
+/** What is added to an action `typed` leaves open, the mark it begins with put right. A `reply`'s
+ *  that goes on with no mark, and is never closed, is closed too. */
+function inTheAction(typed: string, joined: string, reply = false): string {
   const afterMark = typed.endsWith("*");
-  // It opens the pen's words, and goes against them.
+  // It opens the words added, and goes against them.
   const added = afterMark ? joined.replace(INLINE_SPACES_AT_START, "") : joined;
   const said = pyLstrip(added);
   const lead = added.slice(0, added.length - said.length);
+  if (reply && !lead.includes("\n\n") && completes(typed, said)) return lead + (closedAfterItsSentence(said, reply) ?? said);
   if (!said.startsWith("*") || said.startsWith("**") || lead.includes("\n\n")) return added;
   const opens = /^\*[\p{L}\p{N}]/u.test(said);
   // An item of a list.
@@ -1149,7 +1163,7 @@ function inTheAction(typed: string, joined: string): string {
   // The action ends with the words typed, and its mark goes against them.
   if (!opens && !goesOn(typed, said.slice(1))) return said;
   const rest = said.slice(1).replace(INLINE_SPACES_AT_START, "");
-  const closed = closedAfterItsSentence(rest);
+  const closed = closedAfterItsSentence(rest, reply);
   if (closed === null) return added;
   const against = A_SPACE.test(typed.slice(-1)) || afterMark || /^[,.…]/.test(rest);
   return against ? closed : (lead || " ") + closed;
@@ -1163,6 +1177,49 @@ export function joinPen(typed: string, text: string): string {
   const added = joinContinuation(typed, text).slice(typed.length);
   const open = leftOpen(typed.slice(typed.lastIndexOf("\n\n") + 1), "*");
   return typed + (open ? inTheAction(typed, added) : added);
+}
+
+/** Whether the last mark of a reply opens an action that runs to its end. A list's bullet, the marks
+ *  between two scenes, a product ("3*4"), a mark escaped or one that closes open none, and an action
+ *  never closed is over at a line that does not begin with a word, as a speech does. */
+function stopsInAnAction(reply: string): boolean {
+  const paragraph = reply.slice(reply.lastIndexOf("\n\n") + 1);
+  if (!leftOpen(paragraph, "*")) return false;
+  const at = paragraph.lastIndexOf("*");
+  const [before, words] = [paragraph.slice(0, at), paragraph.slice(at + 1)];
+  if (words) return !A_SPACE.test(words[0]) && !/[\p{L}\p{N}*\\]$/u.test(before) && ACTION_LINES.exec(words)![0].length >= pyRstrip(words).length;
+  // It stops on the mark itself.
+  const line = before.slice(before.lastIndexOf("\n") + 1);
+  return !line || (A_SPACE.test(line.at(-1)!) && /[^* ]/.test(line));
+}
+
+/** A reply and the continuation a model wrote for it, as one, as it is kept: joined as
+ *  `joinContinuation` says, and an action the reply stopped inside is one action to the end of its
+ *  sentence, by the pen's rules (`joinPen`). Left as the model wrote it, the action would lose its
+ *  italics to its first word, and show a mark that closes nothing. */
+export function joinReply(existing: string, body: string): string {
+  const added = joinContinuation(existing, body).slice(existing.length);
+  return existing + (stopsInAnAction(existing) ? inTheAction(existing, added, true) : added);
+}
+
+// How a text may go on, one for each way an action may then be closed: no further, by another word,
+// by a mark that closes it, by a mark that opens another first.
+const WAYS_ON = ["", " a", "a*", "a *a"];
+
+/** The longest start these texts have in common. */
+function commonStart([first, ...others]: string[]): string {
+  let end = 0;
+  while (end < first.length && others.every((text) => text[end] === first[end])) end++;
+  return first.slice(0, end);
+}
+
+/** What is sure of `joinReply` while more of `body` may come, once it is known what it says again
+ *  (`continuationSettled`). Where an action is closed is told by the marks after its sentence: what
+ *  is sure is what every way the text may go on has in common, so that a page is shown nothing that
+ *  would go back. */
+export function replySoFar(existing: string, body: string): string {
+  if (!stopsInAnAction(existing)) return joinContinuation(existing, body);
+  return commonStart(WAYS_ON.map((more) => joinReply(existing, body + more)));
 }
 
 /** Whether more of a continuation that begins with `body` could change what `joinContinuation`

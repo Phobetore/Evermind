@@ -808,6 +808,240 @@
    "expected": "Il pleut*\n\nJe souris. *Je recule.*"
   },
   {
+   "fn": "join_reply",
+   "name": "a reply that stopped outside an action is joined as any continuation is",
+   "input": {
+    "existing": "*Elle pose la lanterne.* Le quai est",
+    "body": "*Elle recule.* Déjà ?"
+   },
+   "expected": "*Elle pose la lanterne.* Le quai est *Elle recule.* Déjà ?"
+  },
+  {
+   "fn": "join_reply",
+   "name": "an action the continuation closes itself is left as it is",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "body": "regarde la mer. Longtemps.* Déjà ?"
+   },
+   "expected": "*Elle pose la lanterne sur le quai et regarde la mer. Longtemps.* Déjà ?"
+  },
+  {
+   "fn": "join_reply",
+   "name": "an action closed on the next line, which begins with a word, is left as it is",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "body": "regarde la mer.\nElle attend.* Déjà ?"
+   },
+   "expected": "*Elle pose la lanterne sur le quai et regarde la mer.\nElle attend.* Déjà ?"
+  },
+  {
+   "fn": "join_reply",
+   "name": "an action never closed ends before a line that begins with a quote",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "body": "regarde la mer.\n« Déjà ? »\n*Elle sourit.*"
+   },
+   "expected": "*Elle pose la lanterne sur le quai et regarde la mer.*\n« Déjà ? »\n*Elle sourit.*"
+  },
+  {
+   "fn": "join_reply",
+   "name": "an action never closed ends with the line, when its sentence has no end",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "body": "* regarde la mer\nDéjà ?"
+   },
+   "expected": "*Elle pose la lanterne sur le quai et regarde la mer*\nDéjà ?"
+  },
+  {
+   "fn": "join_reply",
+   "name": "an action opened again whose sentence has not ended stays open, for more to go on with it",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "body": "*regarde la mer, et"
+   },
+   "expected": "*Elle pose la lanterne sur le quai et regarde la mer, et"
+  },
+  {
+   "fn": "join_reply",
+   "name": "an action closed too early whose sentence has not ended stays open too",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "body": "* regarde la mer, et"
+   },
+   "expected": "*Elle pose la lanterne sur le quai et regarde la mer, et"
+  },
+  {
+   "fn": "join_reply",
+   "name": "a line break with nothing after it ends no action",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "body": "* regarde la mer\n"
+   },
+   "expected": "*Elle pose la lanterne sur le quai et regarde la mer\n"
+  },
+  {
+   "fn": "join_reply",
+   "name": "a name goes on with an action as any word does",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "body": "Mara la suit. Déjà ?"
+   },
+   "expected": "*Elle pose la lanterne sur le quai et Mara la suit.* Déjà ?"
+  },
+  {
+   "fn": "join_reply",
+   "name": "a mark the reply stopped on opens what comes next",
+   "input": {
+    "existing": "Viens. *",
+    "body": "Elle sourit. Déjà ?"
+   },
+   "expected": "Viens. *Elle sourit.* Déjà ?"
+  },
+  {
+   "fn": "join_reply",
+   "name": "an action the continuation closes to speak closes against the reply's last word",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "body": "* « Déjà ? »"
+   },
+   "expected": "*Elle pose la lanterne sur le quai et* « Déjà ? »"
+  },
+  {
+   "fn": "join_reply",
+   "name": "an action said again in quotes with its mark goes on after them",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "body": "\"*Elle pose la lanterne sur le quai et*\" regarde la mer. Déjà ?"
+   },
+   "expected": "*Elle pose la lanterne sur le quai et regarde la mer.* Déjà ?"
+  },
+  {
+   "fn": "join_reply",
+   "name": "a speech that no mark comes before is left as the model wrote it",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "body": "« Déjà ? » Elle recule."
+   },
+   "expected": "*Elle pose la lanterne sur le quai et « Déjà ? » Elle recule."
+  },
+  {
+   "fn": "join_reply",
+   "name": "a sentence that comes after one that was over is left as the model wrote it",
+   "input": {
+    "existing": "*Elle pose la lanterne.",
+    "body": "Elle recule. Déjà ?"
+   },
+   "expected": "*Elle pose la lanterne. Elle recule. Déjà ?"
+  },
+  {
+   "fn": "join_reply",
+   "name": "a paragraph of its own is no more of the action",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "body": "\n\nDéjà ? *Elle sourit.*"
+   },
+   "expected": "*Elle pose la lanterne sur le quai et\n\nDéjà ? *Elle sourit.*"
+  },
+  {
+   "fn": "join_reply",
+   "name": "an action that holds another mark before its sentence ends is left as the model wrote it",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "body": "* regarde *longtemps* la mer. Déjà ?"
+   },
+   "expected": "*Elle pose la lanterne sur le quai et * regarde *longtemps* la mer. Déjà ?"
+  },
+  {
+   "fn": "join_reply",
+   "name": "an action gone on with that holds another mark is left as the model wrote it",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "body": "regarde *longtemps* la mer. Déjà ?"
+   },
+   "expected": "*Elle pose la lanterne sur le quai et regarde *longtemps* la mer. Déjà ?"
+  },
+  {
+   "fn": "join_reply",
+   "name": "the bullets of a list open no action",
+   "input": {
+    "existing": "Dans le sac :\n* du pain\n* une corde\n* une lanterne",
+    "body": "*Elle referme le sac.*"
+   },
+   "expected": "Dans le sac :\n* du pain\n* une corde\n* une lanterne *Elle referme le sac.*"
+  },
+  {
+   "fn": "join_reply",
+   "name": "a mark between two digits opens no action",
+   "input": {
+    "existing": "Il en faut 3*4, et",
+    "body": "*il compte sur ses doigts.*"
+   },
+   "expected": "Il en faut 3*4, et *il compte sur ses doigts.*"
+  },
+  {
+   "fn": "join_reply",
+   "name": "a mark that closes an action of the paragraph before opens none",
+   "input": {
+    "existing": "*Elle entre.\n\nElle sourit.*",
+    "body": "*Elle recule.*"
+   },
+   "expected": "*Elle entre.\n\nElle sourit.* *Elle recule.*"
+  },
+  {
+   "fn": "join_reply",
+   "name": "three marks between two scenes open no action",
+   "input": {
+    "existing": "Elle dort.\n\n***",
+    "body": "*Le lendemain, elle part.*"
+   },
+   "expected": "Elle dort.\n\n*** *Le lendemain, elle part.*"
+  },
+  {
+   "fn": "join_reply",
+   "name": "a mark escaped opens no action",
+   "input": {
+    "existing": "Le panneau dit \\*fermé, et",
+    "body": "*elle entre tout de même.*"
+   },
+   "expected": "Le panneau dit \\*fermé, et *elle entre tout de même.*"
+  },
+  {
+   "fn": "join_reply",
+   "name": "a speech on a line of its own is out of the action before it, never closed",
+   "input": {
+    "existing": "*Elle entre.\n« Viens donc",
+    "body": "t'asseoir. » *Elle sourit.*"
+   },
+   "expected": "*Elle entre.\n« Viens donc t'asseoir. » *Elle sourit.*"
+  },
+  {
+   "fn": "join_reply",
+   "name": "three marks apart between two scenes open no action",
+   "input": {
+    "existing": "Elle dort.\n\n* * *",
+    "body": "*Le lendemain, elle part.*"
+   },
+   "expected": "Elle dort.\n\n* * * *Le lendemain, elle part.*"
+  },
+  {
+   "fn": "join_reply",
+   "name": "an action that runs over two lines is one the reply stopped inside",
+   "input": {
+    "existing": "*Elle entre,\nrepose la lanterne et",
+    "body": "*regarde la mer.* Déjà ?"
+   },
+   "expected": "*Elle entre,\nrepose la lanterne et regarde la mer.* Déjà ?"
+  },
+  {
+   "fn": "join_reply",
+   "name": "an action after another is one the reply stopped inside, on the mark that opens it",
+   "input": {
+    "existing": "*Elle entre.* Viens. *",
+    "body": "Elle sourit.* Déjà ?"
+   },
+   "expected": "*Elle entre.* Viens. *Elle sourit.* Déjà ?"
+  },
+  {
    "fn": "auto_title",
    "name": "the first words of a message",
    "input": {
@@ -5356,6 +5590,175 @@
    }
   },
   {
+   "fn": "continuation_shown",
+   "name": "a mark alone, where the reply stopped inside an action, may open it again or close it",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "raw": "*",
+    "sure": false
+   },
+   "expected": {
+    "added": null,
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "an action opened again is held until its sentence ends, as another mark may come first",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "raw": "*regarde la m",
+    "sure": false
+   },
+   "expected": {
+    "added": "",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "an action opened again is shown to the end of its first sentence, and what follows is held",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "raw": "*regarde la mer. Longt",
+    "sure": false
+   },
+   "expected": {
+    "added": " regarde la mer.",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "a mark that may open another action is held with the action before it",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "raw": "*regarde la mer.*",
+    "sure": false
+   },
+   "expected": {
+    "added": "",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "an action opened again is shown once the mark that closes it is known",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "raw": "*regarde la mer.* Dé",
+    "sure": false
+   },
+   "expected": {
+    "added": " regarde la mer.* Dé",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "an action gone on with is shown as it comes, to the end of its sentence",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "raw": "regarde la m",
+    "sure": false
+   },
+   "expected": {
+    "added": " regarde la m",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "what follows the first sentence of an action is held until it is known whether it is in it",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "raw": "regarde la mer. Longt",
+    "sure": false
+   },
+   "expected": {
+    "added": " regarde la mer.",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "an action never closed is shown closed once another mark opens one",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "raw": "regarde la mer. Déjà ? *E",
+    "sure": false
+   },
+   "expected": {
+    "added": " regarde la mer.* Déjà ? *E",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "an action never closed is shown closed once a line begins with no word",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "raw": "regarde la mer. Déjà ?\n«",
+    "sure": false
+   },
+   "expected": {
+    "added": " regarde la mer.* Déjà ?\n«",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "an action never closed is shown closed once nothing more comes",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "raw": "regarde la mer. Déjà ?",
+    "sure": true
+   },
+   "expected": {
+    "added": " regarde la mer.* Déjà ?",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "an action whose sentence has not ended is shown open once nothing more comes",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "raw": "*regarde la mer, et",
+    "sure": true
+   },
+   "expected": {
+    "added": " regarde la mer, et",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "a paragraph break that nothing follows yet ends no action",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "raw": "regarde la mer\n\n",
+    "sure": false
+   },
+   "expected": {
+    "added": " regarde la mer",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "an action said again in quotes with its mark is held until words go on with it",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "raw": "\"*Elle pose la lanterne sur le quai et*\"",
+    "sure": false
+   },
+   "expected": {
+    "added": "",
+    "thinking": false
+   }
+  },
+  {
    "fn": "reply_shown",
    "name": "nothing has come yet",
    "input": {
@@ -5698,6 +6101,42 @@
     "user_name": "Alex"
    },
    "expected": " ses sous."
+  },
+  {
+   "fn": "text_added",
+   "name": "more of a reply that stopped inside an action, and opens it again, is one action",
+   "input": {
+    "raw": "*regarde la mer monter.* Déjà ?",
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "continue_mode": true,
+    "char_name": "Ana",
+    "user_name": "Alex"
+   },
+   "expected": " regarde la mer monter.* Déjà ?"
+  },
+  {
+   "fn": "text_added",
+   "name": "more of a reply that stopped inside an action, and closes it there, is closed after its sentence",
+   "input": {
+    "raw": "* regarde la mer monter. Déjà ?",
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "continue_mode": true,
+    "char_name": "Ana",
+    "user_name": "Alex"
+   },
+   "expected": " regarde la mer monter.* Déjà ?"
+  },
+  {
+   "fn": "text_added",
+   "name": "more of a reply that stopped inside an action, and never closes it, is closed after its sentence",
+   "input": {
+    "raw": "regarde la mer monter. Déjà ? *Elle sourit.*",
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "continue_mode": true,
+    "char_name": "Ana",
+    "user_name": "Alex"
+   },
+   "expected": " regarde la mer monter.* Déjà ? *Elle sourit.*"
   },
   {
    "fn": "stopped_at_repeat",
