@@ -57,7 +57,14 @@ for (const locale of ["en", "fr", "de", "es"]) {
       // The ordinary one last, which the page keeps.
       for (const root of ["32px", "16px"]) {
         await page.evaluate((size) => (document.documentElement.style.fontSize = size), root);
-        await page.evaluate(() => new Promise((framed) => requestAnimationFrame(() => requestAnimationFrame(framed))));
+        // A button goes from one size to the other by a transition, over in a moment but not in a frame: measured
+        // before, it still has the size of the other root.
+        await page.evaluate(async () => {
+          const frame = () => new Promise((framed) => requestAnimationFrame(framed));
+          await frame();
+          await Promise.allSettled(document.getAnimations().filter((one) => one instanceof CSSTransition).map((one) => one.finished));
+          await frame();
+        });
         expect.soft(await misfits(page, within, { words: true }), `${screen}, a root of ${root}`).toEqual([]);
       }
     };
