@@ -1,4 +1,7 @@
-import { SYSTEM_MAX, type Catalog, type Frame, type LlmAnswer, type LlmFrame, type LlmRequest, type RunState, type TaskComplete } from "../host";
+import {
+  SYSTEM_MAX, type Catalog, type CatalogEntry, type Frame, type ListedThinking, type LlmAnswer, type LlmFrame, type LlmRequest, type RunState,
+  type TaskComplete,
+} from "../host";
 
 /** What the host's models do in a test, as the platform was measured to do it: a turn runs by the
  *  host's clock whether a window reads it or not, its frames can be read back for a while after
@@ -100,14 +103,33 @@ const HISTORY_MOST = 200;
 const FORBIDDEN = ["<system>", "</system>", "<safety"];
 
 const perMillion = (inputCU: number, outputCU: number) => ({ unit: "per_million_tokens", inputCU, outputCU });
-/** The host's list, shaped as it was seen: one model the hint asks for, the one served to a call that
- *  names none, one that takes nothing, and a medium, priced in a unit of its own. */
+/** An entry of the list that writes, whole as the platform gives one. */
+const writer = (
+  modelName: string, displayName: string, pricing: CatalogEntry["pricing"], thinking: ListedThinking, maxOutputTokens = 131_072, contextLength = WINDOW,
+): CatalogEntry => ({
+  modelName, displayName, serviceTypes: ["text"], isUserPreferred: false, isPlatformDefault: false,
+  capabilities: { contextLength, maxOutputTokens, supportsFunctionCalling: true, supportsStructuredOutput: true, supportsVision: true, thinking },
+  pricing,
+});
+/** What the list says of thinking that stops when it is asked to, and of thinking that never does. */
+const CUT: ListedThinking = { supported: true, canDisable: true, defaultEnabled: true, supportsBudget: true };
+const NEVER_CUT: ListedThinking = { supported: true, canDisable: false, defaultEnabled: true, supportsBudget: false, levels: ["low", "medium", "high"], defaultLevel: "medium" };
+/** The host's list, shaped as it was read: the model the hint asks for, the one served to a call that names none, one
+ *  that takes nothing, a medium, priced in a unit of its own, and what the platform's own list holds that a page could
+ *  take for a cheap model that writes: one that draws and is marked as writing, one that never stops thinking, one that
+ *  reads for next to nothing and writes very dearly, and the default and the person's own, which say neither what they
+ *  take nor what they read. `maker/fake-plain` is the cheapest that writes, after the one asked for. */
 const CATALOG: Catalog = {
   models: [
-    { modelName: "qwen3.8-flash", displayName: "Qwen 3.8 Flash", isPlatformDefault: true, pricing: perMillion(129, 405) },
-    { modelName: SERVED, displayName: "Fake Default", pricing: perMillion(200, 800) },
-    { modelName: "fake-free", displayName: "Fake Free", pricing: perMillion(0, 0) },
-    { modelName: "fake-image", displayName: "Fake Image", serviceTypes: ["image_gen"], pricing: { unit: "per_image", cuPerImage: 40 } },
+    writer("maker/fake-painter", "Fake Painter", perMillion(20, 40), { supported: false }, 8_192),
+    writer("qwen3.8-flash", "Qwen 3.8 Flash", perMillion(129, 405), CUT),
+    writer("maker/fake-talker", "Fake Talker", perMillion(1, 6_000), { ...CUT, levels: ["low", "high", "max"], defaultLevel: "high" }),
+    writer("maker/fake-thinker", "Fake Thinker", perMillion(30, 60), NEVER_CUT),
+    writer("maker/fake-plain", "Fake Plain", perMillion(150, 300), CUT, 65_536),
+    writer(SERVED, "Fake Default", perMillion(200, 800), CUT),
+    writer("fake-free", "Fake Free", perMillion(0, 0), CUT),
+    { modelName: "maker/fake-listener", displayName: "Fake Listener", serviceTypes: ["stt", "text"], isUserPreferred: true, isPlatformDefault: true, capabilities: {} },
+    { modelName: "fake-image", displayName: "Fake Image", serviceTypes: ["image_gen", "image_edit"], isUserPreferred: false, isPlatformDefault: true, pricing: { unit: "per_image", cuPerImage: 40 } },
   ],
   quota: { remainingCU: 1000 },
 };

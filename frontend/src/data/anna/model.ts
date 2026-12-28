@@ -26,6 +26,9 @@ export const HOST_WINDOW = 16_384;
  *  window, as any ceiling is held to. One sent none writes what its model writes at most. */
 export const REPLY_CEILING_MAX = HOST_WINDOW / 2;
 
+/** What a model may be sent: how much it is counted to read, and the most it writes, null when nobody says. */
+export type Limits = { window: number; output: number | null };
+
 /** What the engine leaves of a model's window beside a prompt. */
 export const CONTEXT_MARGIN = 128;
 

@@ -100,14 +100,23 @@ export type LlmFrame =
   | ({ event: "complete" } & Partial<LlmAnswer> & { _meta?: LlmMeta & { textOmitted?: boolean; textLength?: number } })
   | { event: "error"; message?: string; code?: string };
 
-/** A model of the host's list, as far as it was seen. `pricing` says its own unit: media are priced
- *  by the image or by the second, beside the models that write. */
+/** What the list says of a model's thinking: only `supported` of one that never thinks. `canDisable`: a request that asks
+ *  for none is given none. */
+export type ListedThinking = {
+  supported?: boolean; canDisable?: boolean; defaultEnabled?: boolean; supportsBudget?: boolean; levels?: string[]; defaultLevel?: string;
+};
+/** A model of the host's list, as it was read. `serviceTypes`: all it does, some of them several things; two that draw
+ *  are marked as writing text, and only that. The preferred and the default are one for each service, so several are,
+ *  and those that write say neither what they take nor how much they read. `pricing` says its own unit: media are
+ *  priced by the image or by the second, beside the models that write. */
 export type CatalogEntry = {
   modelName: string; displayName?: string; serviceTypes?: string[]; isUserPreferred?: boolean; isPlatformDefault?: boolean;
   capabilities?: {
-    contextLength?: number; maxOutputTokens?: number; supportsVision?: boolean; thinking?: { supported?: boolean };
+    contextLength?: number; maxOutputTokens?: number; supportsFunctionCalling?: boolean; supportsStructuredOutput?: boolean;
+    supportsVision?: boolean; thinking?: ListedThinking;
   };
   pricing?: Record<string, unknown>;
+  licenseNote?: string;
 };
 /** The host's models and what is left of the person's Energy, when it says it. */
 export type Catalog = { models: CatalogEntry[]; quota?: { remainingCU?: number } };
