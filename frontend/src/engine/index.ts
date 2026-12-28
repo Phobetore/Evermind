@@ -15,6 +15,7 @@ export {
   trimReply,
   replyShown,
   joinContinuation,
+  joinPen,
   continuationSettled,
 } from "./chat";
 export { keyMatches, stripDecorators } from "./lorebook";

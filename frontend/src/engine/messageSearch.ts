@@ -5,7 +5,7 @@
 //
 // A "character" is a code point, as everywhere Python counts.
 import { binds, fold, isRegional } from "./excerpt";
-import { PY_WS, pyStrip } from "./text";
+import { PY_WS, pyRstrip, pyStrip } from "./text";
 
 const EXCERPT_LENGTH = 160; // three or four lines under a conversation's title, on a phone
 // Where a line may be cut: not at a no-break space.
@@ -42,6 +42,18 @@ function atMost(sorted: readonly number[], value: number): number {
     else high = mid;
   }
   return low;
+}
+
+/** The first `length` characters of a text, with "…" where it was cut: between two words where it
+ *  can, and never inside a character. */
+export function startOf(text: string, length: number): string {
+  const chars = Array.from(text);
+  if (chars.length <= length) return text;
+  const floor = Math.max(0, length - WORD);
+  const space = chars.slice(floor, length + 1).findLastIndex((c) => CUT_AT.includes(c));
+  let cut = space >= 0 && floor + space > 0 ? floor + space : length;
+  while (cut > 0 && parts(chars, cut)) cut--;
+  return `${pyRstrip(chars.slice(0, cut).join(""))}…`;
 }
 
 /** What the list shows of a message found: the words around the first place it holds `words`, at

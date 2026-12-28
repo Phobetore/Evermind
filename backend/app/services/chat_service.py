@@ -39,6 +39,7 @@ from ..prompting.engine import (
     continuation_settled,
     is_out_of_character,
     join_continuation,
+    join_pen,
     reply_shown,
     speaking_name,
     strip_thought,
@@ -1016,7 +1017,7 @@ def pen_stopped_at_repeat(typed: str, raw: str, char_name: str, user_name: str) 
     comes before the repeat, with its first time: only what it adds is cut, never what is typed.
     The names as ``trim_reply`` takes them, the person's being the one who speaks."""
     body = trim_reply(raw, char_name=char_name, user_name=user_name)
-    whole = cut_repeat(join_continuation(typed, body) if typed else body)
+    whole = cut_repeat(join_pen(typed, body) if typed else body)
     return None if whole is None else whole[len(typed):]
 
 

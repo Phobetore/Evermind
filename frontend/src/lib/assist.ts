@@ -269,7 +269,9 @@ export function formatClock(seconds: number): string {
 
 /** The sentence under the block once a job has ended, or null when everything arrived. A failure
  *  is said first, then what is missing: pressing Generate again writes only that, since the fields
- *  that are filled are kept and the server asks for the rest. `label` is the name the form gives a field. */
+ *  that are filled are kept and the server asks for the rest. An answer in words is said alone: all
+ *  is missing, and pressing again would most often be answered the same. `label` is the name the
+ *  form gives a field. */
 export function describeOutcome(
   ended: AssistOutcome,
   t: Translate,
@@ -283,7 +285,7 @@ export function describeOutcome(
       ? t("characters.assist.windowClosed")
       : describeFailure({ kind: ended.error.kind, message: ended.error.error, reason: ended.error.reason }, t));
   }
-  if (ended.missing.length > 0) {
+  if (ended.missing.length > 0 && ended.error?.kind !== "model_no_card") {
     const key = ended.cut
       ? "missingCut"
       : ended.stopped

@@ -23,6 +23,7 @@ from ..errors import (
     CARD_TOO_LONG,
     CONTEXT_TOO_SMALL,
     MODEL_EMPTY,
+    MODEL_NO_CARD,
     MODEL_ONLY_THOUGHT,
     MODEL_UNREADABLE,
     NO_AI_MESSAGE,
@@ -46,13 +47,21 @@ from ..prompting.payloads import (
 from ..prompting.text import text_of
 from ..prompting.tokens import estimate_tokens
 from ..providers import get_provider
-from ..providers.base import STOPPED_FOR_LENGTH, Answer, CallFigures, Provider, unwritten
+from ..providers.base import (
+    STOPPED_FOR_LENGTH,
+    Answer,
+    CallFigures,
+    Provider,
+    ended_itself,
+    unwritten,
+)
 from ..repositories import models as models_repo
 from ..repositories import settings as settings_repo
 from . import calls
 from .ai_call import call_for, reply_room
 from .card_text import fold
 from .llm_json import describe_answer, parse_llm_json, partial_json, partial_reading
+from .message_search import start_of
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +73,11 @@ CARD_FIELDS = ("name", "tagline", "description", "personality", "scenario", "gre
 
 # A card's field written as a name, where the reading of an answer can start again.
 _FIELD_NAME = re.compile(r'"(' + "|".join(CARD_FIELDS) + r')"[ \t\r\n]*:')
+
+# A marker of a card, as {{char}}, whose braces begin no object.
+_MARKER = re.compile(r'\{\{[^{}"]*\}\}')
+# The most of an answer in words that is told: a refusal says why first, and what it offers last.
+_SAID_LENGTH = 1500
 
 # A whole card with a lorebook runs past 2048 tokens, and a card cut short loses its last fields.
 _CEILING = 4096
@@ -186,6 +200,16 @@ def card_fields_after(text: str) -> tuple[dict, str | None]:
         # The part's text has one character more than the answer's: the brace it opens with.
         at = max(name.end(), name.start() + part.stop - 1)
     return found, reading.field
+
+
+def words_for_a_card(text: str, stop: str | None) -> str:
+    """What a model said where a card was asked for, often to refuse, for the person to read: its
+    words, cut at a length. "" when that is not what its answer is: it holds the sign of a card, an
+    object begun or a field's name, or it did not end on its own."""
+    said = strip_thought(text).strip()
+    if not ended_itself(stop) or "{" in _MARKER.sub("", said) or _FIELD_NAME.search(said):
+        return ""
+    return start_of(said, _SAID_LENGTH)
 
 
 def _check_fits(connection: dict, payload: PromptPayload, request: CardAssistRequest) -> None:
@@ -407,8 +431,8 @@ def _progress(job: Job) -> dict:
     return job.progress[1]
 
 
-def _fail(job: Job, message: str, kind: str) -> None:
-    job.error = {"error": message, "kind": kind}
+def _fail(job: Job, message: str, kind: str, **more: str) -> None:
+    job.error = {"error": message, "kind": kind, **more}
 
 
 def _end(job: Job, error: BaseException | None) -> None:
@@ -440,6 +464,10 @@ def _end(job: Job, error: BaseException | None) -> None:
               MODEL_ONLY_THOUGHT)
     elif not text and (silence := unwritten(Answer(text, job.thought, job.stop_reason))):
         job.error = error_body(silence)
+    elif not draft and not parsed and (said := words_for_a_card(text, job.stop_reason)):
+        logger.warning("card assistant: an answer in words, %s", describe_answer(text))
+        _fail(job, "The model answered in words, and wrote no card. Put the idea another way, or "
+                   "ask another AI.", MODEL_NO_CARD, said=said)
     elif not draft and not parsed:
         logger.warning("card assistant: unreadable answer, %s", describe_answer(text))
         _fail(job, "The model did not return a readable card. Try again.", MODEL_UNREADABLE)

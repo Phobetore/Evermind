@@ -121,6 +121,9 @@ const CARD_FIELDS = [
 // A card's field written as a name, where the reading of an answer can start again.
 const FIELD_NAME = new RegExp(`"(${CARD_FIELDS.join("|")})"[ \\t\\r\\n]*:`, "g");
 
+/** Whether an answer names a field as a card does. */
+export const namesAField = (answer: string): boolean => answer.search(FIELD_NAME) !== -1;
+
 /** The card's fields an answer holds past where its reading stopped short of the end, read
  *  again from each field's name on, and the field the stop left unread. Nothing when the
  *  answer reads whole, or up to where it stops: a field being written is no break.

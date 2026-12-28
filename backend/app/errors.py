@@ -18,6 +18,9 @@ MODEL_ERROR = "model_error"
 MODEL_EMPTY = "model_empty"
 # A reply that came back, but not in a shape that could be used.
 MODEL_UNREADABLE = "model_unreadable"
+# A model that answered the card assistant in words, with no card begun, often to refuse: the words
+# are in `said`.
+MODEL_NO_CARD = "model_no_card"
 # A model that spent all it had on its reasoning, and wrote not one character of its answer.
 MODEL_ONLY_THOUGHT = "model_only_thought"
 # A reply with nothing in it, which the model's server ended with a word of its own, in `reason`.

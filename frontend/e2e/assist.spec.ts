@@ -134,6 +134,36 @@ test("a model that only thinks is said so", async ({ page, request }) => {
   await expect(nameField(page)).toHaveValue("");
 });
 
+test("an AI that answers in words is quoted as it wrote, and what to do then is said", async ({ page, request }) => {
+  const words = "I would rather not write this one as it stands.\n\nWhat I can write instead:\n- **a rival** with a grudge "
+    + "of her own;\n- <b>the harbour master</b>, who sees everything.\n\nWhich of the two do you prefer?";
+  const ended = cardEnds(page);
+  // A second AI, so that the assistant shows the list to choose another one from.
+  await addModel(request, { base_url: MOCK, model: `another-${Date.now()}` });
+  await ask(page, request, "A seller of maps MOCK_DECLINES");
+
+  await ended;
+  await expect(page.getByRole("alert")).toHaveText(t("errors.modelNoCard"));
+  const quoted = page.locator("blockquote");
+  await expect(quoted).toBeVisible();
+  expect(await quoted.evaluate((el) => el.textContent)).toBe(words);
+  expect(await quoted.evaluate((el) => (el as HTMLElement).innerText), "a line break is lost").toBe(words);
+  await expect(quoted.locator("*")).toHaveCount(0);
+  await expect(page.getByText(t("characters.assist.otherWayOrAi"))).toBeVisible();
+  await expect(page.getByLabel(t("characters.assist.connectionSelectTitle"))).toBeEnabled();
+  // Neither the whole card named as missing nor the press that would be answered the same.
+  await expect(page.getByText(/Still missing/)).toHaveCount(0);
+  await expect(brief(page)).toHaveValue("A seller of maps MOCK_DECLINES");
+  await expect(brief(page)).toBeEnabled();
+
+  // Asked again, what was said of the one before is gone.
+  await brief(page).fill("A seller of maps");
+  await generate(page).click();
+  await expect(quoted).toHaveCount(0);
+  await expect(nameField(page)).toHaveValue(NAME);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
 test("a tag typed again in another case is there once", async ({ page, request }) => {
   await makeCharacter(request);
   await page.goto("/#/characters/new");

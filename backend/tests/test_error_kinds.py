@@ -160,8 +160,7 @@ async def test_a_model_that_says_nothing(client, provider):
 
 async def test_a_card_the_model_wrote_badly(client, provider):
     await add_connection(client)
-    provider.script = [ProviderEvent(type="delta", text="not json"),
-                                 ProviderEvent(type="done")]
+    provider.script = [ProviderEvent(type="delta", text='{"name": "Mi'), ProviderEvent(type="done")]
     state = await assist(client)
     assert state["error"] == {
         "error": "The model did not return a readable card. Try again.",

@@ -235,7 +235,7 @@ async def test_assist_without_connection_fails_readably_at_the_start(client, fak
 async def test_an_answer_with_no_card_field_is_empty_and_one_with_nothing_readable_is_unreadable(
         client, fake_provider):
     await add_connection(client)
-    fake_provider.script = [ProviderEvent(type="delta", text="not json"),
+    fake_provider.script = [ProviderEvent(type="delta", text='Here it is: {"na'),
                             ProviderEvent(type="done")]
     state = await assist(client)
     assert (state["error"]["kind"], state["draft"]) == ("model_unreadable", None)
@@ -245,6 +245,22 @@ async def test_an_answer_with_no_card_field_is_empty_and_one_with_nothing_readab
                             ProviderEvent(type="done")]
     state = await assist(client)
     assert (state["error"]["kind"], state["draft"]) == ("model_empty", None)
+
+
+async def test_an_answer_in_words_gives_them_and_never_asks_for_the_same_again(client, fake_provider):
+    await add_connection(client)
+    words = "I would rather not write this one.\n\nWhat about her rival, the harbour master?"
+    fake_provider.script = [ProviderEvent(type="delta", text=words),
+                            ProviderEvent(type="done", stop="stop")]
+    state = await assist(client)
+    assert state["error"] == {
+        "error": "The model answered in words, and wrote no card. Put the idea another way, or ask "
+                 "another AI.",
+        "kind": "model_no_card",
+        "said": words,
+    }
+    assert (state["draft"], state["missing"]) == (None, list(card_assistant.CARD_FIELDS))
+    assert (state["unread"], state["cut"]) == (False, False)
 
 
 async def test_assist_repairs_rp_model_json(client, fake_provider):
@@ -730,6 +746,20 @@ async def test_a_newline_in_the_end_of_an_answer_stays_on_one_line(client, fake_
     await assist(client)
     [line, _] = warnings_of(caplog)
     assert line.getMessage().endswith('16 characters, ends with "Sorry,\\nI cannot."')
+
+
+async def test_the_words_a_model_answered_with_are_logged_by_their_end_alone(
+        client, fake_provider, caplog):
+    await add_connection(client)
+    words = "I would rather not write this one. " + "x" * 200
+    fake_provider.script = [ProviderEvent(type="delta", text=words), ProviderEvent(type="done")]
+    state = await assist(client)
+    assert state["error"]["said"] == words
+    answered, failed = warnings_of(caplog)
+    assert answered.getMessage() == (
+        f'card assistant: an answer in words, {len(words)} characters, ends with "{"x" * 80}"')
+    assert "model_no_card" in failed.getMessage()
+    assert "I would rather not" not in caplog.text
 
 
 async def test_an_error_under_500_leaves_nothing_in_the_log(client, fake_provider, caplog):

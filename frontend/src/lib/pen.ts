@@ -1,7 +1,7 @@
 /** How the pen reads the message box and writes into it: what is typed is the start of the
  *  message, never written over; the pen writes what comes after it. */
 
-import { joinContinuation } from "@/engine";
+import { joinPen } from "@/engine";
 
 /** What the pen goes on from. */
 export interface PenStart {
@@ -22,10 +22,10 @@ export function penStart(box: string, last: string, onItsWay: string | null | un
 }
 
 /** The box once the pen has written `text`, and the part of it the pen wrote: after what is typed,
- *  as a continuation is joined to its reply, without what the model said of it again. Null when the
- *  model only said again what is typed: there is nothing to add, and the box stays as it is. */
+ *  without what the model said of it again, and an action left open gone on with as one. Null when
+ *  the model only said again what is typed: there is nothing to add, and the box stays as it is. */
 export function penned(start: PenStart, text: string): { box: string; suggestion: string } | null {
-  const suggestion = start.draft ? joinContinuation(start.draft, text).slice(start.draft.length) : text;
+  const suggestion = start.draft ? joinPen(start.draft, text).slice(start.draft.length) : text;
   if (start.draft && !suggestion.trim()) return null;
   return { box: (start.head === null ? "" : `${start.head}\n`) + start.draft + suggestion, suggestion };
 }

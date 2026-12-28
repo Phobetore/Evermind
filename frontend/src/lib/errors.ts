@@ -67,6 +67,8 @@ const KIND_KEYS: Record<string, string> = {
   model_no_text: "errors.modelNoText",
   model_empty: "errors.modelEmpty",
   model_unreadable: "errors.modelUnreadable",
+  // The card assistant's: the model answered in words, often to refuse. The form quotes them after it.
+  model_no_card: "errors.modelNoCard",
   // The card assistant's: the model reasoned and wrote not one character of answer.
   model_only_thought: "errors.modelOnlyThought",
   // A reply with nothing in it, which the model's server ended with `reason`, a word of its own.

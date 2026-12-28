@@ -497,13 +497,18 @@ for (const locale of [...LOCALES, "es"] as const) {
       await page.getByRole("button", { name: t(editing ? "common.save" : "characters.form.createButton", undefined, locale), exact: true }).click();
       await expect(page.getByRole("button", { name: t("lorebook.clearDraftButton", undefined, locale) })).toBeVisible();
       // And the card is asked for, the button saying that it is being written.
-      await heldJob(page, "never-ends", {
+      const job = await heldJob(page, "never-ends", {
         written: 900, fields: ["name", "tagline", "description", "alternate_greetings", "example_dialogues"], lore: 2, writing: "lore_entries",
       });
       await page.getByPlaceholder(t("characters.assist.briefPlaceholderCharacter", undefined, locale)).fill("A seller of maps");
       await page.getByRole("button", { name: t("characters.assist.generateButton", undefined, locale), exact: true }).click();
       await expect(page.getByRole("list", { name: t("characters.assist.progressLabel", undefined, locale) }).getByText(/ 2$/)).toBeVisible();
       expect.soft(await misfits(page, "main", { words: true }), `${address}, its save stopped and its card being written`).toEqual([]);
+      // Then the AI answers in words, some of them long, with no card.
+      const words = "I would rather not write this one as it stands.\n\nWhat about the Hafenmeisterei, or a Leuchtturmwärterin?";
+      job.ends({ missing: ["name", "lore_entries"], error: { error: "In words.", kind: "model_no_card", said: words } });
+      await expect(page.locator("blockquote")).toHaveText(words);
+      expect.soft(await misfits(page, "main", { words: true }), `${address}, its AI having answered in words`).toEqual([]);
       await page.evaluate(() => localStorage.removeItem("evermind:assist:new"));
       await page.unrouteAll();
     }
