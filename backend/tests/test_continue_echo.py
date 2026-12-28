@@ -137,6 +137,20 @@ async def test_the_space_before_a_closing_guillemet_is_never_shown(client, paced
     assert all(kept.startswith(text) for text in shown), shown
 
 
+async def test_a_quote_before_a_hyphen_after_a_repeat_never_makes_what_is_shown_go_back(client, paced):
+    convo_id = await answered(client, paced)
+    # A later quote on the line tells that the one before the hyphen was a word's.
+    paced.script, paced.pause = ['"comme un homme qui compte"', "-t-il ", "le sien ?", ' "Non."'], 0.3
+
+    shown, reading = await followed(convo_id)
+    await asyncio.wait_for(reading, 10)
+
+    kept = (await messages_of(client, convo_id))[-1]["content"]
+    assert kept == REPLY + '"-t-il le sien ? "Non."'
+    assert shown[-1] == kept
+    assert all(kept.startswith(text) for text in shown), shown
+
+
 async def test_a_continuation_that_only_says_the_reply_again_adds_nothing(client, paced):
     convo_id = await answered(client, paced)
     paced.script = ["...comme un homme ", "qui compte"]

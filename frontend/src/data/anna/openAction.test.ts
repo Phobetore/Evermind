@@ -100,6 +100,17 @@ describe("more of a reply that stopped inside an action", () => {
     }
   });
 
+  test("holds an ellipsis before a small letter, and what is shown never goes back", async () => {
+    const { store, a, id } = await cut();
+    const b = await windowOn(store);
+    await more(store, a, id, { pieces: pieces('*hesitates… then opens it. She waits.* "Come in."'), every: 2 * SECOND });
+    const [seenA, seenB] = [shownTo(a, id), shownTo(b, id)];
+    await until(() => seenA.over && seenB.over);
+    const kept = `${REPLY} hesitates… then opens it. She waits.* "Come in."`;
+    expect((await lastOf(a, id)).content).toBe(kept);
+    for (const { texts } of [seenA, seenB]) grows(texts, kept);
+  });
+
   test("is shown closed by the window that takes it over, as it is kept", async () => {
     const { store, a, id } = await cut();
     const b = await windowOn(store);

@@ -808,6 +808,150 @@
    "expected": "Il pleut*\n\nJe souris. *Je recule.*"
   },
   {
+   "fn": "join_pen",
+   "name": "an action gone on with and never closed closes after its sentence",
+   "input": {
+    "typed": "*Je pose la lanterne sur le quai et",
+    "text": "je regarde la mer. Déjà ?"
+   },
+   "expected": "*Je pose la lanterne sur le quai et je regarde la mer.* Déjà ?"
+  },
+  {
+   "fn": "join_pen",
+   "name": "an action gone on with and never closed closes before another opens",
+   "input": {
+    "typed": "*Je pose la lanterne sur le quai et",
+    "text": "je regarde la mer. Déjà ? *Je recule.*"
+   },
+   "expected": "*Je pose la lanterne sur le quai et je regarde la mer.* Déjà ? *Je recule.*"
+  },
+  {
+   "fn": "join_pen",
+   "name": "an action gone on with whose sentence has no end closes where the pen stops",
+   "input": {
+    "typed": "*Je pose la lanterne sur le quai et",
+    "text": "je regarde la mer"
+   },
+   "expected": "*Je pose la lanterne sur le quai et je regarde la mer*"
+  },
+  {
+   "fn": "join_pen",
+   "name": "an action gone on with and closed on the next line, which begins with a word, is left as it is",
+   "input": {
+    "typed": "*Je pose la lanterne sur le quai et",
+    "text": "je regarde la mer.\nLongtemps.* Déjà ?"
+   },
+   "expected": "*Je pose la lanterne sur le quai et je regarde la mer.\nLongtemps.* Déjà ?"
+  },
+  {
+   "fn": "join_pen",
+   "name": "a mark typed alone and never closed closes after the sentence it opens",
+   "input": {
+    "typed": "Viens. *",
+    "text": "Je souris. Déjà ?"
+   },
+   "expected": "Viens. *Je souris.* Déjà ?"
+  },
+  {
+   "fn": "join_pen",
+   "name": "a speech the pen writes with no mark before it is left as it is",
+   "input": {
+    "typed": "*Je pose la lanterne sur le quai et",
+    "text": "« Déjà ? » Je recule."
+   },
+   "expected": "*Je pose la lanterne sur le quai et « Déjà ? » Je recule."
+  },
+  {
+   "fn": "join_pen",
+   "name": "a sentence after one typed whole is left as the pen wrote it",
+   "input": {
+    "typed": "*Je pose la lanterne.",
+    "text": "Je recule. Déjà ?"
+   },
+   "expected": "*Je pose la lanterne. Je recule. Déjà ?"
+  },
+  {
+   "fn": "join_pen",
+   "name": "a mark typed between two digits gets no other",
+   "input": {
+    "typed": "J'en compte 3*4, et",
+    "text": "je recule. Déjà ?"
+   },
+   "expected": "J'en compte 3*4, et je recule. Déjà ?"
+  },
+  {
+   "fn": "join_pen",
+   "name": "the bullets of a list typed get no other",
+   "input": {
+    "typed": "* du pain\n* une corde\n* une lanterne et",
+    "text": "de l'huile. Déjà ?"
+   },
+   "expected": "* du pain\n* une corde\n* une lanterne et de l'huile. Déjà ?"
+  },
+  {
+   "fn": "join_pen",
+   "name": "three marks typed between two scenes get no other",
+   "input": {
+    "typed": "***\nJe me lève et",
+    "text": "je sors. Déjà ?"
+   },
+   "expected": "***\nJe me lève et je sors. Déjà ?"
+  },
+  {
+   "fn": "join_pen",
+   "name": "an ellipsis before a small letter ends no sentence",
+   "input": {
+    "typed": "*Je pose la lanterne sur le quai et",
+    "text": "* j'hésite… puis je recule. Déjà ?"
+   },
+   "expected": "*Je pose la lanterne sur le quai et j'hésite… puis je recule.* Déjà ?"
+  },
+  {
+   "fn": "join_pen",
+   "name": "three dots before a capital end a sentence",
+   "input": {
+    "typed": "*Je pose la lanterne sur le quai et",
+    "text": "* je regarde la mer... Déjà ?"
+   },
+   "expected": "*Je pose la lanterne sur le quai et je regarde la mer...* Déjà ?"
+  },
+  {
+   "fn": "join_pen",
+   "name": "an ellipsis in a quote before a small letter ends no sentence",
+   "input": {
+    "typed": "*Je pose la lanterne sur le quai et",
+    "text": "* je souffle « viens… » puis je recule. Déjà ?"
+   },
+   "expected": "*Je pose la lanterne sur le quai et je souffle « viens… » puis je recule.* Déjà ?"
+  },
+  {
+   "fn": "join_pen",
+   "name": "a full stop in a quote before a small letter ends a sentence, where an ellipsis does not",
+   "input": {
+    "typed": "*Je pose la lanterne sur le quai et",
+    "text": "* je souffle « viens. » puis je recule."
+   },
+   "expected": "*Je pose la lanterne sur le quai et je souffle « viens. »* puis je recule."
+  },
+  {
+   "fn": "join_pen",
+   "name": "an action closed too early whose sentence has no end closes where the pen stops",
+   "input": {
+    "typed": "*Je pose la lanterne sur le quai et",
+    "text": "* je regarde la mer"
+   },
+   "expected": "*Je pose la lanterne sur le quai et je regarde la mer*"
+  },
+  {
+   "fn": "join_pen",
+   "name": "known limit: an action opened again and closed on the next line is closed on its first line too",
+   "input": {
+    "typed": "*Je pose la lanterne sur le quai et",
+    "text": "*je regarde la mer.\nLongtemps.* Déjà ?"
+   },
+   "expected": "*Je pose la lanterne sur le quai et je regarde la mer.*\nLongtemps.* Déjà ?"
+  },
+  {
    "fn": "join_reply",
    "name": "a reply that stopped outside an action is joined as any continuation is",
    "input": {
@@ -1040,6 +1184,33 @@
     "body": "Elle sourit.* Déjà ?"
    },
    "expected": "*Elle entre.* Viens. *Elle sourit.* Déjà ?"
+  },
+  {
+   "fn": "join_reply",
+   "name": "three dots before a small letter end no sentence",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "body": "hésite... puis recule. Déjà ?"
+   },
+   "expected": "*Elle pose la lanterne sur le quai et hésite... puis recule.* Déjà ?"
+  },
+  {
+   "fn": "join_reply",
+   "name": "an ellipsis before a capital ends a sentence",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "body": "regarde la mer… Déjà ?"
+   },
+   "expected": "*Elle pose la lanterne sur le quai et regarde la mer…* Déjà ?"
+  },
+  {
+   "fn": "join_reply",
+   "name": "an ellipsis the text stops on ends its sentence",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "body": "regarde la mer…"
+   },
+   "expected": "*Elle pose la lanterne sur le quai et regarde la mer…*"
   },
   {
    "fn": "auto_title",
@@ -5751,6 +5922,110 @@
    "input": {
     "existing": "*Elle pose la lanterne sur le quai et",
     "raw": "\"*Elle pose la lanterne sur le quai et*\"",
+    "sure": false
+   },
+   "expected": {
+    "added": "",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "what follows an ellipsis is held until it is known whether its sentence goes on",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "raw": "regarde la mer… ",
+    "sure": false
+   },
+   "expected": {
+    "added": " regarde la mer…",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "an ellipsis before a small letter is shown with what follows it",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "raw": "regarde la mer… pu",
+    "sure": false
+   },
+   "expected": {
+    "added": " regarde la mer… pu",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "a sentence that begins after an ellipsis is held, as another action may still close there",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "raw": "regarde la mer… Pu",
+    "sure": false
+   },
+   "expected": {
+    "added": " regarde la mer…",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "a quote before a hyphen after a repeat is held, as a later one tells whether it closes it",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "raw": "\"comme un homme qui compte\"-t-il",
+    "sure": false
+   },
+   "expected": {
+    "added": "",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "a quote before a full stop after a repeat is held with it until a space follows",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "raw": "\"comme un homme qui compte ses sous\".",
+    "sure": false
+   },
+   "expected": {
+    "added": " ses sous",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "a quote before a full stop and a space after a repeat closes it",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "raw": "\"comme un homme qui compte ses sous\". ",
+    "sure": false
+   },
+   "expected": {
+    "added": " ses sous.",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "an action opened again is held past an ellipsis in a quote, as its sentence may go on",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "raw": "*souffle « viens… »",
+    "sure": false
+   },
+   "expected": {
+    "added": "",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "an action opened again is held at a full stop, which may be the first of three",
+   "input": {
+    "existing": "*Elle pose la lanterne sur le quai et",
+    "raw": "*regarde la mer.",
     "sure": false
    },
    "expected": {

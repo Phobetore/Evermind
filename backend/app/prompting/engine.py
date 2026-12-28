@@ -904,10 +904,10 @@ def join_continuation(existing: str, body: str) -> str:
 
 
 # Where a sentence ends in a line: its marks, with what closes after them.
-_ENDED_SENTENCE = re.compile("[.!?…]+(?:[”\")\\]]|[ \u00a0\u202f]?»)*(?=[ \\t\u00a0\u202f]|$)")
+_ENDED_SENTENCE = re.compile("([.!?…]+)(?:[”\")\\]]|[ \u00a0\u202f]?»)*(?=[ \\t\u00a0\u202f]|$)")
 # What a text ends on when its sentence is over, or gives way to what is said.
 _SENTENCE_OVER = frozenset(".!?…:»”\"")
-# How far a reply's action may run: its line, and those after it while they begin with a word.
+# How far an action may run: its line, and those after it while they begin with a word.
 _ACTION_LINES = re.compile(r"[^\n]*(?:\n[^\W_][^\n]*)*")
 
 
@@ -919,42 +919,69 @@ def _goes_on(typed: str, rest: str) -> bool:
             and typed.rstrip()[-1:] not in _SENTENCE_OVER)
 
 
-def _completes(reply: str, said: str) -> bool:
-    """Whether ``said``, with no mark before it, goes on with the sentence ``reply`` stops in: a
+def _completes(typed: str, said: str) -> bool:
+    """Whether ``said``, with no mark before it, goes on with the sentence ``typed`` stops in: a
     word, capital or not, as nothing says the action ended."""
     first = said.lstrip(_INLINE_SPACES + ",.…")[:1]
     return (first != "" and unicodedata.category(first)[0] in "LN"
-            and reply.rstrip()[-1:] not in _SENTENCE_OVER)
+            and typed.rstrip()[-1:] not in _SENTENCE_OVER)
 
 
-def _closed_after_its_sentence(rest: str, reply: bool = False) -> str | None:
+def _stops_in_an_action(text: str) -> bool:
+    """Whether the last mark of a text opens an action that runs to its end. A list's bullet, the
+    marks between two scenes, a product ("3*4"), a mark escaped or one that closes open none, and an
+    action never closed is over at a line that does not begin with a word, as a speech does."""
+    paragraph = text.rsplit("\n\n", 1)[-1]
+    if not _left_open(paragraph, "*"):
+        return False
+    before, _, words = paragraph.rpartition("*")
+    if words:
+        return (not words[0].isspace() and not before[-1:].isalnum()
+                and before[-1:] not in ("*", "\\") and _ACTION_LINES.fullmatch(words.rstrip()) is not None)
+    line = before.rsplit("\n", 1)[-1]  # it stops on the mark itself
+    return not line or (line[-1].isspace() and line.strip("* ") != "")
+
+
+def _sentence_end(line: str) -> int | None:
+    """Where the first sentence of a line ends, past what closes after it. None when it does not: an
+    ellipsis before a small letter is a pause in it ("hesitates... then opens it")."""
+    for ended in _ENDED_SENTENCE.finditer(line):
+        after = line[ended.end():].lstrip(_INLINE_SPACES)[:1]
+        if not (ended[1].endswith(("…", "..")) and after and unicodedata.category(after) == "Ll"):
+            return ended.end()
+    return None
+
+
+def _closed_after_its_sentence(rest: str, *, over_lines: bool, left_open: bool) -> str | None:
     """What goes on with an action, closed: where it already is, further on in its line, or else
-    after its first sentence. None when another mark comes before that. A ``reply``'s may be closed
-    on a line after it, and is left open where the text stops before its sentence ends, since more
-    of it may be asked for."""
+    after its first sentence. None when another mark comes before that. ``over_lines``: it may be
+    closed on a line after it; ``left_open``: it is, where the text stops before its sentence ends."""
     line = rest.split("\n", 1)[0]
-    lines = _ACTION_LINES.match(rest).group() if reply else line
+    lines = _ACTION_LINES.match(rest).group() if over_lines else line
     mark = lines.find("*")
     if mark != -1 and _closes_here(lines, mark):
         return rest
-    ended = _ENDED_SENTENCE.search(line)
-    end = ended.end() if ended else len(line.rstrip())
+    ended = _sentence_end(line)
+    end = len(line.rstrip()) if ended is None else ended
     if -1 < mark < end:
         return None
-    if reply and not ended and not rest[len(line):].strip():
+    if left_open and ended is None and not rest[len(line):].strip():
         return rest
     return rest[:end] + "*" + rest[end:]
 
 
 def _in_the_action(typed: str, added: str, reply: bool = False) -> str:
-    """What is added to an action ``typed`` leaves open, the mark it begins with put right. A
-    ``reply``'s that goes on with no mark, and is never closed, is closed too."""
+    """What is added to an action ``typed`` leaves open, the mark it begins with put right, and the
+    action closed when it is gone on with and never closed. A ``reply`` may be asked for more: one
+    that stops before its sentence ends leaves the action open for it."""
     if typed.endswith("*"):
         added = added.lstrip(_INLINE_SPACES)  # it opens the words added, and goes against them
     said = added.lstrip()
     lead = added[:len(added) - len(said)]
-    if reply and "\n\n" not in lead and _completes(typed, said):
-        return lead + (_closed_after_its_sentence(said, reply) or said)
+    if "\n\n" not in lead and _completes(typed, said):
+        if not _stops_in_an_action(typed):
+            return added
+        return lead + (_closed_after_its_sentence(said, over_lines=True, left_open=reply) or said)
     if not said.startswith("*") or said.startswith("**") or "\n\n" in lead:
         return added
     rest = said[1:]
@@ -964,7 +991,7 @@ def _in_the_action(typed: str, added: str, reply: bool = False) -> str:
     if not opens and not _goes_on(typed, rest):
         return said  # the action ends with the words typed, and its mark goes against them
     rest = rest.lstrip(_INLINE_SPACES)
-    closed = _closed_after_its_sentence(rest, reply)
+    closed = _closed_after_its_sentence(rest, over_lines=reply, left_open=reply)
     if closed is None:
         return added
     if typed[-1:].isspace() or typed.endswith("*") or rest[0] in ",.…":
@@ -976,26 +1003,12 @@ def join_pen(typed: str, text: str) -> str:
     """What is typed and what the pen wrote after it, as one: joined as a continuation is, but for
     an action typed and left open, which is one action to the end of the sentence. A model often
     opens it again, or says it again and closes it where the words typed end, which would leave the
-    rest of it, or its start, outside. An action it closes there to speak is closed there."""
+    rest of it, or its start, outside, or never closes it. An action it closes there to speak is
+    closed there."""
     added = join_continuation(typed, text)[len(typed):]
     if _left_open(typed.rsplit("\n\n", 1)[-1], "*"):
         added = _in_the_action(typed, added)
     return typed + added
-
-
-def _stops_in_an_action(reply: str) -> bool:
-    """Whether the last mark of a reply opens an action that runs to its end. A list's bullet, the
-    marks between two scenes, a product ("3*4"), a mark escaped or one that closes open none, and an
-    action never closed is over at a line that does not begin with a word, as a speech does."""
-    paragraph = reply.rsplit("\n\n", 1)[-1]
-    if not _left_open(paragraph, "*"):
-        return False
-    before, _, words = paragraph.rpartition("*")
-    if words:
-        return (not words[0].isspace() and not before[-1:].isalnum()
-                and before[-1:] not in ("*", "\\") and _ACTION_LINES.fullmatch(words.rstrip()) is not None)
-    line = before.rsplit("\n", 1)[-1]  # it stops on the mark itself
-    return not line or (line[-1].isspace() and line.strip("* ") != "")
 
 
 def join_reply(existing: str, body: str) -> str:
@@ -1009,9 +1022,10 @@ def join_reply(existing: str, body: str) -> str:
     return existing + added
 
 
-# How a text may go on, one for each way an action may then be closed: no further, by another word,
-# by a mark that closes it, by a mark that opens another first.
-_WAYS_ON = ("", " a", "a*", "a *a")
+# How a text may go on, one for each way an action may then be closed: no further, which reads as a
+# capital after it does; by a small word; by a mark that closes it; by one that opens another first,
+# in the word it stops in or after a small one.
+_WAYS_ON = ("", " a", "a*", "a *a", " a *a")
 
 
 def _common_start(texts: list[str]) -> str:
@@ -1025,12 +1039,14 @@ def _common_start(texts: list[str]) -> str:
 
 def reply_so_far(existing: str, body: str) -> str:
     """What is sure of ``join_reply`` while more of ``body`` may come, once it is known what it
-    says again (``continuation_settled``). Where an action is closed is told by the marks after its
-    sentence: what is sure is what every way the text may go on has in common, so that a page is
-    shown nothing that would go back."""
-    if not _stops_in_an_action(existing):
-        return join_continuation(existing, body)
-    return _common_start([join_reply(existing, body + more) for more in _WAYS_ON])
+    says again (``continuation_settled``): what every way the text may go on has in common, so that
+    a page is shown nothing that would go back. Where an action is closed is told by the marks after
+    its sentence, and whether a mark closes the one a repeat was opened with, by what follows it."""
+    ways = _WAYS_ON if _stops_in_an_action(existing) else ("",)
+    found = _echo_end(existing, body)
+    if found:
+        ways += tuple("a" + _ECHO_CLOSER[mark] for mark in found[1])
+    return _common_start([join_reply(existing, body + more) for more in ways])
 
 
 def continuation_settled(existing: str, body: str) -> bool:

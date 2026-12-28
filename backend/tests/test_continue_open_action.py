@@ -66,6 +66,23 @@ async def test_an_action_gone_on_with_is_one_action_kept_and_shown(client, paced
     assert len(shown) > 2, shown
 
 
+@pytest.mark.parametrize("said", [
+    '*hesitates... then opens it. She waits.* "Come in."',
+    'hesitates... then opens it. "Come in." *She waits.*',
+    'hesitates… » then opens it. "Come in." *She waits.*',
+    'hesitates... "Come in." *She waits.*',
+], ids=["opened again", "never closed", "in a quote", "ended by the ellipsis"])
+async def test_an_ellipsis_in_an_action_never_makes_what_is_shown_go_back(client, paced, said):
+    convo_id = await cut_inside_an_action(client)
+    paced.script = pieces(said)
+
+    _, kept = await continued(client, convo_id)
+
+    whole = said.removeprefix("*")
+    closed = whole if whole.count("*") == 1 else whole.replace(' "Come', '* "Come', 1)
+    assert kept == f"{REPLY} {closed}"
+
+
 async def test_an_action_closed_by_the_end_of_the_reply_is_shown_closed(client, paced):
     convo_id = await cut_inside_an_action(client)
     paced.script = pieces("opens it slowly.")
