@@ -11,8 +11,8 @@ instead. Coming from further back, read every section from your version up.
 ## From 3.14.1 to 3.14.2
 
 This update asks for a restart and a reload of your pages. The database does not
-change. Nearly all of it is for a phone or a tablet; with a mouse, nothing looks
-different.
+change. Nearly all of it is for a phone or a tablet: on a computer's screen, nothing
+looks different.
 
 - **The keyboard no longer covers the box you type in.** On a phone it opened over
   the box, which came back into sight only at the first letter. The page now gets
