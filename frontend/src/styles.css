@@ -66,6 +66,19 @@
   --page-rgb: 15 13 18;
 }
 
+/* What the edges of a phone take of the page: the status bar and the notch, the home indicator, the
+   sides once it is turned. Said by the browser where the page has the whole screen (viewport-fit in
+   index.html), and by the shell of the browser edition, whose frame is told nothing, in variables of
+   its own on the page. Zero on a computer. Whatever stands against an edge takes these, never the
+   browser's own names, which would leave that edition's phones out. On body as well, wherever on the
+   page the shell writes its own. */
+:root, body {
+  --edge-top: max(env(safe-area-inset-top, 0px), var(--anna-safe-area-top, 0px));
+  --edge-right: max(env(safe-area-inset-right, 0px), var(--anna-safe-area-right, 0px));
+  --edge-bottom: max(env(safe-area-inset-bottom, 0px), var(--anna-safe-area-bottom, 0px));
+  --edge-left: max(env(safe-area-inset-left, 0px), var(--anna-safe-area-left, 0px));
+}
+
 html, body {
   height: 100%;
 }

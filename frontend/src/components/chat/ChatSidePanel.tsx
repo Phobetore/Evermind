@@ -636,9 +636,9 @@ export function ChatSidePanel({
     <aside
       // Opaque over the conversation on a phone, where blur is unreliable; a column beside it from md.
       // Side margins that do not grow with very large text: on a small phone they would take the
-      // room its words need.
-      className="fixed inset-0 z-40 flex flex-col gap-5 overflow-y-auto border-ink-700 bg-ink-900 px-[min(1.25rem,20px)] py-5 animate-rise md:static md:w-80 md:shrink-0 md:border-l md:bg-ink-900/70 md:animate-fade"
-      style={{ paddingBottom: "max(1.25rem, env(safe-area-inset-bottom))" }}
+      // room its words need. What a phone's edges take is a border at the top, which its scrolling
+      // does not carry away, and below md added to the sides: from md the page is inside them already.
+      className="fixed inset-0 z-40 flex flex-col gap-5 overflow-y-auto border-t-(length:--edge-top) border-ink-700 border-t-ink-900 bg-ink-900 pt-5 pr-[calc(min(1.25rem,20px)+var(--edge-right))] pb-[max(1.25rem,var(--edge-bottom))] pl-[calc(min(1.25rem,20px)+var(--edge-left))] animate-rise md:static md:w-80 md:shrink-0 md:border-l md:bg-ink-900/70 md:px-[min(1.25rem,20px)] md:animate-fade"
       // Not from a box being typed in, whose words would go with the panel.
       onKeyDown={(e) => e.key === "Escape" && !(e.target as Element).matches("input, textarea") && onClose()}
     >

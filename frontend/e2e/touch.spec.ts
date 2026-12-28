@@ -1,6 +1,7 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { chat, conversationWithReply, makeConversation, openPanel, panelOpener, settled } from "./fixtures";
+import { chat, conversationWithReply, makeConversation, openPanel, panelOpener, settled, withPortrait } from "./fixtures";
+import { eachScreen, labelsThatPress, tooSmall, underTheEdges, type Made } from "./phone";
 
 /**
  * Small controls on a touch screen, which has no hover to show them, and a thumb that misses a
@@ -30,6 +31,25 @@ async function withALongTitle(request: APIRequestContext) {
   const { title } = await (await request.get(`${API}/api/conversations/${convo.id}`)).json();
   expect(title.length, "the title is not long enough to test with").toBeGreaterThan(40);
   return convo as { id: string; character_id: string };
+}
+
+/** What each of the main screens draws at its fullest: a card with a portrait, and a conversation with it. */
+async function played(request: APIRequestContext): Promise<Made> {
+  const name = `Wilhelmina ${Date.now()}`;
+  const title = `An evening at the lighthouse, ${name}`;
+  const convo = await makeConversation(request, {
+    name, card_rules: 2, tags: ["sea", "night", "slow", "mystery"], creator: "Somebody", creator_notes: "Play her slowly.",
+    alternate_greetings: ["The lamp was still warm.", "Rain ran down the glass."],
+    lore_entries: [{ keys: ["lamp", "lighthouse"], content: "It has been out for ten years." }],
+  });
+  await withPortrait(request, convo.character_id);
+  await chat(request, { conversation_id: convo.id, mode: "send", content: "Is there bread?" });
+  await chat(request, { conversation_id: convo.id, mode: "regenerate" });
+  for (const content of FACTS) await request.post(`${API}/api/conversations/${convo.id}/memories`, { data: { content } });
+  const [first] = await (await request.get(`${API}/api/conversations/${convo.id}/memories`)).json();
+  await request.delete(`${API}/api/memories/${first.id}`);
+  await request.patch(`${API}/api/conversations/${convo.id}`, { data: { title } });
+  return { card: convo.character_id, name, convo: convo.id, title };
 }
 
 /** What the page says is under a point, for the middle of the control and for
@@ -127,6 +147,38 @@ async function messagesIn(page: Page, id: string) {
 
 test.describe("on a touch screen", () => {
   test.skip(({ isMobile }) => !isMobile, "a phone is where thumbs are");
+
+  // The narrowest phone, one with its keyboard open, and a tablet held upright, whose layout is the computer's.
+  for (const [width, height] of [[320, 568], [423, 457], [768, 1024]]) {
+    test(`every control of every screen answers across 44 px on ${width} by ${height}`, async ({ page, request }) => {
+      test.slow();
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const made = await played(request);
+      await page.setViewportSize({ width, height });
+      const found: string[] = [];
+      await eachScreen(page, made, async (screen, within) => {
+        const wrong = [...await tooSmall(page, within), ...await labelsThatPress(page)];
+        found.push(...wrong.map((one) => `${screen}: ${one}`));
+      });
+      expect(found).toEqual([]);
+    });
+  }
+
+  // Added to a home screen, the page has the whole of it, and the browser says what its edges take.
+  test("nothing is drawn under the edges of a phone", async ({ page, request }) => {
+    test.slow();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const made = await played(request);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const edges = { top: 47, right: 0, bottom: 34, left: 0 };
+    const browser = await page.context().newCDPSession(page);
+    await browser.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 47, topMax: 47, bottom: 34, bottomMax: 34 } });
+    const found: string[] = [];
+    await eachScreen(page, made, async (screen, within) => {
+      found.push(...(await underTheEdges(page, edges, within)).map((one) => `${screen}: ${one}`));
+    });
+    expect(found).toEqual([]);
+  });
 
   test("the side panel's small controls can be seen and hit", async ({ page, request }) => {
     const convo = await withFacts(request);

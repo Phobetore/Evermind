@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { settled, t } from "./fixtures";
+import { t } from "./fixtures";
 
 /**
  * What both editions are held to on a phone: the screens a person goes through, and what is measured
@@ -22,7 +22,10 @@ export async function eachScreen(
   const press = (key: string, vars?: Record<string, string | number>) =>
     main.getByRole("button", { name: t(key, vars), exact: true });
   const shown = async (screen: string, within?: string) => {
-    await settled(page, true);
+    // Nothing on its way still, but what loops. Asked again and again: the end of an animation held on to
+    // may never be told, once what it moved has gone.
+    await page.waitForFunction(() => !document.getAnimations()
+      .some((one) => one.playState === "running" && one.effect?.getComputedTiming().endTime !== Infinity));
     await look(screen, within);
   };
   /** Drawn anew: a page already open would keep what is open in it. */
@@ -209,4 +212,61 @@ export function labelsThatPress(page: Page): Promise<string[]> {
     .filter((label) => label.control instanceof HTMLButtonElement
       || label.querySelectorAll("button, input:not([type=hidden]), select, textarea").length > 1)
     .map((label) => `"${label.textContent!.trim().slice(0, 40)}" presses ${label.control?.getAttribute("aria-label") ?? label.control?.tagName}`));
+}
+
+/** What a phone's edges take: the status bar and the notch, the rounded corners, the home indicator. */
+export type Edges = { top: number; right: number; bottom: number; left: number };
+
+/** What is drawn under the edges of the screen, on what is on it or within what a selector names: a control
+ *  or words under the status bar or beside the notch, wherever the page is scrolled; or over the home
+ *  indicator once it is scrolled to its end, as the line above may be on its way there. */
+export function underTheEdges(page: Page, edges: Edges, within?: string): Promise<string[]> {
+  return page.evaluate(async ([CONTROLS, edges, within]) => {
+    const root = (within && [...document.querySelectorAll<HTMLElement>(within)].find((el) => el.checkVisibility())) || document.body;
+    const [w, h] = [innerWidth, innerHeight];
+    /** What each edge takes, as left, top, right and bottom. */
+    const bands = {
+      top: [0, 0, w, edges.top], left: [0, 0, edges.left, h], right: [w - edges.right, 0, w, h], bottom: [0, h - edges.bottom, w, h],
+    };
+    const found = new Set<string>();
+    const look = (where: string, atEnd: boolean) => {
+      const say = (el: Element, box: DOMRect, what: string) => {
+        if (box.width <= 1.5 || box.height <= 1.5 || el.closest(".sr-only, [inert]")) return;
+        for (const [side, [left, top, right, bottom]] of Object.entries(bands)) {
+          if (side === "bottom" && !atEnd) continue;
+          const part = [Math.max(box.left, left), Math.max(box.top, top), Math.min(box.right, right), Math.min(box.bottom, bottom)];
+          // Two pixels at least: the browser answers for a point just past the edge of a box that cuts.
+          if (part[2] - part[0] < 2 || part[3] - part[1] < 2) continue;
+          // Only what is seen there: scrolled out of its box, or behind another, it is not.
+          const hit = document.elementFromPoint((part[0] + part[2]) / 2, (part[1] + part[3]) / 2);
+          if (hit && el.contains(hit)) found.add(`${what} under the ${side} edge, ${where}`);
+        }
+      };
+      for (const el of root.querySelectorAll<HTMLElement>(CONTROLS)) {
+        if (!el.checkVisibility({ visibilityProperty: true })) continue;
+        say(el, el.getBoundingClientRect(), `${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") || el.textContent || el.title).trim().slice(0, 30)}"`);
+      }
+      const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+        const around = node.parentElement!;
+        if (!node.textContent!.trim() || around.closest("option, textarea, script, style") || !around.checkVisibility({ visibilityProperty: true })) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const box of range.getClientRects()) say(around, box, `the words "${node.textContent!.trim().slice(0, 30)}"`);
+      }
+    };
+    const boxes = [root, ...root.querySelectorAll<HTMLElement>("*")]
+      .filter((el) => /auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 1);
+    const was = boxes.map((box) => box.scrollTop);
+    const framed = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    look("as it opens", boxes.length === 0);
+    for (const box of boxes) box.scrollTop = Math.min(box.scrollTop + 60, box.scrollHeight);
+    await framed();
+    look("scrolled a little", false);
+    for (const box of boxes) box.scrollTop = box.scrollHeight;
+    await framed();
+    look("at its end", true);
+    boxes.forEach((box, n) => (box.scrollTop = was[n]));
+    return [...found];
+  }, [CONTROLS, edges, within] as const);
 }

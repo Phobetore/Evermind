@@ -13,8 +13,7 @@ export function MobileNav() {
   const bare = useBare(bar, LINKS.map(({ key }) => t(key)).join(" "));
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-700 bg-ink-900 md:hidden"
-      style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-700 bg-ink-900 pr-(--edge-right) pb-(--edge-bottom) pl-(--edge-left) md:hidden"
     >
       <div ref={bar} className="mx-auto flex max-w-md">
         {LINKS.map(({ href, key, icon: Icon, exact }) => {

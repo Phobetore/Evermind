@@ -1064,7 +1064,7 @@ function ChatView({ id }: { id: string }) {
 
   if (lost && !conversation) {
     return (
-      <div className="p-10">
+      <div className="p-10 pt-[calc(2.5rem+var(--edge-top))]">
         <p className="text-blood">{describeError(lost, t)}</p>
         <Link to="/chat" className="btn btn-ghost mt-4">
           <ArrowLeft className="h-4 w-4" /> {t("nav.conversations")}
@@ -1073,7 +1073,7 @@ function ChatView({ id }: { id: string }) {
     );
   }
   if (!conversation?.character) {
-    return <PageWait words={t("chat.openingScene")} />;
+    return <div className="pt-(--edge-top)"><PageWait words={t("chat.openingScene")} /></div>;
   }
 
   const character = conversation.character;
@@ -1193,8 +1193,8 @@ function ChatView({ id }: { id: string }) {
             into the story's menu, and under 320px the portrait goes too (the panel opens the card in
             short then) and the sides narrow. Narrower than the buttons
             alone (a page zoomed to 200 %), those on the right go to a line of their own. Over the story,
-            for its menu to open over it. */}
-        <header className="relative z-20 flex flex-wrap items-center gap-[12px] border-b border-ink-700 bg-ink-900 px-[16px] py-3 pointer-coarse:py-[13px] md:bg-ink-900/80 md:backdrop-blur @max-[480px]/column:gap-[4px] @max-[480px]/column:px-[12px] @max-[320px]/column:px-[8px]">
+            for its menu to open over it, and up behind a phone's status bar. */}
+        <header className="relative z-20 flex flex-wrap items-center gap-[12px] border-b border-ink-700 bg-ink-900 px-[16px] pt-[calc(0.75rem+var(--edge-top))] pb-3 pointer-coarse:pt-[calc(13px+var(--edge-top))] pointer-coarse:pb-[13px] md:bg-ink-900/80 md:backdrop-blur @max-[480px]/column:gap-[4px] @max-[480px]/column:px-[12px] @max-[320px]/column:px-[8px]">
           <Link
             to="/chat"
             // Over the header's padding on a touch screen; the title below the name needs 14px beyond it, hence 13px there.

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { eachScreen, labelsThatPress, tooSmall, type Made } from "../e2e/phone";
+import { eachScreen, labelsThatPress, tooSmall, underTheEdges, type Made } from "../e2e/phone";
 import { conversationWith, open, seed, spent, withPortrait } from "./fixtures";
 
 /** The narrowest frame the platform gives an app on a phone. */
@@ -131,3 +131,26 @@ test.describe("under a finger", () => {
     });
   }
 });
+
+// The platform's mobile shell gives the app the whole screen, and says what its edges take in variables of
+// its own, on the page: a phone held upright, then on its side.
+for (const [held, size, edges] of [
+  ["upright", { width: 390, height: 844 }, { top: 47, right: 0, bottom: 34, left: 0 }],
+  ["on its side", { width: 844, height: 390 }, { top: 0, right: 47, bottom: 21, left: 47 }],
+] as const) {
+  test(`nothing is drawn under the edges of a phone held ${held}`, async ({ page, hasTouch }) => {
+    test.skip(!hasTouch, "a phone is what has edges");
+    test.slow();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const made = await played(page);
+    await page.setViewportSize(size);
+    await page.addInitScript((edges) => document.addEventListener("DOMContentLoaded", () => {
+      for (const [side, px] of Object.entries(edges)) document.documentElement.style.setProperty(`--anna-safe-area-${side}`, `${px}px`);
+    }), edges);
+    const found: string[] = [];
+    await eachScreen(page, made, async (screen, within) => {
+      found.push(...(await underTheEdges(page, edges, within)).map((one) => `${screen}: ${one}`));
+    });
+    expect(found).toEqual([]);
+  });
+}

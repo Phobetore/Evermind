@@ -82,7 +82,7 @@ export function LoginPage() {
         }}
       />
 
-      <div className="relative flex min-h-full items-center justify-center px-[min(1.5rem,24px)] py-8">
+      <div className="relative flex min-h-full items-center justify-center pt-[calc(2rem+var(--edge-top))] pr-[calc(min(1.5rem,24px)+var(--edge-right))] pb-[calc(2rem+var(--edge-bottom))] pl-[calc(min(1.5rem,24px)+var(--edge-left))]">
         <div className="w-full max-w-sm animate-rise">
           <div className="mb-9 flex flex-col items-center text-center">
             {/* Turning while the password is checked: the one moment the whole page is Evermind waiting on itself. */}
