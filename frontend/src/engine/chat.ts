@@ -1118,18 +1118,32 @@ const INLINE_SPACES_AT_START = /^[ \t\u00a0\u202f]+/;
 const ENDED_SENTENCE = /([.!?…]+)(?:[”")\]]|[ \u00a0\u202f]?»)*(?=[ \t\u00a0\u202f]|$)/g;
 // What a text ends on when its sentence is over, or gives way to what is said.
 const SENTENCE_OVER = new Set([...".!?…:»”\""]);
+// How an ellipsis ends.
+const PAUSES = /(?:…|\.\.)$/;
+// The first letter of what goes on with a sentence, and the mark that joins it to the word before.
+const WORD_NEXT = /^[ \t\u00a0\u202f,.…]*(['’-]?)([\p{L}\p{N}])/u;
 // How far an action may run: its line, and those after it while they begin with a word.
 const ACTION_LINES = /^[^\n]*(?:\n[\p{L}\p{N}][^\n]*)*/u;
 
+/** Whether the sentence `typed` stops in is over before what comes next, a `small` letter or not: an
+ *  ellipsis before one is a pause in it. */
+function isOver(typed: string, small: boolean): boolean {
+  const text = pyRstrip(typed);
+  return SENTENCE_OVER.has(text.slice(-1)) && !(small && PAUSES.test(text));
+}
+
 /** Whether `rest`, what follows a mark put right after `typed`, goes on with its sentence: a small
  *  letter, past a comma or an ellipsis, where the sentence was not over. */
-const goesOn = (typed: string, rest: string): boolean =>
-  /^[ \t\u00a0\u202f,.…]*\p{Ll}/u.test(rest) && !SENTENCE_OVER.has(pyRstrip(typed).slice(-1));
+const goesOn = (typed: string, rest: string): boolean => /^[ \t\u00a0\u202f,.…]*\p{Ll}/u.test(rest) && !isOver(typed, true);
 
 /** Whether `said`, with no mark before it, goes on with the sentence `typed` stops in: a word,
- *  capital or not, as nothing says the action ended. */
-const completes = (typed: string, said: string): boolean =>
-  /^[ \t\u00a0\u202f,.…]*[\p{L}\p{N}]/u.test(said) && !SENTENCE_OVER.has(pyRstrip(typed).slice(-1));
+ *  capital or not, as nothing says the action ended, or the end of one ("'s", "-t-elle"). */
+function completes(typed: string, said: string): boolean {
+  const word = WORD_NEXT.exec(said);
+  if (word === null) return false;
+  const small = /\p{Ll}/u.test(word[2]);
+  return (small || !word[1]) && !isOver(typed, small);
+}
 
 /** Whether the last mark of a text opens an action that runs to its end. A list's bullet, the marks
  *  between two scenes, a product ("3*4"), a mark escaped or one that closes open none, and an action
@@ -1150,9 +1164,15 @@ function stopsInAnAction(text: string): boolean {
 function sentenceEnd(line: string): number | null {
   for (const ended of line.matchAll(ENDED_SENTENCE)) {
     const end = ended.index + ended[0].length;
-    if (!/(?:…|\.\.)$/.test(ended[1]) || !/^[ \t\u00a0\u202f]*\p{Ll}/u.test(line.slice(end))) return end;
+    if (!PAUSES.test(ended[1]) || !/^[ \t\u00a0\u202f]*\p{Ll}/u.test(line.slice(end))) return end;
   }
   return null;
+}
+
+/** Whether a text stops before its first sentence ends. */
+function stopsShort(text: string): boolean {
+  const line = text.split("\n", 1)[0];
+  return sentenceEnd(line) === null && !pyStrip(text.slice(line.length));
 }
 
 /** What goes on with an action, closed: where it already is, further on in its lines, or else after
@@ -1166,23 +1186,40 @@ function closedAfterItsSentence(rest: string, staysOpen: boolean): string | null
   const ended = sentenceEnd(line);
   const end = ended ?? pyRstrip(line).length;
   if (mark !== -1 && mark < end) return null;
-  if (staysOpen && ended === null && !pyStrip(rest.slice(line.length))) return rest;
+  if (staysOpen && stopsShort(rest)) return rest;
   return `${rest.slice(0, end)}*${rest.slice(end)}`;
 }
 
+/** What comes, past `lead`, after an action open where `typed` stops, with no mark of that action's
+ *  before it. Gone on with, the action is closed as `closedAfterItsSentence` says. Left, for a speech,
+ *  a sentence or a paragraph of its own, it is over where `typed` stops, unless a mark closes it
+ *  further on. */
+function withNoMark(typed: string, lead: string, said: string, reply: boolean): string {
+  const apart = lead.includes("\n\n");
+  if (!apart && completes(typed, said)) return lead + (closedAfterItsSentence(said, reply) ?? said);
+  const added = lead + said;
+  const lines = ACTION_LINES.exec(added)![0];
+  const mark = lines.indexOf("*");
+  if (mark !== -1 && closesHere(lines, mark)) return added;
+  // No word for a mark to close against.
+  if (A_SPACE.test(typed.slice(-1)) || typed.endsWith("*")) return added;
+  return reply && !apart && WORD_NEXT.test(said) && stopsShort(said) ? added : `*${added}`;
+}
+
 /** What is added to an action `typed` leaves open, the mark it begins with put right, and the action
- *  closed when it is gone on with and never closed. A `reply` may be asked for more: one that stops
- *  before its sentence ends leaves the action open for it. */
+ *  closed when it never is. A `reply` may be asked for more: one that stops before its sentence ends
+ *  leaves the action open for it. */
 function inTheAction(typed: string, joined: string, reply = false): string {
   const afterMark = typed.endsWith("*");
   // It opens the words added, and goes against them.
   const added = afterMark ? joined.replace(INLINE_SPACES_AT_START, "") : joined;
   const said = pyLstrip(added);
   const lead = added.slice(0, added.length - said.length);
-  if (!lead.includes("\n\n") && completes(typed, said)) {
-    return stopsInAnAction(typed) ? lead + (closedAfterItsSentence(said, reply) ?? said) : added;
-  }
-  if (!said.startsWith("*") || said.startsWith("**") || lead.includes("\n\n")) return added;
+  const [marked, apart] = [said.startsWith("*"), lead.includes("\n\n")];
+  if (said && (!marked || (apart && reply))) return stopsInAnAction(typed) ? withNoMark(typed, lead, said, reply) : added;
+  if (!said || said.startsWith("**") || apart) return added;
+  // The mark it stops on, said again: it opens one.
+  if (afterMark && stopsInAnAction(typed)) return inTheAction(typed, said.slice(1), reply);
   const opens = /^\*[\p{L}\p{N}]/u.test(said);
   // An item of a list.
   if (!opens && lead.includes("\n")) return added;
@@ -1216,9 +1253,9 @@ export function joinReply(existing: string, body: string): string {
 }
 
 // How a text may go on, one for each way an action may then be closed: no further, which reads as a
-// capital after it does; by a small word; by a mark that closes it; by one that opens another first,
-// in the word it stops in or after a small one.
-const WAYS_ON = ["", " a", "a*", "a *a", " a *a"];
+// capital after it does; by a small word; by a mark that closes it; by one that opens another, in the
+// word it stops in, after a small one, or after its sentence.
+const WAYS_ON = ["", " a", "a*", "a *a", " a *a", "a. *a"];
 
 /** The longest start these texts have in common. */
 function commonStart([first, ...others]: string[]): string {
@@ -1232,7 +1269,7 @@ function commonStart([first, ...others]: string[]): string {
  *  nothing that would go back. Where an action is closed is told by the marks after its sentence, and
  *  whether a mark closes the one a repeat was opened with, by what follows it. */
 export function replySoFar(existing: string, body: string): string {
-  const closers = (echoEnd(existing, body)?.opened ?? []).map((mark) => `a${ECHO_CLOSER.get(mark)}`);
+  const closers = (echoEnd(existing, body)?.opened ?? []).map((mark) => `${ECHO_CLOSER.get(mark)}a`);
   const ways = [...(stopsInAnAction(existing) ? WAYS_ON : [""]), ...closers];
   return commonStart(ways.map((more) => joinReply(existing, body + more)));
 }
