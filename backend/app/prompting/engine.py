@@ -11,7 +11,6 @@ import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import lru_cache
-from os.path import commonprefix
 
 from . import ways
 from .defaults import DEFAULT_RP_RULES, SCENARIO_RP_RULES
@@ -829,13 +828,20 @@ def _opened(marks: str, reply: str, before: str) -> str:
                    if mark in _ECHO_CLOSER and mark not in own and not _left_open(reply, mark))
 
 
+@lru_cache(maxsize=16)
+def _reply_end(existing: str) -> tuple[str, str]:
+    """A reply whole and its last ``_ECHO_WINDOW`` characters, each squeezed. Read once for each
+    text: more of a reply asks for it again at every piece."""
+    head = existing.rstrip()
+    return _squeezed(head)[0], _squeezed(head[-_ECHO_WINDOW:])[0]
+
+
 def _echo_end(existing: str, body: str) -> tuple[int, str] | None:
     """Where in ``body`` what comes after the reply begins, when ``body`` first says again the
     reply's end, or the whole reply from its start, and the marks it opened before saying it;
     None when it does not."""
     head = existing.rstrip()
-    whole, _ = _squeezed(head)
-    tail, _ = _squeezed(head[-_ECHO_WINDOW:])
+    whole, tail = _reply_end(existing)
     said, ends = _squeezed(body)
     lead = _lead(said)
     marks, said = said[:lead], said[lead:]
@@ -1008,6 +1014,15 @@ def join_reply(existing: str, body: str) -> str:
 _WAYS_ON = ("", " a", "a*", "a *a")
 
 
+def _common_start(texts: list[str]) -> str:
+    """The longest start these texts have in common: that of the first and the last in order."""
+    first, last = min(texts), max(texts)
+    end = 0
+    while end < len(first) and first[end] == last[end]:
+        end += 1
+    return first[:end]
+
+
 def reply_so_far(existing: str, body: str) -> str:
     """What is sure of ``join_reply`` while more of ``body`` may come, once it is known what it
     says again (``continuation_settled``). Where an action is closed is told by the marks after its
@@ -1015,15 +1030,13 @@ def reply_so_far(existing: str, body: str) -> str:
     shown nothing that would go back."""
     if not _stops_in_an_action(existing):
         return join_continuation(existing, body)
-    return commonprefix([join_reply(existing, body + more) for more in _WAYS_ON])
+    return _common_start([join_reply(existing, body + more) for more in _WAYS_ON])
 
 
 def continuation_settled(existing: str, body: str) -> bool:
     """Whether more of a continuation that begins with ``body`` could change what
     ``join_continuation`` leaves out of it: until then, what it adds to the reply is not known."""
-    head = existing.rstrip()
-    whole, _ = _squeezed(head)
-    tail, _ = _squeezed(head[-_ECHO_WINDOW:])
+    whole, tail = _reply_end(existing)
     said, _ = _squeezed(body)
     said = said[_lead(said):]
     if whole.startswith(said):
