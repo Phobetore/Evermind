@@ -14,6 +14,15 @@ type Field = HTMLInputElement | HTMLTextAreaElement;
 const isTyped = (el: Element | null): el is Field =>
   !!el && (el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && !NOT_TYPED.test((el as HTMLInputElement).type)));
 
+let inPlace = false;
+/** Puts the focus in a field that stays where it is, for a page that has something to be read above it. */
+export function focusInPlace(field: HTMLElement): void {
+  // Heard while it is given.
+  inPlace = true;
+  field.focus({ preventScroll: true });
+  inPlace = false;
+}
+
 /** One listener for the whole page, whatever it draws later; the function that stops it. */
 export function keepFieldInSight(page: Document = document): () => void {
   let waiting: ReturnType<typeof setTimeout>[] = [];
@@ -24,7 +33,7 @@ export function keepFieldInSight(page: Document = document): () => void {
   const touched = (event: FocusEvent) => {
     forget();
     const field = event.target as Element | null;
-    if (!isTyped(field) || !matchMedia("(pointer: coarse)").matches) return;
+    if (inPlace || !isTyped(field) || !matchMedia("(pointer: coarse)").matches) return;
     waiting = KEYBOARD_UP_MS.map((after) => setTimeout(() => {
       if (page.activeElement !== field) return;
       // The box a message is typed in, with the row under it: how the reply is written is read there.

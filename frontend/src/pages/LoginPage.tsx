@@ -4,6 +4,7 @@ import { data } from "@/data";
 import { DataError } from "@/data/errors";
 import { useT } from "@/i18n/useT";
 import { describeError } from "@/lib/errors";
+import { focusInPlace } from "@/lib/fieldInSight";
 import { KeyRound, Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router";
@@ -37,7 +38,8 @@ export function LoginPage() {
   useEffect(() => {
     // Below the sentence that says why, the field takes the focus where it is: brought into sight, on
     // a small screen with very large text it would scroll the start of that sentence off the top.
-    field.current?.focus({ preventScroll: ended });
+    if (ended && field.current) focusInPlace(field.current);
+    else field.current?.focus();
   }, [ended]);
 
   // Nothing to unlock: no password is set, or this device is already in.

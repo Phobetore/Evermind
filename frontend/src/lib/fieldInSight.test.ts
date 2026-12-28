@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { keepFieldInSight } from "./fieldInSight";
+import { focusInPlace, keepFieldInSight } from "./fieldInSight";
 
 // What a phone does cannot be had here: the page is a stand-in, and the rules are when the ask is made
 // and of what. That it brings the field out from under the keyboard is e2e/keyboard-open.spec.ts's.
@@ -82,6 +82,19 @@ test.each([
   focus(target);
   vi.advanceTimersByTime(1_000);
   expect(asked).toEqual([]);
+});
+
+test("a field the page takes the focus to without moving stays where it is, until it is touched", () => {
+  const { focus } = pageOf();
+  const password = field("password", "INPUT", "password");
+  const how: unknown[] = [];
+  focusInPlace({ focus: (options: unknown) => (how.push(options), focus(password)) } as unknown as HTMLElement);
+  vi.advanceTimersByTime(1_000);
+  expect(how, "the browser is asked not to move either").toEqual([{ preventScroll: true }]);
+  expect(asked).toEqual([]);
+  focus(password);
+  vi.advanceTimersByTime(1_000);
+  expect(asked).toHaveLength(2);
 });
 
 test("it hears nothing more once it is stopped, what it was about to ask included", () => {
