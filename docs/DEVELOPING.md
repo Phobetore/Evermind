@@ -201,6 +201,13 @@ the head of its reply, and no reply keeps it, that a reply follows the line it a
 and leaves no message before it waiting, that the list counts the facts each
 conversation's panel shows, that a search finds what the stories say, that a
 card is found by the file it was read from, and that a stop is never refused for a race.
+Three things of a turn are let through. A window may take a turn over some fifteen seconds
+before the minute is up, as it knows the host's time within half the time it took to
+measure it (`CLOCK_RTT_MAX_MS`). A reply that stops on the first letters of the
+character's name keeps them, in an action too. And a reply rewritten by hand while more of
+it came may hold a lone asterisk between the two, where the model closed at once an action
+the person had taken away.
+
 It checks too that each call to a model leaves one line of Spending, ended once, with
 the sums that go with it. A call can be left without one, as when its page closed before
 it could write it: the storm works out why for that call, or fails, and
@@ -871,13 +878,15 @@ A reply cut at its ceiling or by the person often stops inside an action (`*She 
 and`). A model asked for more of it opens the action again, closes it where the reply stopped, or goes
 on with no mark and never closes it. `join_reply` keeps it in one piece, by the rules the pen follows
 for an action typed and left open (`join_pen`): it is closed where the model closes it further on, or
-else after its first sentence, which an ellipsis before a small letter does not end. Gone on with and
-never closed, it is closed only where an action was open: a list's bullets, `***` between two scenes,
-`3*4`, an action closed a paragraph after it was opened or a speech on a line of its own get no mark,
-and a reply that ends on one of them is joined as it was. The two differ where the text stops before
-its sentence ends: the pen's words are a message to send, and the action is closed there; more of a
-reply may be asked for, and it stays open for another Continue to go on with it. And an action opened
-again or closed too early may be closed on a later line in a reply, only on its own in the pen's.
+else after its first sentence, which an ellipsis before a small letter does not end. Left with no mark,
+for a speech, a sentence or a paragraph of its own, it is closed against the reply's last word. Only an
+action that was open is: a list's bullets, `***` between two scenes, `3*4`, an action closed a
+paragraph after it was opened or a speech on a line of its own get no mark, and a reply that ends on
+one of them is joined as it was. The mark a reply stopped on, said again, opens that one action. The
+two differ where the text stops before its sentence ends: the pen's words are a message to send, and
+the action is closed there; more of a reply may be asked for, and it stays open for another Continue to
+go on with it. A reply the person rewrites in another window of the browser edition while more of it
+comes is given what came as it goes with their words: an action they took away is gone on with no more.
 
 Where an action closes is told by what comes after its sentence, so a page is shown only what no next
 word can change (`reply_so_far`, what every way the text may go on has in common): nothing shown goes
