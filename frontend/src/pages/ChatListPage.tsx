@@ -1,6 +1,7 @@
 import { CardSummary } from "@/components/chat/CardSummary";
 import { ConversationTitle } from "@/components/chat/ConversationTitle";
 import { Avatar } from "@/components/ui/Avatar";
+import { CLEAR_OF_IT, ClearSearch } from "@/components/ui/ClearSearch";
 import { useConfirm } from "@/components/ui/Confirm";
 import { keptOnDelete } from "@/components/spending/keptOnDelete";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -17,6 +18,7 @@ import { keptByThePage } from "@/lib/spending";
 import { onTaken, taking } from "@/lib/taking";
 import { isolated, smallPortrait, timeAgo } from "@/lib/utils";
 import type { Conversation, ConversationFound, Persona } from "@/types";
+import { clsx } from "clsx";
 import { BookOpenText, GitBranch, MessagesSquare, Pencil, PenLine, Search, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
@@ -201,11 +203,12 @@ export function ChatListPage() {
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t("chatList.searchPlaceholder")}
             aria-label={t("chatList.searchPlaceholder")}
-            className="field pl-[min(2.25rem,36px)] pr-[min(0.85rem,14px)]"
+            className={clsx("field pl-[min(2.25rem,36px)] pr-[min(0.85rem,14px)]", query && CLEAR_OF_IT)}
             enterKeyHint="search"
             autoComplete="off"
             spellCheck={false}
           />
+          <ClearSearch value={query} onClear={() => setQuery("")} />
         </div>
       )}
       {failure ? (
@@ -289,7 +292,9 @@ export function ChatListPage() {
                 </div>
                 {renamingId === convo.id ? (
                   <input
-                    className="field mt-0.5 !min-h-0 !w-full !rounded-md !px-1.5 !py-0.5 text-sm"
+                    // As high as a finger needs on a touch screen, its text at the size where an iPhone does
+                    // not zoom into it.
+                    className="field mt-0.5 !w-full !rounded-md !px-1.5 !py-0.5 text-sm not-pointer-coarse:!min-h-0 pointer-coarse:text-[max(16px,0.875rem)]"
                     value={renameDraft}
                     maxLength={TITLE_MAX}
                     autoFocus

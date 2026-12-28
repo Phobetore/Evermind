@@ -1216,10 +1216,14 @@ function ChatView({ id }: { id: string }) {
           </button>
           {/* Whatever room the buttons leave, and none asked for: a long name never sends them to another line. */}
           <div className="min-w-0 flex-[1_1_0%]">
-            <h1 className="truncate font-display font-semibold leading-tight">{character.name}</h1>
+            {/* While the title is typed on a touch screen, the name leaves it its line: the box is as high
+                as a finger needs, and the header no higher for it. */}
+            <h1 className={clsx("truncate font-display font-semibold leading-tight", titleDraft !== null && "pointer-coarse:sr-only")}>
+              {character.name}
+            </h1>
             {titleDraft !== null ? (
               <input
-                className="field !min-h-0 !w-64 !max-w-full !rounded-md !px-1.5 !py-0 text-xs"
+                className="field !w-64 !max-w-full !rounded-md !px-1.5 !py-0 text-xs not-pointer-coarse:!min-h-0 pointer-coarse:-my-1 pointer-coarse:text-[16px]"
                 value={titleDraft}
                 maxLength={TITLE_MAX}
                 autoFocus

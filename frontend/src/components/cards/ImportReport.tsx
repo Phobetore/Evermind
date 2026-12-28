@@ -123,7 +123,7 @@ export function ImportReport({
                 setSaved(false);
               }}
               className={clsx(
-                "flex max-w-full flex-1 flex-wrap items-center justify-center gap-x-2 rounded-xl border py-2 text-sm font-medium transition-colors",
+                "flex max-w-full flex-1 flex-wrap items-center justify-center gap-x-2 rounded-xl border py-2 text-sm font-medium transition-colors pointer-coarse:min-h-11",
                 kind === value
                   ? value === "scenario"
                     ? "border-arcane-500/60 bg-arcane-glow text-arcane-300"

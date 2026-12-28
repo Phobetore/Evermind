@@ -56,7 +56,8 @@ export function AlternateGreetings({ greetings, onChange }: {
             />
             <button
               type="button"
-              className="self-start rounded-lg p-2 text-mist-dim hover:bg-ink-800 hover:text-blood"
+              // On a touch screen, a thumb's 44px around the same cross, in the place it had.
+              className="self-start rounded-lg p-2 text-mist-dim hover:bg-ink-800 hover:text-blood pointer-coarse:-m-1.5 pointer-coarse:p-3.5"
               onClick={() => {
                 next.current = { at: i - 1, added: false };
                 onChange(greetings.filter((_, j) => j !== i));

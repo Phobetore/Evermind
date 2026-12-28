@@ -1,3 +1,4 @@
+import { CLEAR_OF_IT, ClearSearch } from "@/components/ui/ClearSearch";
 import { Tag } from "@/components/ui/Tag";
 import { useI18n } from "@/i18n/I18nProvider";
 import {
@@ -290,7 +291,7 @@ export function ModelPickList({
               enterKeyHint="search"
               autoComplete="off"
               spellCheck={false}
-              className={clsx("field", focused && list && "pr-16")}
+              className={clsx("field", focused && list ? clsx("pr-16", query && "pointer-coarse:pr-[96px]") : query && CLEAR_OF_IT)}
               placeholder={t("ai.list.search")}
               value={query}
               onChange={(e) => changeQuery(e.target.value)}
@@ -312,8 +313,12 @@ export function ModelPickList({
                 if (e.key === "Enter") e.currentTarget.blur();
               }}
             />
+            <ClearSearch value={query} onClear={() => changeQuery("")} />
             {focused && list && (
-              <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-mist" aria-hidden>
+              <span
+                className={clsx("pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-mist", query && "pointer-coarse:right-[44px]")}
+                aria-hidden
+              >
                 {view.listed.length.toLocaleString(locale)}
               </span>
             )}

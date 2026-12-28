@@ -46,7 +46,7 @@ export function TagInput({
     // Rows of tags are further apart on a touch screen, so that the 44px
     // reachable area of one tag's remove button does not meet the next row's.
     <div
-      className="field flex flex-wrap items-center gap-1.5 px-[min(0.85rem,13.6px)] py-2 pointer-coarse:gap-y-6"
+      className="field flex flex-wrap items-center gap-1.5 px-[min(0.85rem,13.6px)] py-2 pointer-coarse:gap-y-7"
       // The box is what is seen, so the box is what is touched, not only the
       // line of text inside it.
       onClick={(e) => e.target === e.currentTarget && e.currentTarget.querySelector("input")?.focus()}

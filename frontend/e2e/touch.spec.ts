@@ -261,6 +261,29 @@ test.describe("on a touch screen", () => {
     }
   });
 
+  test("what empties a search answers a finger, and the next words are typed in the same field", async ({ page, request }) => {
+    const convo = await conversationWithReply(request);
+    const empty = page.getByRole("button", { name: t("common.clearSearch"), exact: true });
+    const field = page.getByRole("searchbox");
+    const emptied = async (where: string) => {
+      await expect(empty, `${where}: nothing to empty yet`).toHaveCount(0);
+      await field.fill("the lamp");
+      await expectReachable(empty, `what empties ${where}`);
+      const [cross, box] = [(await empty.boundingBox())!, (await field.boundingBox())!];
+      expect(cross.x + cross.width, `${where}: out of its field`).toBeLessThanOrEqual(box.x + box.width + 0.5);
+      await page.touchscreen.tap(cross.x + 6, cross.y + cross.height / 2);
+      await expect(field).toHaveValue("");
+      await expect(field).toBeFocused();
+    };
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto("/#/chat");
+    await emptied("the search of the list");
+    await messagesIn(page, convo.id);
+    await page.getByRole("button", { name: t("chat.browse"), exact: true }).click();
+    await page.getByRole("button", { name: t("chat.search.open"), exact: true }).click();
+    await emptied("the search in a story");
+  });
+
   // The box of tags is several controls, a button in each tag before the line typed in.
   test("a touch on the word Tags, or in the empty part of its box, takes no tag away", async ({ page, request }) => {
     const card = await makeCharacter(request, { tags: ["sea", "night"] });
@@ -388,6 +411,21 @@ test.describe("with a mouse", () => {
     await expect(start).toHaveCSS("opacity", "0");
     await start.locator("xpath=ancestor::a[1]").hover();
     await expect(start).toHaveCSS("opacity", "1");
+
+    // What a finger is given room for, a mouse is not: the browser's own cross in a search, the buttons,
+    // the sliders and the box a conversation is renamed in at the size they had.
+    const high = async (one: Locator) => (await one.boundingBox())!.height;
+    await page.goto("/#/chat");
+    await page.getByRole("searchbox").fill("e");
+    await expect(page.getByRole("button", { name: t("common.clearSearch"), exact: true })).toHaveCount(0);
+    await page.getByRole("searchbox").fill("");
+    await page.locator("a.group").first().hover();
+    await page.locator("a.group").first().getByRole("button", { name: t("chatList.renameLabel"), exact: true }).click();
+    expect(await high(page.locator("a.group input")), "the box to rename in").toBeLessThan(30);
+    await page.goto("/#/settings");
+    for (const slider of await page.getByRole("slider").all()) expect(await high(slider), "a slider").toBeLessThan(20);
+    await page.goto("/#/characters/new");
+    expect(await high(page.getByRole("button", { name: t("lorebook.addEntryButton"), exact: true })), "a small button").toBeLessThan(34);
 
     // A narrow window is not a touch screen: the fields keep their size.
     await page.setViewportSize({ width: 600, height: 800 });

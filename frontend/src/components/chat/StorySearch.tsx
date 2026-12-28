@@ -1,6 +1,8 @@
+import { CLEAR_OF_IT, ClearSearch } from "@/components/ui/ClearSearch";
 import { fold } from "@/engine";
 import { useT } from "@/i18n/useT";
 import type { Message } from "@/types";
+import { clsx } from "clsx";
 import { ChevronDown, ChevronUp, X } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 
@@ -36,6 +38,11 @@ export function StorySearch({ messages, square, onFind, onClose }: {
     onFind(among[next]);
   }
 
+  function search(words: string) {
+    setTyped(words);
+    go(0, findsOf(words));
+  }
+
   return (
     <div
       role="search"
@@ -48,26 +55,26 @@ export function StorySearch({ messages, square, onFind, onClose }: {
       }}
     >
       <div className="mx-auto flex max-w-3xl items-center gap-[4px]">
-        <input
-          type="search"
-          autoFocus
-          className="field min-w-0 flex-1 !py-1.5 text-sm"
-          value={typed}
-          onChange={(e) => {
-            setTyped(e.target.value);
-            go(0, findsOf(e.target.value));
-          }}
-          onKeyDown={(e) => {
-            if (e.key !== "Enter") return;
-            e.preventDefault();
-            go(shown + (e.shiftKey ? -1 : 1), finds);
-          }}
-          placeholder={t("chat.search.open")}
-          aria-label={t("chat.search.open")}
-          enterKeyHint="search"
-          autoComplete="off"
-          spellCheck={false}
-        />
+        <div className="relative min-w-0 flex-1">
+          <input
+            type="search"
+            autoFocus
+            className={clsx("field !py-1.5 text-sm", typed && CLEAR_OF_IT)}
+            value={typed}
+            onChange={(e) => search(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter") return;
+              e.preventDefault();
+              go(shown + (e.shiftKey ? -1 : 1), finds);
+            }}
+            placeholder={t("chat.search.open")}
+            aria-label={t("chat.search.open")}
+            enterKeyHint="search"
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <ClearSearch value={typed} onClear={() => search("")} />
+        </div>
         <button className={button} disabled={!finds.length} onClick={() => go(shown - 1, finds)} aria-label={t("chat.search.previous")}>
           <ChevronUp className="size-[20px]" />
         </button>

@@ -179,8 +179,8 @@ input, textarea, select, button {
   line-height: 1.5;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
-/* iOS zooms into any focused input under 16px — never let that happen. */
-@media (max-width: 767px) {
+/* iOS zooms into any focused input under 16px — never let that happen, on an iPad either. */
+@media (max-width: 767px), (pointer: coarse) {
   .field { font-size: 16px; }
 }
 
@@ -212,6 +212,8 @@ input, textarea, select, button {
   /* A text box or a menu is something to hit with a thumb too. Textareas are
      tall already, and the two editors that replace a title in place say so. */
   .field:not(textarea) { min-height: 2.75rem; }
+  /* Some ten pixels across: ClearSearch stands there instead. */
+  input[type="search"]::-webkit-search-cancel-button { display: none; }
   .touch-target:not(.absolute, .fixed, .sticky) { position: relative; }
   .touch-target::after {
     content: "";
@@ -258,8 +260,8 @@ textarea.field { resize: vertical; min-height: 5.5rem; }
   white-space: nowrap;
 }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-/* 0.55rem of padding leaves a 38px target, under what a thumb reliably hits. */
-@media (max-width: 767px) {
+/* 0.55rem of padding leaves a 38px target, under what a thumb reliably hits: on a tablet as on a phone. */
+@media (max-width: 767px), (pointer: coarse) {
   .btn { min-height: 2.75rem; }
 }
 .btn-primary {
@@ -543,6 +545,11 @@ textarea.field { resize: vertical; min-height: 5.5rem; }
 /* The pale tints of a message: today's colour here, a plainer one over a picture. The buttons take
    the colour of their row, so that their own hover colours still win. */
 .msg-actions, .msg-interrupted, .msg-swipes { color: var(--color-mist-dim); }
+/* On a touch screen the row gives back the height its buttons take, and the message's first line comes
+   up under them: over it, they answer to their edge. */
+@media (pointer: coarse) {
+  .msg-actions { position: relative; }
+}
 .over-backdrop :is(.msg-actions, .msg-interrupted, .msg-swipes) { color: var(--color-mist); }
 @media (hover: none) {
   .over-backdrop .msg-actions { opacity: 1; }

@@ -2,6 +2,7 @@ import { WITH_ACTION_MS } from "@/components/chat/ChatToast";
 import type { ConversationBackdrop } from "@/components/chat/useConversationBackdrop";
 import { SpentLine } from "@/components/spending/SpentLine";
 import { Avatar } from "@/components/ui/Avatar";
+import { CLEAR_OF_IT, ClearSearch } from "@/components/ui/ClearSearch";
 import { LoadFailure } from "@/components/ui/LoadFailure";
 import { PlainText } from "@/components/ui/PlainText";
 import { data, DataError } from "@/data";
@@ -993,17 +994,20 @@ export function ChatSidePanel({
         )}
         {searchable && (
           <div data-fact-search className="mb-2">
-            <input
-              type="search"
-              className="field !py-1.5 text-sm"
-              value={factSearch}
-              onChange={(e) => setFactSearch(e.target.value)}
-              placeholder={t("chat.panel.facts.search")}
-              aria-label={t("chat.panel.facts.search")}
-              enterKeyHint="search"
-              autoComplete="off"
-              spellCheck={false}
-            />
+            <div className="relative">
+              <input
+                type="search"
+                className={clsx("field !py-1.5 text-sm", factSearch && CLEAR_OF_IT)}
+                value={factSearch}
+                onChange={(e) => setFactSearch(e.target.value)}
+                placeholder={t("chat.panel.facts.search")}
+                aria-label={t("chat.panel.facts.search")}
+                enterKeyHint="search"
+                autoComplete="off"
+                spellCheck={false}
+              />
+              <ClearSearch value={factSearch} onClear={() => setFactSearch("")} />
+            </div>
             {/* There with the field, so that what comes into it is heard; under it, in view while typing. */}
             <p role="status" className="break-words text-xs text-mist [&:not(:empty)]:mt-1.5">
               {noneHolds && t("chat.panel.facts.noMatch", { text: factSearch.trim() })}
@@ -1199,7 +1203,7 @@ export function ChatSidePanel({
             open={showForgotten}
             onToggle={(e) => setShowForgotten(e.currentTarget.open)}
           >
-            <summary className="cursor-pointer py-2 text-xs text-mist hover:text-parchment pointer-coarse:py-3">
+            <summary className="cursor-pointer py-2 text-xs text-mist hover:text-parchment pointer-coarse:py-3.5">
               {t("chat.panel.facts.forgottenList", { count: forgotten.length })}
             </summary>
             {showForgotten && <ul className="flex flex-col gap-1.5 pb-1.5">

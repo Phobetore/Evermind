@@ -78,10 +78,11 @@ export function CharacterCard({
           }}
           title={character.is_favorite ? t("characters.removeFavoriteTitle") : t("characters.addFavoriteTitle")}
           className={clsx(
-            // Below md, 46px of reachable area around 34px of drawing: the button is the area, and
-            // its circle is drawn inside it, so that nothing of it reaches past its own box. From md
-            // up, the circle alone.
-            "absolute right-1.5 top-1.5 z-10 rounded-full p-1.5 transition-all md:right-3 md:top-3 md:p-0 md:backdrop-blur",
+            // Below md and under a finger, 46px of reachable area around 34px of drawing: the button is
+            // the area, and its circle is drawn inside it, so that nothing of it reaches past its own box.
+            // From md up with a mouse, the circle alone. Under a finger it is over the caption too, which a
+            // long name on a narrow tile brings up to it.
+            "absolute right-1.5 top-1.5 z-10 rounded-full p-1.5 transition-all pointer-coarse:z-20 md:not-pointer-coarse:right-3 md:not-pointer-coarse:top-3 md:not-pointer-coarse:p-0 md:not-pointer-coarse:backdrop-blur",
             character.is_favorite ? "text-ember-400" : "hover-actions text-parchment-dim hover:text-ember-300",
           )}
         >
@@ -90,7 +91,7 @@ export function CharacterCard({
               // Blurred from sm up only, the circle's own blur, which the button takes from md up:
               // on a phone, 300 cards would make 600 blurred layers, over backgrounds nearly opaque
               // all the same.
-              "block rounded-full border p-2 transition-all sm:max-md:backdrop-blur md:p-1.5",
+              "block rounded-full border p-2 transition-all sm:max-md:backdrop-blur md:not-pointer-coarse:p-1.5",
               character.is_favorite ? "border-ember-500/60 bg-ink-950/60" : "border-ink-600/60 bg-ink-950/70",
             )}
           >

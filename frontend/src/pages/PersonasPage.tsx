@@ -189,7 +189,7 @@ function PersonaModal({ persona, onClose }: { persona: Persona | null; onClose: 
           />
         </Field>
 
-        <label className="flex cursor-pointer items-center gap-2.5 text-sm text-parchment-dim">
+        <label className="flex cursor-pointer items-center gap-2.5 text-sm text-parchment-dim pointer-coarse:min-h-11">
           <input
             type="checkbox"
             checked={isDefault}

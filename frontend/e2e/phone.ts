@@ -88,7 +88,7 @@ export async function eachScreen(
   await shown("the title being changed", "header");
   await page.keyboard.press("Escape");
   await press("chat.browse").click();
-  await shown("the story's menu", "header");
+  await shown("the story's menu", "header [id]:has(> button)");
   await press("chat.search.open").click();
   await page.getByRole("searchbox").fill("the");
   await shown("the search in a story", "[role=search]");
@@ -189,14 +189,23 @@ export function tooSmall(page: Page, within?: string): Promise<string[]> {
       drawn.scrollIntoView({ block: "center", inline: "center" });
       const box = drawn.getBoundingClientRect();
       const mine = (x: number, y: number) => pressed(document.elementFromPoint(x, y)) === el;
-      const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
-      const reach = (dx: number, dy: number) => {
-        let at = 0;
-        while (at < 100 && mine(x + dx * (at + 1) * 0.5, y + dy * (at + 1) * 0.5)) at++;
-        return at * 0.5;
+      /** How far it answers each way through a point of it, in all. */
+      const through = (x: number, y: number) => {
+        if (!mine(x, y)) return [0, 0];
+        const reach = (dx: number, dy: number) => {
+          let at = 0;
+          while (at < 100 && mine(x + dx * (at + 1) * 0.5, y + dy * (at + 1) * 0.5)) at++;
+          return at * 0.5;
+        };
+        return [reach(-1, 0) + reach(1, 0), reach(0, -1) + reach(0, 1)];
       };
-      const across = mine(x, y) ? [reach(-1, 0) + reach(1, 0), reach(0, -1) + reach(0, 1)] : [0, 0];
+      const across = through(box.left + box.width / 2, box.top + box.height / 2);
       if (Math.min(...across) >= LEAST) continue;
+      // A row with other controls in it may have one in its middle, and answers beside it.
+      const beside = own.width > 2 * LEAST && own.height > LEAST
+        && [0.1, 0.3, 0.5, 0.7, 0.9].some((fx) => [0.1, 0.3, 0.7, 0.9].some((fy) =>
+          Math.min(...through(box.left + box.width * fx, box.top + box.height * fy)) >= LEAST));
+      if (beside) continue;
       const name = el.getAttribute("aria-label") || (el as HTMLInputElement).labels?.[0]?.textContent || el.textContent
         || el.title || el.getAttribute("placeholder") || el.className;
       found.push(`${el.tagName.toLowerCase()} "${name.trim().replace(/\s+/g, " ").slice(0, 50)}" answers across ${across.join(" x ")}`);

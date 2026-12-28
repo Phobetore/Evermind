@@ -108,7 +108,7 @@ export function DisplayControls(props:
             value={text}
             aria-valuetext={textValue}
             onChange={(e) => setDisplay({ text: Number(e.target.value) / 100 })}
-            className="min-w-0 flex-1 accent-[#e29a3e]"
+            className="min-w-0 flex-1 accent-[#e29a3e] pointer-coarse:h-11"
           />
           <button
             type="button"
@@ -178,7 +178,9 @@ export function DisplayControls(props:
           disabled={shownNothing}
           aria-valuetext={strengthValue}
           onChange={(e) => setStrength(Number(e.target.value) / 100)}
-          className="w-full accent-[#e29a3e] disabled:opacity-40"
+          // On a touch screen as high as a finger needs, over the words above and below it, which nothing
+          // presses: they stay as near as they were.
+          className="w-full accent-[#e29a3e] disabled:opacity-40 pointer-coarse:relative pointer-coarse:-my-2.5 pointer-coarse:h-11"
         />
         <div aria-hidden className="flex justify-between text-xs text-mist-dim">
           <span>{t("display.faint")}</span>
