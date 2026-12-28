@@ -470,9 +470,11 @@ counts for nothing until an hour has gone by. Its page tries an end the storage 
 thirty times, twenty seconds apart, each time once the storage answers one call, and at once
 when it is back on the network or on the screen, writes another line, or reads Spending. A page
 closed before that leaves the line `running`, as does one closed within about five seconds of
-its call's end, or ten more for a reply it stopped while the host has not said what it took; an
-hour on, it counts as stopped: its prompt as it was estimated, and nothing of what was written. A
-link where each call of the storage takes some half a minute keeps no line.
+its call's end, or ten more for a reply it stopped while the host has not said what it took. So does
+a tab that closes just as it took a reply over from another of its window, when the conversation is
+then deleted on a full storage, which refuses the stop a deletion asks for and waits on. An hour on,
+the line counts as stopped: its prompt as it was estimated, and nothing of what was written. A link
+where each call of the storage takes some half a minute keeps no line.
 
 A conversation in sight that nobody touches asks the platform nothing on a timer, where
 the self-hosted page glances at its server every five seconds: each glance would be a

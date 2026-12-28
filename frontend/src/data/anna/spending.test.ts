@@ -1427,6 +1427,60 @@ describe("what a conversation has cost, at the end of a turn", () => {
     expect(await settled(spentOn(id))).toBeNull();
   });
 
+  describe("with a call under way elsewhere that the host never dated, old by this device's clock alone, which is two hours ahead", () => {
+    const line = async (store: FakeStore) => (await linesOf(store))[0];
+    /** A window whose reply is written, its line put down with no date of the host; and one beside it, its clock ahead. */
+    async function undated() {
+      const s = await scene();
+      s.a.before = (call, key) => {
+        if (key === "meta/clock") s.a.host.failNext(call, "transport");
+      };
+      s.store.model.queue("run", words(60));
+      await send(s.a, s.id);
+      await until(async () => (await line(s.store)) !== undefined);
+      expect(await line(s.store)).toMatchObject({ outcome: "running", server_at: null });
+      return { ...s, b: await windowOn(s.store, { skew: 120 * MINUTE }) };
+    }
+
+    test("the total is not held: that call may end after this window last looked, and nothing would say so", async () => {
+      const { store, a, b, id } = await undated();
+      // Its reply is over and its turn let go, its end still on its way to the storage.
+      let land = () => {};
+      const held = new Promise<void>((resolve) => (land = resolve));
+      a.before = (call, key) => {
+        if (key === "meta/clock") a.host.failNext(call, "transport");
+        return call === "set" && key.startsWith("spend/") ? held : undefined;
+      };
+      await until(ended(store, id));
+      await settled(b.data.turns.state(id));
+      expect(await ask(b, id)).toMatchObject({ calls: 1 });
+      expect(await line(store)).toMatchObject({ outcome: "running" });
+      land();
+      await quiet();
+      expect(await line(store)).toMatchObject({ outcome: "whole", cost: PAID });
+      await reply(store, b, id);
+      expect(await carried(b, id)).toBeNull();
+      const spent = await ask(b, id);
+      expect(spent).toMatchObject({ calls: 2, total: 2 * PAID });
+      expect(await truth(store, id)).toEqual(spent);
+    });
+
+    test("it is held again an hour after its key was last written, when it is old whatever the clocks say", async () => {
+      const { store, a, b, id } = await undated();
+      a.host.halt();
+      // Taken over by nobody: its conversation's root names no turn any more.
+      await new FakeHost(store).storage.set({ key: `t/${id}`, value: { turn: null, last: null }, metadata: { run: null } });
+      expect(await ask(b, id)).toMatchObject({ calls: 1 });
+      await reply(store, b, id);
+      expect(await carried(b, id)).toBeNull();
+      await vi.advanceTimersByTimeAsync(61 * MINUTE);
+      await settled(b.data.conversations.get(id));
+      expect(await ask(b, id)).toMatchObject({ calls: 2 });
+      await reply(store, b, id);
+      expect(await carried(b, id)).toMatchObject({ calls: 3 });
+    });
+  });
+
   test("a call an hour asleep, counted as stopped meanwhile, is not counted again as it ends", async () => {
     const { store, a, id } = await scene();
     store.model.queue("stream", words(20, { credits: 0.31 }));
