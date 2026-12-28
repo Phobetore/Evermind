@@ -9,6 +9,7 @@ export function TagInput({
   value,
   onChange,
   placeholder,
+  id,
   ariaLabel,
   typed,
   onTyped,
@@ -17,8 +18,11 @@ export function TagInput({
   value: string[];
   onChange: (tags: string[]) => void;
   placeholder?: string;
-  /** The name of the text box, for a place where no label wraps it: a label around the whole box
-   *  would name the first tag's button instead. */
+  /** The text box's own, for the label that names it (Field's `of`). Never a label around the whole box:
+   *  it would name the first tag's button instead, and press it. */
+  id?: string;
+  /** The name of the text box, for a place where no label does; left out too, what it asks for, which its
+   *  placeholder only says while there is no tag. */
   ariaLabel?: string;
   /** The word in the box, for a form that must read it before it is made a tag. Left out, the box
    *  keeps it itself. */
@@ -68,8 +72,9 @@ export function TagInput({
       ))}
       <input
         ref={inputRef}
+        id={id}
         value={draft}
-        aria-label={ariaLabel}
+        aria-label={id ? undefined : ariaLabel ?? effectivePlaceholder}
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === ",") {

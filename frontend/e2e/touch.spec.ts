@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { chat, conversationWithReply, makeConversation, openPanel, panelOpener, settled, withPortrait } from "./fixtures";
+import { chat, conversationWithReply, makeCharacter, makeConversation, openPanel, panelOpener, settled, t, withPortrait } from "./fixtures";
 import { eachScreen, labelsThatPress, tooSmall, underTheEdges, type Made } from "./phone";
 
 /**
@@ -259,6 +259,32 @@ test.describe("on a touch screen", () => {
       expect(lines.reduce((a, b) => a + b, 0), "the last reply is missing actions").toBe(6);
       expect(lines.filter((n) => n === 1), `an action on a line by itself at ${width}px: ${lines}`).toEqual([]);
     }
+  });
+
+  // The box of tags is several controls, a button in each tag before the line typed in.
+  test("a touch on the word Tags, or in the empty part of its box, takes no tag away", async ({ page, request }) => {
+    const card = await makeCharacter(request, { tags: ["sea", "night"] });
+    await page.goto(`/#/characters/${card.id}/edit`);
+    const group = page.getByRole("group", { name: t("characters.form.tagsLabel"), exact: true });
+    const typed = group.getByRole("textbox", { name: t("characters.form.tagsLabel"), exact: true });
+    const kept = group.getByRole("button", { name: /^Remove/ });
+    await expect(kept).toHaveCount(2);
+    await settled(page, true);
+    await group.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    const word = (await group.getByText(t("characters.form.tagsLabel"), { exact: true }).boundingBox())!;
+    const box = (await group.locator(".field").boundingBox())!;
+    for (const [where, x, y] of [
+      ["the word", word.x + 12, word.y + word.height / 2],
+      ["the box's corner", box.x + box.width - 5, box.y + 5],
+    ] as const) {
+      await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+      await page.touchscreen.tap(x, y);
+      await expect(typed, `${where} does not lead to the line typed in`).toBeFocused();
+      await expect(kept, `${where} took a tag away`).toHaveCount(2);
+    }
+    // And a button named by its tag still takes that one.
+    await group.getByRole("button", { name: "Remove sea", exact: true }).tap();
+    await expect(kept).toHaveCount(1);
   });
 
   test("the header of a conversation, and the list of them, can be hit", async ({ page, request }) => {
