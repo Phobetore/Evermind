@@ -30,7 +30,7 @@ import { CLOCK_JUMP_MS, CLOCK_RTT_MAX_MS } from "../clock";
 import { sizeOf } from "../kv";
 import { cardsThere, linesIn, modelsServed, sinceFromMeta } from "../metaRules";
 import { inForce, type StoredFact } from "../memories";
-import { LEASE_MS, MAINTENANCE_EVERY, MISSES_MOST, passDue } from "../pass";
+import { LEASE_MS, MAINTENANCE_EVERY, MISSES_MOST } from "../pass";
 import { daysAfter, periodOf, summaryOf, totalOf } from "../spendingRules";
 import type { StoredMessage } from "../story";
 import { ALIVE_MS } from "../turnRoot";
@@ -253,6 +253,8 @@ export type Watch = {
   /** How many automatic passes in a row asked the model and failed, by their memory's key, counted from what their
    *  roots showed of them and never read from the count they keep. */
   misses: Map<string, number>;
+  /** The whole replies after which a pass would have left, had its memory not stopped. */
+  stopped: number;
   /** When each run was first named by its root, in the count of calls. */
   claimedAt: Map<string, number>;
   /** Lines a model read that were gone from the story as its reply was kept, with the run's claim
@@ -382,6 +384,11 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
     const was = before?.turn ?? null;
     const last = (value as { last?: { kind?: string } | null } | undefined)?.last;
     const over = was && !turn && last ? store.model.runs.find((r) => r.run_id === was.run_id) : undefined;
+    const memory = `f/${key.slice(2)}`;
+    if (was && !turn && !last && (watch.misses.get(memory) ?? 0) >= MISSES_MOST) {
+      const [read, told] = [store.peek(memory), store.peek(`c/${key.slice(2)}`)] as ({ position?: number; last_position?: number } | undefined)[];
+      if (read?.position === 0 && (told?.last_position ?? 0) >= 2 * MAINTENANCE_EVERY) watch.stopped++;
+    }
     if (over && watch.knows && over.script.pieces.length === 0 && over.script.stop === "maxTokens") {
       // T12: a model known to reason that thought its room away: no Energy lacked, and nobody is told so.
       if (last!.kind === "model_no_credit") watch.violations.push(`T12 ${key.slice(2, 8)} is told that Energy lacks for a reply that was paid for`);
@@ -913,7 +920,7 @@ export type Checked = {
   dear: number;
   /** Replies of a model known to reason told that they only thought. */
   thought: number;
-  /** Conversations whose automatic memory had stopped, with replies enough for a pass that never left. */
+  /** Whole replies after which a pass would have left, had its memory not stopped. */
   stopped: number;
   /** Calls asked of the model that stands in for ours, which the host's list no longer holds. */
   standIn: number;
@@ -970,7 +977,7 @@ export async function storm(
   const faults: string[] = [];
   const watch: Watch = {
     seq: 0, roots: new Map(), replies: new Map(), sessions: new Map(), cancels: new Map(), held: new Set(),
-    knows, thought: 0, violations: [], dead: new Set(), takeovers: 0, heldAtStart: new Map(), leases: new Map(), leased: new Map(), memories: new Map(), misses: new Map(), claimedAt: new Map(), belowRead: [], owners: new Map(), trace: options.trace,
+    knows, thought: 0, violations: [], dead: new Set(), takeovers: 0, heldAtStart: new Map(), leases: new Map(), leased: new Map(), memories: new Map(), misses: new Map(), stopped: 0, claimedAt: new Map(), belowRead: [], owners: new Map(), trace: options.trace,
   };
   /** Passes landed and operations settled, in the order they happened. */
   let events = 0;
@@ -2288,7 +2295,7 @@ async function checkOnce(result: Result, label: string, fail: (s: string) => voi
  *  written after a story its model did not read, and no stop refused for a race. */
 async function checkTurns(
   result: Result, fail: (s: string) => void,
-): Promise<{ repeated: number; echoed: number; named: number; acted: number; stopped: number }> {
+): Promise<{ repeated: number; echoed: number; named: number; acted: number }> {
   const { store, watch } = result;
   const raw = server(store);
   const say = (s: string) => fail(`[turns] ${s}`);
@@ -2505,14 +2512,8 @@ async function checkTurns(
       }
     }
   }
-  // The conversations whose memory stayed stopped with replies enough for a pass.
-  let stopped = 0;
-  for (const [key, misses] of watch.misses) {
-    const [story, memory] = [await w.data.conversations.get(key.slice(2)).catch(() => null), raw.value<{ position: number }>(key)];
-    if (misses >= MISSES_MOST && story && memory && passDue(story.messages!, memory.position, true)) stopped++;
-  }
   await w.kv.idle();
-  return { repeated, echoed, named, acted, stopped };
+  return { repeated, echoed, named, acted };
 }
 
 /** The lines a memory names, in its root and in its slices. */
@@ -2584,7 +2585,7 @@ export async function check(result: Result): Promise<Checked> {
   const books = booksOf(result.store);
   const seen = books.violations.length;
   await checkOnce(result, "first", fail);
-  const { repeated, echoed, named, acted, stopped } = await checkTurns(result, fail);
+  const { repeated, echoed, named, acted } = await checkTurns(result, fail);
   vi.setSystemTime(Date.now() + 25 * HOUR);
   const sweeper = await windowOn(result.store, "sweeper", { skew: 0, link: null, leafMs: 0 });
   await sweeper.sweep.sweep(await sweeper.sweep.serverNow());
@@ -2600,7 +2601,7 @@ export async function check(result: Result): Promise<Checked> {
   return {
     dear: model.runs.filter(isDear).length, thought: result.watch.thought,
     standIn: model.runs.filter((run) => run.model !== DEFAULT_MODEL).length,
-    repeated, echoed, named, acted, stopped, echoesShown: result.echoesShown, owed: result.owed, runs: model.runs.length, takeovers: result.watch.takeovers,
+    repeated, echoed, named, acted, stopped: result.watch.stopped, echoesShown: result.echoesShown, owed: result.owed, runs: model.runs.length, takeovers: result.watch.takeovers,
     passes: model.completions.filter((c) => c.mark?.startsWith("f/")).length, spending,
   };
 }

@@ -43,7 +43,7 @@ afterAll(() => {
     + `${seen.echoed} of more of a reply that first said it again, ${seen.echoesShown} shown to another window as they said it; `
     + `${seen.named} that began with the character's name, ${seen.acted} of more of a reply that went on with its action\n`);
   process.stdout.write(`storm: ${seen.dear} replies refused for their price in the stream and asked no more, ${seen.thought} told that they only thought; `
-    + `${seen.standIn} asked of the model that stands in for one gone from the list; ${seen.stopped} conversations whose memory stayed stopped\n`);
+    + `${seen.standIn} asked of the model that stands in for one gone from the list; ${seen.stopped} that set off no pass of a memory that had stopped\n`);
   process.stdout.write(`storm: ${spending.calls} calls to a model, ${spending.lines} with a line in Spending as the storm settled, for ${spending.energy.toFixed(1)} Energy, `
     + `${spending.cleared} cleared by ${spending.clears} clears, ${spending.full} writes refused by a full storage, ${spending.condensed} condensations, `
     + `${spending.doubles} ended twice at once (${spending.doubleSeeds} seeds); let through: ${told(excused)}\n`);
