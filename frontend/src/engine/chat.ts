@@ -1269,7 +1269,7 @@ function commonStart([first, ...others]: string[]): string {
  *  nothing that would go back. Where an action is closed is told by the marks after its sentence, and
  *  whether a mark closes the one a repeat was opened with, by what follows it. */
 export function replySoFar(existing: string, body: string): string {
-  const closers = (echoEnd(existing, body)?.opened ?? []).map((mark) => `${ECHO_CLOSER.get(mark)}a`);
+  const closers = (echoEnd(existing, body)?.opened ?? []).flatMap((mark) => [`${ECHO_CLOSER.get(mark)}a`, `-${ECHO_CLOSER.get(mark)}a`]);
   const ways = [...(stopsInAnAction(existing) ? WAYS_ON : [""]), ...closers];
   return commonStart(ways.map((more) => joinReply(existing, body + more)));
 }

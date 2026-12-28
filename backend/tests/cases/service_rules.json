@@ -6261,6 +6261,19 @@
    }
   },
   {
+   "fn": "continuation_shown",
+   "name": "a second quote after a repeat is held, as a hyphen after it changes which one closes",
+   "input": {
+    "existing": "Elle attend près de la vieille porte",
+    "raw": "\"*Elle attend près de la vieille porte\"*\"",
+    "sure": false
+   },
+   "expected": {
+    "added": "",
+    "thinking": false
+   }
+  },
+  {
    "fn": "reply_shown",
    "name": "nothing has come yet",
    "input": {

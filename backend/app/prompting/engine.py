@@ -1083,7 +1083,7 @@ def reply_so_far(existing: str, body: str) -> str:
     ways = _WAYS_ON if _stops_in_an_action(existing) else ("",)
     found = _echo_end(existing, body)
     for mark in found[1] if found else "":
-        ways += (_ECHO_CLOSER[mark] + "a",)
+        ways += (f"{_ECHO_CLOSER[mark]}a", f"-{_ECHO_CLOSER[mark]}a")
     return _common_start([join_reply(existing, body + more) for more in ways])
 
 
