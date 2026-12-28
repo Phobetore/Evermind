@@ -339,7 +339,9 @@ before a word was written shows it too. A server sends a model that reasons no c
 call carries one, as the platform weighs a request by the most it may write, one with no ceiling
 by the most its model can, and takes what that costs. A reply has its way's room, or what its
 prompt keeps for it when the way sets none, and, for a model known to reason, what its thinking
-was measured to take, up to what the window leaves; the pen of such a model has a reply's. A card
+was measured to take, up to what the window leaves; the pen of such a model has a reply's. One
+whose thinking filled that room and wrote nothing is given twice as much at the next try, up to
+half the window, or each try would fail and be paid for alike (`thoughtThrough`). A card
 is given what the window leaves such a model, up to the most a plain call may write
 (`COMPLETE_MAX`), and a pass the room of its second ask: either, refused for its price before a
 word, is asked once more in its ordinary room. A reply and the pen are not: they were sent no more

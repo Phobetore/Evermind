@@ -234,6 +234,16 @@ export function thinkingAllowance(model: ModelRow): number {
   return thinking === null ? THINKING_ALLOWANCE : Math.max(THINKING_FLOOR, roundHalfEven(THINKING_HEADROOM * thinking.avg));
 }
 
+/** What a reply that thought through all its room, `room` tokens, and wrote nothing teaches of its model: that its thinking
+ *  takes as much at least, so that the next is given twice that. Without it, a model that thinks for longer than its
+ *  replies showed, or than is guessed of one never measured, is sent the same room at every try, and each is paid for. The
+ *  server sends such a model no ceiling, and has nothing to learn there. Nothing when it is given as much already; what
+ *  whole replies take then brings it back. */
+export function thoughtThrough(model: ModelRow, room: number): Pick<ModelRow, "reply_tokens_avg"> {
+  if (THINKING_HEADROOM * room <= thinkingAllowance(model)) return {};
+  return { reply_tokens_avg: { ...replyAverages(model), thinking: { avg: room, n: 1 } } };
+}
+
 /** What the prompt leaves unused under the window: wider until the model's own count has been
  *  measured, and wider again by what a refusal taught (a share of the window). */
 export function marginFor(model: ModelRow, window: number): number {

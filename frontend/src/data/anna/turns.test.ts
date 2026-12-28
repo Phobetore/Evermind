@@ -498,7 +498,7 @@ ${name.slice(0, 75)}`, `${name.slice(75)}: I take it.`, " More.", " And more."],
     await a.data.turns.start({ conversation_id: id, mode: "regenerate" });
     await until(() => ended(store, id));
     expect((await messagesOf(a, id)).at(-1)!.content).toBe("At last.");
-    expect(store.model.runs.map((run) => run.maxTokens)).toEqual([4096, 4096 + 3072]);
+    expect(store.model.runs.map((run) => run.maxTokens)).toEqual([4096, 8192]);
   });
 
   test("a reply that had begun when the credit ran out keeps its words, and is not asked again", async () => {

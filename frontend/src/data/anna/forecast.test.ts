@@ -148,11 +148,12 @@ describe("a reply", () => {
 
   test("with a long message typed for it is foreseen near what it takes, on a story that begins as on one that fills what is read", async () => {
     const { replyWith } = await import("@/lib/energy");
-    for (const [way, before, tokens] of [["balanced", 3, 1_000], ["maximum", 250, 1_000], ["balanced", 3, 16_000], ["maximum", 250, 16_000]] as const) {
+    for (const [way, before, tokens] of [["balanced", 3, 1_000], ["maximum", 25, 1_000], ["balanced", 3, 16_000], ["maximum", 25, 16_000]] as const) {
       const s = await scene();
       await settled(s.data.conversations.update(s.id, { play_style: way } as never));
       await learned(s, { token_ratio: COUNTED, token_ratio_n: 6, reply_tokens_avg: { medium: { avg: 80, n: 6 }, long: { avg: 80, n: 6 } } });
-      await s.talk(before);
+      // Fifty messages of four hundred tokens are more than is read at once.
+      await s.talk(before, () => words(400));
       const ahead = await s.ahead();
       const typed = words(tokens);
       const said = replyWith(ahead, typed);

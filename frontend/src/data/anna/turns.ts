@@ -29,7 +29,7 @@ import { mono } from "./host";
 import { countedBefore, learn, learnReasons, readLearned, servedBefore, thoughtFirst } from "./hostModel";
 import * as kv from "./kv";
 import { outlook } from "./forecast";
-import { countsOf, replyLesson, type ModelRow } from "./learning";
+import { countsOf, replyLesson, thoughtThrough, type ModelRow } from "./learning";
 import {
   askedBounded, cancelRun, closeSession, HOST_WINDOW, NO_USAGE, openSession, promptTokens, replay, runTurn, STOPPED_FOR_LENGTH, stream,
   type ModelEvent, type PlainCall, type Usage,
@@ -117,8 +117,8 @@ function refusedBy(error: unknown): TurnFailure {
 type Result =
   | { kind: "done"; stop: string | null; usage: Usage; model: string | null }
   /** `atStart`: the host refused the run before saying anything of it. `unread`: what it wrote
-   *  could not be read back. `usage` and `model`: what the host said at an end with no words. */
-  | { kind: "error"; error: DataError; atStart?: true; unread?: true; usage?: Usage; model?: string | null }
+   *  could not be read back. `stop`, `usage` and `model`: what the host said at an end with no words. */
+  | { kind: "error"; error: DataError; atStart?: true; unread?: true; stop?: string | null; usage?: Usage; model?: string | null }
   | { kind: "stopped" };
 
 /** A turn this page leads, while it leads it. */
@@ -615,6 +615,9 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   const thought = T.thinking || (result.kind !== "stopped" && (result.usage?.reasoning ?? 0) > 0)
     || end.failure?.kind === "model_only_thought";
   const lesson = lessonOf;
+  // What that thinking had to itself, when it filled it.
+  const filled = end.failure?.kind === "model_only_thought" && result.kind !== "stopped" && result.stop === STOPPED_FOR_LENGTH ? T.ceiling : null;
+  const reasoned = (current: ModelRow): Partial<ModelRow> => ({ reasons: 1, ...(filled === null ? {} : thoughtThrough(current, filled)) });
   // The model the next turn is built for: the one served, when this reply is kept with its count,
   // which names it. With none kept, or one cut short or stopped for repeating itself, it is the one
   // an earlier reply names, and never the version this one is written over, whose count goes with it.
@@ -623,12 +626,12 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   const taught = Promise.all([
     lesson || thought
       ? learn(served, (current) => {
-        const base = thought ? { ...current, reasons: 1 } : current;
-        return { ...(thought ? { reasons: 1 } : {}), ...(lesson ? lesson(base) : {}) };
+        const showed = thought ? reasoned(current) : {};
+        return { ...showed, ...(lesson ? lesson({ ...current, ...showed }) : {}) };
       })
       : null,
     // Untaught, the next turn would be sent the room the thinking filled.
-    thought && next !== served ? learn(next, () => ({ reasons: 1 })) : null,
+    thought && next !== served ? learn(next, reasoned) : null,
   ]);
   const answering = T.rec.base.answering;
   let answered = true;
@@ -781,7 +784,7 @@ async function consume(T: Leading, events: AsyncGenerator<ModelEvent>, again: Ag
         result = {
           kind: "error", error: event.error, ...(event.atStart ? { atStart: true as const } : {}),
           ...(event.unread ? { unread: true as const } : {}),
-          ...(event.usage ? { usage: event.usage } : {}), ...(event.model ? { model: event.model } : {}),
+          stop: event.stop ?? null, ...(event.usage ? { usage: event.usage } : {}), ...(event.model ? { model: event.model } : {}),
         };
       }
     }

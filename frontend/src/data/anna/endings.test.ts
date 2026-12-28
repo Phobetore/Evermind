@@ -8,10 +8,11 @@ import { translatorFor } from "@/i18n/variant";
 import { estimateTokens } from "@/engine/tokens";
 import { roundHalfEven } from "@/engine/ways";
 import type { Character, Message, TurnState } from "@/types";
+import type { Script } from "./fake/model";
 import { FakeHost, FakeStore, type Call } from "./fake/store";
 import { openWindow } from "./fake/window";
 import { thinkingAllowance, type ModelRow } from "./learning";
-import { DEFAULT_MODEL, HOST_WINDOW } from "./model";
+import { DEFAULT_MODEL, HOST_WINDOW, REPLY_CEILING_MAX } from "./model";
 
 // How a reply ends, what is kept with it and what the page says under it, as this edition writes
 // it; and what the host's counts teach the page of its model.
@@ -489,7 +490,31 @@ describe("what the host counts teaches the page its model", () => {
     }
     expect(await lastOf(a, id)).toMatchObject({ role: "assistant", content: "Fresh bread." });
     // One ask each: the same room again would fail, and be paid for, at every press.
-    expect(store.model.runs.map((run) => run.maxTokens)).toEqual([1024, ROOM_TO_THINK, ROOM_TO_THINK]);
+    expect(store.model.runs.map((run) => run.maxTokens)).toEqual([1024, ROOM_TO_THINK, REPLY_CEILING_MAX]);
+  });
+
+  test.each<[string, object, Script, number[]]>([
+    ["measured, that ran out", { thinking: { avg: 700, n: 5 } }, { pieces: [], stop: "maxTokens", reasons: true }, [1024 + 1400, 1024 + 2 * (1024 + 1400)]],
+    // It had room to spare, and did not use it.
+    ["measured, that ended on its own", { thinking: { avg: 700, n: 5 } },
+      { pieces: [], reasons: true, usage: { prompt: 500, completion: 900, reasoning: 900 }, credits: 0.2 }, [1024 + 1400, 1024 + 1400]],
+    ["never measured, that ran out", {}, { pieces: [], stop: "maxTokens", reasons: true }, [ROOM_TO_THINK, REPLY_CEILING_MAX]],
+    ["that has all the room there is", { thinking: { avg: 6_000, n: 5 } }, { pieces: [], stop: "maxTokens", reasons: true }, [REPLY_CEILING_MAX, REPLY_CEILING_MAX]],
+  ])("a reply of a model known to reason %s, is given twice what it only thought through when it is tried again, at most", async (_, averages, script, ceilings) => {
+    const { store, a, id } = await scene();
+    await server(store).set({ key: `hm/${DEFAULT_MODEL}`, value: { reasons: 1, reply_tokens_avg: { ...averages, long: { avg: 900, n: 4 } } } });
+    store.model.queue("run", script, { pieces: ["Fresh bread."], reasons: true, usage: { prompt: 900, completion: 300 } });
+    await send(a, id, "Hello.");
+    await until(() => ended(store, id));
+    expect((await over(a, id)).outcome).toMatchObject({ kind: "model_only_thought" });
+    await regenerate(a, id);
+    await until(() => ended(store, id));
+    expect((await lastOf(a, id)).content).toBe("Fresh bread.");
+    expect(store.model.runs.map((run) => run.maxTokens)).toEqual(ceilings);
+    const after = await learned(store);
+    expect(after.reply_tokens_avg).toMatchObject({ long: { avg: 900, n: 4 } });
+    // What a whole reply then takes counts for as much as that one, and brings it back fast.
+    if (ceilings[1] > ceilings[0]) expect(thinkingAllowance(after)).toBeLessThan(0.7 * 2 * ceilings[0]);
   });
 
   test("a reply with words whose model the host says reasons teaches it too, and what its thinking took", async () => {
