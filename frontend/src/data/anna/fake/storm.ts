@@ -26,7 +26,7 @@ import { BUILT_IN, stylesOf } from "@/engine/ways";
 import type { Spending, TurnEvent } from "@/types";
 import type { DataSource } from "../../contract";
 import type { CharacterInput, Cut, LoreEntryInput, OriginalCard } from "../../types";
-import { CLOCK_JUMP_MS } from "../clock";
+import { CLOCK_JUMP_MS, CLOCK_RTT_MAX_MS } from "../clock";
 import { sizeOf } from "../kv";
 import { cardsThere, linesIn, modelsServed, sinceFromMeta } from "../metaRules";
 import { inForce, type StoredFact } from "../memories";
@@ -384,9 +384,10 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
         watch.takeovers++;
         // T8: a turn whose page lives and whose root moved less than a minute ago is never taken
         // over by a window on a fast link; a tab of its own window may, once it is under way. A
-        // page knows the server's time within half the time its measure took, and a clock set by
-        // less than the jump rule tells apart: what the minute is judged within.
-        if (turn.window !== was.window && w.fast && !watch.dead.has(was.page) && now - before!.at < ALIVE_MS - CLOCK_JUMP_MS) {
+        // page knows the server's time within half the time its measure took, its attempts and its
+        // waits included, and keeps one that took up to CLOCK_RTT_MAX_MS; and a clock set by less
+        // than the jump rule tells apart: what the minute is judged within.
+        if (turn.window !== was.window && w.fast && !watch.dead.has(was.page) && now - before!.at < ALIVE_MS - CLOCK_RTT_MAX_MS / 2 - CLOCK_JUMP_MS) {
           watch.violations.push(`T8 ${key.slice(2, 8)} taken over by ${w.name} ${now - before!.at} ms after its page wrote it`);
         }
       }
@@ -602,9 +603,14 @@ const headOf = (run: RunRecord): string | null => /^[^:]*:/.exec(run.script.piec
 // The words of an action are of letters nothing else a run writes has.
 const ACTING = "qrstu vwxyz";
 const acts = (r: () => number) => `q${Array.from({ length: 5 + Math.floor(r() * 60) }, () => ACTING[Math.floor(r() * ACTING.length)]).join("")}z`;
-/** An action in one piece, or one a text stops inside, wherever in its sentence, or on the mark that opens it. */
-const ONE_ACTION = /\*[q-z][q-z .]*(?:\*|$)|\*$/g;
-const STOPS_ACTING = / \*(?:q[^*]*)?$/;
+/** An action in one piece, or one a text stops inside, wherever in its sentence, or on the mark that opens it. The
+ *  first letters of the name a model was putting at the head of its words may end it, as they are kept when it
+ *  stops there. */
+const ONE_ACTION = /\*[q-z][q-z .]*(?:[A-Z]\w{0,3} ?)?(?:\*|$)|\*$/g;
+/** A reply that stops inside an action, or on its mark: its own, never that of a line before it. */
+const STOPS_ACTING = / \*(?:q[q-z .]*)?$/;
+/** The mark that closes an action where the reply stopped, alone once the person has rewritten that reply. */
+const CLOSES_NOTHING = / \* (?=q)/;
 
 /** One reply in two stops inside an action. More of one goes on with that action in one of the ways a model
  *  does: opened again, and closed a sentence or two after; closed where the reply stopped and never again; or
@@ -624,8 +630,13 @@ function acting(r: () => number, ask: Ask, script: Script): Script {
 /** Whether a run went on with the action its reply stopped inside: what it wrote before its own mark. */
 const goesOnActing = (run: RunRecord): boolean => /[q-z]/.test(beforeItsMark(run));
 
-/** Whether each action of a text is in one piece, the last one left open where the text stops. */
-const inOnePiece = (text: string): boolean => !text.replace(ONE_ACTION, "").includes("*");
+/** Whether each action of a text is in one piece, the last one left open where the text stops. `rewritten`: the
+ *  person wrote over the reply while a model went on with it, which may have closed an action no longer there. */
+const inOnePiece = (text: string, rewritten: boolean): boolean => !(rewritten ? text.replace(CLOSES_NOTHING, " ") : text).replace(ONE_ACTION, "").includes("*");
+
+/** Whether the reply a run went on with was rewritten by hand since the turn read it, in the count of calls. */
+const wasRewritten = (run: RunRecord, ops: readonly Op[], watch: Watch): boolean =>
+  goesOnActing(run) && ops.some((o) => o.kind === "edit" && o.conv === run.conv && (o.end === null || o.halted ? Infinity : o.end) >= (watch.claimedAt.get(run.run_id) ?? 0));
 
 /** What the host says a turn took: most often the same after its model's call and at its end; sometimes in one of the
  *  two alone, or more at the end. In one seed of three the platform is an older one, whose turns say nothing of it. */
@@ -1095,7 +1106,8 @@ export async function storm(
     if (before !== null && !text.startsWith(before) && !loops(before)) {
       watch.violations.push(`T11 ${w.name} is shown ${JSON.stringify(text.slice(-60))} of ${conv.slice(0, 6)} after ${JSON.stringify(before.slice(-60))}`);
     }
-    if (!inOnePiece(text)) watch.violations.push(`T13 ${w.name} is shown an action in pieces, ${JSON.stringify(text.replace(ONE_ACTION, "").slice(-60))} in ${conv.slice(0, 6)}`);
+    const rewritten = store.model.runs.some((run) => run.conv === conv && wasRewritten(run, ops, watch));
+    if (!inOnePiece(text, rewritten)) watch.violations.push(`T13 ${w.name} is shown an action in pieces, ${JSON.stringify(text.replace(ONE_ACTION, "").slice(-60))} in ${conv.slice(0, 6)}`);
     const turn = watch.roots.get(`t/${conv}`)?.turn;
     for (const run of store.model.runs) {
       const head = run.conv === conv ? headOf(run) : null;
@@ -1617,9 +1629,9 @@ export async function storm(
     slot.op = rec;
     slot.w.haltAt = rng() < HALT ? slot.w.calls + 1 + Math.floor(rng() * 10) : 0;
     // A day goes by before a sweep, now and then: what was left behind is old enough to go. Never
-    // while a reply is written, a call waits to be let through or a link still carries one to a
-    // model: a day would pass inside them.
-    if (rec.kind === "sweep" && rng() < 1 / 3 && store.waiting.length === 0 && !writing() && !asking()) vi.setSystemTime(Date.now() + 25 * HOUR);
+    // while a reply is written, a call waits to be let through, a link still carries one to a
+    // model or a page has yet to write the end of one: a day would pass inside them.
+    if (rec.kind === "sweep" && rng() < 1 / 3 && store.waiting.length === 0 && !writing() && !asking() && !books.writingEnds()) vi.setSystemTime(Date.now() + 25 * HOUR);
     const { w } = slot;
     if (CLEARS.has(rec.kind) && asks() < FULL) w.full = { room: 0 };
     return atWork.run({ writer: w.writer, work: null }, () => runOp(slot, rec)).then(
@@ -2340,7 +2352,8 @@ async function checkTurns(result: Result, fail: (s: string) => void): Promise<{ 
           if (loops(v) || short) say(`R ${where} was stopped for its repeat, and ${short ? "is said cut short" : "keeps it"}`);
           if (!v.startsWith(stopped.sent)) say(`R ${where} does not begin with what a model is sent of it`);
         } else if (run && !short && cutRepeat(run.written) !== null) say(`R ${where} looped, and nothing says it was stopped`);
-        if (!inOnePiece(v)) say(`O ${where} keeps an action in pieces, ${JSON.stringify(v.replace(ONE_ACTION, "").slice(-60))}`);
+        const rewritten = [...v.matchAll(REPLY)].some((found) => runsByMark.has(found[1]) && wasRewritten(runsByMark.get(found[1])!, ops, watch));
+        if (!inOnePiece(v, rewritten)) say(`O ${where} keeps an action in pieces, ${JSON.stringify(v.replace(ONE_ACTION, "").slice(-60))}`);
         for (const found of v.matchAll(REPLY)) {
           const told = runsByMark.get(found[1]);
           if (told && goesOnActing(told)) acted++;
