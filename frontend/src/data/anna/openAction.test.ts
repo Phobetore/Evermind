@@ -178,6 +178,32 @@ describe("more of a reply that stopped inside an action", () => {
     expect(seen.texts.at(-1)).toBe(content);
   });
 
+  // The person rewrites the reply in another window meanwhile: what comes was written for the words before.
+  test.each([
+    ["opened again", '*opens it slowly. She waits.* "Come in."', "He sits.", 'He sits. *opens it slowly. She waits.* "Come in."'],
+    ["never closed", 'opens it slowly. "Come in." *She smiles.*', "He sits.", 'He sits. opens it slowly. "Come in." *She smiles.*'],
+    ["still open once rewritten", '*opens it slowly.* "Come in."', "*He walks to the gate and", '*He walks to the gate and opens it slowly.* "Come in."'],
+    ["said again", '*She walks to the door and opens it slowly.* "Come in."', "*He walks to the gate and", '*He walks to the gate and opens it slowly.* "Come in."'],
+  ])("is joined to the reply as it was rewritten by hand meanwhile, %s", async (_, said, rewritten, kept) => {
+    const { store, a, id } = await cut();
+    await more(store, a, id, { pieces: pieces(said), every: 2 * SECOND });
+    const b = await windowOn(store);
+    await vi.advanceTimersByTimeAsync(3 * SECOND);
+    await b.data.messages.update((await lastOf(b, id)).id, { content: rewritten });
+    await until(() => ended(store, id));
+    expect((await lastOf(a, id)).content).toBe(kept);
+  });
+
+  test("is joined to the reply as it was rewritten meanwhile, and cut where it repeats itself", async () => {
+    const { store, a, id } = await cut();
+    const said = `*opens it slowly.* ${"She called us. She helped us. ".repeat(60)}`.trimEnd();
+    await more(store, a, id, { pieces: said.match(/[\s\S]{1,20}/g)!, every: 50 });
+    const b = await windowOn(store);
+    await b.data.messages.update((await lastOf(b, id)).id, { content: "He sits." });
+    await until(() => ended(store, id));
+    expect((await lastOf(a, id)).content).toBe("He sits. *opens it slowly.* She called us. She helped us.");
+  });
+
   test("stays closed when what follows it repeats itself and is stopped", async () => {
     const { store, a, id } = await cut();
     const said = `* opens it slowly. ${"She called us. She helped us. ".repeat(60)}`.trimEnd();
