@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { eachScreen, labelsThatPress, tooSmall, underTheEdges, type Made } from "../e2e/phone";
-import { conversationWith, open, seed, spent, withPortrait } from "./fixtures";
+import { misfits, t } from "../e2e/fixtures";
+import { conversationWith, open, seed, speaks, spent, withPortrait } from "./fixtures";
 
 /** The narrowest frame the platform gives an app on a phone. */
 test.use({ viewport: { width: 320, height: 640 } });
@@ -41,6 +42,52 @@ test("nothing scrolls sideways at 320 px", async ({ page }) => {
     expect(wider, `${route} scrolls sideways`).toEqual([]);
   }
 });
+
+// The phone's own text, then the largest it sets, which a page draws from a root twice as large.
+for (const locale of ["en", "fr", "de", "es"]) {
+  test(`what a conversation is, and what is done with a message, are said whole at 320 px, in ${locale}`, async ({ page, hasTouch }) => {
+    test.skip(!hasTouch, "a phone's width, and what is drawn under a finger");
+    const say = (key: string) => t(key, undefined, locale);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const convo = await conversationWith(page, ["Is there bread?", "There is."], { name: "Wilhelmina von Hohenstein", kind: "scenario" });
+    // The store finds a message in a conversation it has read.
+    await seed(page, async ({ data }, id) => data.messages.branch((await data.conversations.get(id)).messages!.at(-1)!.id), convo.id);
+    await speaks(page, locale);
+    const holds = async (screen: string, within: string) => {
+      // The ordinary one last, which the page keeps.
+      for (const root of ["32px", "16px"]) {
+        await page.evaluate((size) => (document.documentElement.style.fontSize = size), root);
+        await page.evaluate(() => new Promise((framed) => requestAnimationFrame(() => requestAnimationFrame(framed))));
+        expect.soft(await misfits(page, within, { words: true }), `${screen}, a root of ${root}`).toEqual([]);
+      }
+    };
+
+    await open(page, "/chat");
+    const branch = page.locator("main a", { hasText: say("chatList.forkedBadge") });
+    await branch.getByRole("heading").click();
+    await page.locator("textarea").first().fill("Not sent yet");
+    await open(page, "/chat");
+    // Each in words: its icon says it to nobody, and no finger can point at it to be told.
+    for (const badge of ["chat.panel.kindScenario", "chatList.forkedBadge", "chatList.draftBadge"]) {
+      await expect(branch.getByText(say(badge), { exact: true })).toBeVisible();
+      expect((await branch.getByText(say(badge), { exact: true }).boundingBox())!.width, `${badge} is said to a screen reader alone`).toBeGreaterThan(20);
+    }
+    await holds("the badges", "main a:has(h2):has([title])");
+    await page.getByRole("button", { name: say("chatList.renameLabel") }).first().click();
+    await holds("a conversation being renamed", "main");
+
+    await open(page, `/chat/${convo.id}`);
+    await page.locator("[data-message-id]").last().getByTitle(say("chat.message.editTitle"), { exact: true }).click();
+    await holds("a message being changed", "[data-message-id]:has(textarea) [data-message-text]");
+    const column = (await page.locator("[data-message-text]:has(textarea)").boundingBox())!;
+    for (const name of [say("common.save"), say("common.cancel")]) {
+      const button = (await page.locator("[data-message-text]").getByRole("button", { name, exact: true }).boundingBox())!;
+      expect(button.x + button.width, `${name} is out of the message's column`).toBeLessThanOrEqual(column.x + column.width + 0.5);
+    }
+    await page.getByTitle(say("chat.header.renameTitle"), { exact: true }).click();
+    await holds("the title being changed", "header");
+  });
+}
 
 /** The library of a person who has been playing: what each of the main screens draws at its fullest. */
 async function played(page: Page): Promise<Made> {

@@ -19,7 +19,7 @@ import { onTaken, taking } from "@/lib/taking";
 import { isolated, smallPortrait, timeAgo } from "@/lib/utils";
 import type { Conversation, ConversationFound, Persona } from "@/types";
 import { clsx } from "clsx";
-import { BookOpenText, GitBranch, MessagesSquare, Pencil, PenLine, Search, Trash2 } from "lucide-react";
+import { BookOpenText, GitBranch, MessagesSquare, Pencil, PenLine, Search, Trash2, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 
@@ -252,38 +252,18 @@ export function ChatListPage() {
                 <Avatar name="?" className="h-12 w-12 shrink-0 text-lg" />
               )}
               <div className="min-w-0 flex-1 @max-[16rem]/row:order-last @max-[16rem]/row:basis-full">
-                {/* Below sm a badge is its icon, its word kept for a screen reader: on a phone the line has
-                    about 140px, and the words would push the name out of it. */}
-                <div className="flex items-baseline gap-2">
+                {/* Below sm a badge is its word alone, which goes under the name where it does not fit beside
+                    it: on a phone the line has about 120px, and an icon alone is one a finger cannot ask. */}
+                <div className="flex items-baseline gap-2 max-sm:flex-wrap max-sm:gap-y-1">
                   <h2 className="truncate font-display font-semibold @max-[16rem]/row:whitespace-normal @max-[16rem]/row:break-words">
                     {convo.character?.name ?? t("chatList.deletedCharacter")}
                   </h2>
                   {convo.character?.kind === "scenario" && (
-                    <span
-                      className="flex shrink-0 items-center gap-1 rounded-full border border-arcane-500/40 bg-arcane-glow px-1.5 py-0.5 font-display text-[0.65rem] text-arcane-300 sm:px-2"
-                      title={t("chat.panel.kindScenario")}
-                    >
-                      <BookOpenText className="h-2.5 w-2.5" />
-                      <span className="sr-only sm:not-sr-only">{t("chat.panel.kindScenario")}</span>
-                    </span>
+                    <Badge icon={BookOpenText} word={t("chat.panel.kindScenario")} />
                   )}
-                  {convo.forked_from && (
-                    <span
-                      className="flex shrink-0 items-center gap-1 rounded-full border border-arcane-500/40 bg-arcane-glow px-1.5 py-0.5 font-display text-[0.65rem] text-arcane-300 sm:px-2"
-                      title={t("chatList.forkedBadge")}
-                    >
-                      <GitBranch className="h-2.5 w-2.5" />
-                      <span className="sr-only sm:not-sr-only">{t("chatList.forkedBadge")}</span>
-                    </span>
-                  )}
+                  {convo.forked_from && <Badge icon={GitBranch} word={t("chatList.forkedBadge")} />}
                   {withDraft.has(convo.id) && (
-                    <span
-                      className="flex shrink-0 items-center gap-1 rounded-full border border-ember-600/40 bg-ember-glow px-1.5 py-0.5 font-display text-[0.65rem] text-ember-300 sm:px-2"
-                      title={t("chatList.draftTooltip")}
-                    >
-                      <PenLine className="h-2.5 w-2.5" />
-                      <span className="sr-only sm:not-sr-only">{t("chatList.draftBadge")}</span>
-                    </span>
+                    <Badge icon={PenLine} word={t("chatList.draftBadge")} title={t("chatList.draftTooltip")} ember />
                   )}
                   {/* Below sm on the second line, where the title gives way to it, not the name. */}
                   <span className="hidden shrink-0 text-xs text-mist-dim sm:inline">
@@ -368,6 +348,27 @@ export function ChatListPage() {
         />
       )}
     </div>
+  );
+}
+
+/** What a conversation is, beside its name: a scenario's, a branch, one with a message begun. */
+function Badge({ icon: Icon, word, title = word, ember = false }: {
+  icon: LucideIcon;
+  word: string;
+  title?: string;
+  ember?: boolean;
+}) {
+  return (
+    <span
+      className={clsx(
+        "flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5 font-display text-[0.65rem] sm:px-2",
+        ember ? "border-ember-600/40 bg-ember-glow text-ember-300" : "border-arcane-500/40 bg-arcane-glow text-arcane-300",
+      )}
+      title={title}
+    >
+      <Icon className="h-2.5 w-2.5 max-sm:hidden" />
+      {word}
+    </span>
   );
 }
 
