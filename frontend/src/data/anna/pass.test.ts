@@ -235,13 +235,14 @@ describe("a pass asked for", () => {
     expect(asked).toBe(1);
   });
 
-  test("a way that leaves the room to the model sends no ceiling, whatever is known of its thinking", async () => {
+  // The server sends such a pass none, and lets its model decide: here all that it could write would be weighed, and paid for.
+  test.each([[false, 2048], [true, 8192]])("a pass whose way leaves the room to the model is sent the least its answer needs, and room for thinking when it is known to: %s", async (thinks, sent) => {
     const c = await scene(3);
-    await c.s.put(`hm/${DEFAULT_MODEL}`, { reasons: 1 });
+    if (thinks) await c.s.put(`hm/${DEFAULT_MODEL}`, { reasons: 1 });
     await settled(c.a.data.ways.update("balanced", { reply_room: null } as never));
     c.store.model.queue("complete", pass(["Ana bakes bread."]));
     await settled(c.a.data.memories.extract(c.id));
-    expect(c.store.model.completions[0].request.maxTokens ?? null).toBeNull();
+    expect(c.store.model.completions[0].request.maxTokens).toBe(sent);
   });
 
   test("a Condense, and a pass of a story whose replies showed that their model reasons, are given that room too", async () => {

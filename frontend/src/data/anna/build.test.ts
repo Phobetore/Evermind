@@ -46,6 +46,15 @@ test("only host.ts speaks to the platform, only model.ts to its models, and only
   expect(read("data/anna/catalog.ts").match(/\b(agent|llm)\.\w+/g)).toEqual(["llm.catalog"]);
 });
 
+// A model gone from the host's list and asked for all the same is served as another, whatever that one takes: which one is
+// asked for is told in one place, where the list is read.
+test("only model.ts, catalog.ts and fallback.ts name our own model", () => {
+  const naming = sources()
+    .filter((path) => path.startsWith("data/anna/") && !path.startsWith("data/anna/fake/") && !path.endsWith(".test.ts"))
+    .filter((path) => /\bDEFAULT_MODEL\b|qwen/i.test(read(path)));
+  expect(naming.sort()).toEqual(["data/anna/catalog.ts", "data/anna/fallback.ts", "data/anna/model.ts"]);
+});
+
 // What one window compares with a date another wrote goes by the server's time, and what a page
 // counts by itself goes through the host's two clocks, which a test can set apart: a reading of
 // the device's clock anywhere else is one no test of a wrong clock would reach.

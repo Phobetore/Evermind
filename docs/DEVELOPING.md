@@ -335,15 +335,15 @@ for the model an earlier reply names, or for the one asked for: that one is taug
 next turn would send the same ceiling, for the thinking to fill again. A pen, a card and a memory
 pass keep nothing that names their model, so they always teach both the one served and the one
 their next ask is built for. The host counts the thinking only when it can: a room that ran out
-before a word was written shows it too. A server sends a model that reasons no ceiling, and so
-does a reply or the pen here; a card is given what the window leaves, up to the most a plain call
-may write (`COMPLETE_MAX`), and a pass the room of its second ask. The platform weighs a request
-by the most it may write, one with no ceiling by the most its model can: any of them refused for
-its price before a word is asked once more, under a ceiling. A card and a pass then have their
-ordinary room. A reply has its way's, or what its prompt keeps for it when the way sets none, and,
-for a model known to reason, what its thinking was measured to take, up to what the window leaves;
-the pen of such a model has a reply's. When that model still does nothing but think, the same ask
-would be paid for at each try: the person is told that more Energy is needed, not to try again.
+before a word was written shows it too. A server sends a model that reasons no ceiling. Here every
+call carries one, as the platform weighs a request by the most it may write, one with no ceiling
+by the most its model can, and takes what that costs. A reply has its way's room, or what its
+prompt keeps for it when the way sets none, and, for a model known to reason, what its thinking
+was measured to take, up to what the window leaves; the pen of such a model has a reply's. A card
+is given what the window leaves such a model, up to the most a plain call may write
+(`COMPLETE_MAX`), and a pass the room of its second ask: either, refused for its price before a
+word, is asked once more in its ordinary room. A reply and the pen are not: they were sent no more
+than that. No ceiling is past what the platform's list says its model writes at once.
 
 Between the press and the model, a turn makes five calls of the storage one after the other the first
 time, four afterwards, and opens its session: each needs what the one before it gave
@@ -492,9 +492,10 @@ and followed from there, when the page is come back to, not before
 What it does not do yet:
 
 - **Choose a model.** It asks for one default, named in one place (`DEFAULT_MODEL` in
-  `src/data/anna/model.ts`). The platform does not say how much that model reads at
-  once: it is counted at 16,384 tokens (`HOST_WINDOW`), and the ways say how many
-  messages are reread, never pages, a capacity or a price.
+  `src/data/anna/model.ts`); once the platform's list no longer holds it, for the cheapest
+  that writes (`askedNow` in `src/data/anna/catalog.ts`), never for the platform's own
+  default. Whatever the model asked reads at once, it is counted at 16,384 tokens at most
+  (`HOST_WINDOW`), to spare the person's Energy; the list only lowers that.
 - **Import what a self-hosted Evermind holds.** What a person has there goes to one, and not
   the other way round. A card is exported to a file and imported from one, in both.
 

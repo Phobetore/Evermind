@@ -177,23 +177,13 @@ describe("a reply", () => {
     expect(has(lines, "message_id")[0]).toBe(has(lines, "message_id")[1]);
   });
 
-  test("refused for its price, then silent, then written: three lines, the first for nothing", async () => {
+  test("silent, then refused in its stream for its price: two lines, the second for nothing", async () => {
     const { store, a, id } = await scene();
-    await settled(a.data.ways.update("balanced", { reply_room: null } as never));
-    await reply(store, a, id, { pieces: [], fail: { code: "quota_exceeded", after: -1 } }, { pieces: [] }, { pieces: ["Bread."], usage: COUNTED });
+    await reply(store, a, id, { pieces: [] }, { pieces: [], fail: { code: "APP_QUOTA_EXCEEDED", after: 0 } }, { pieces: ["Bread."], usage: COUNTED });
     await quiet();
-    const lines = await onceEach(store);
-    expect(lines.map(({ attempt, outcome, cost_source }) => [attempt, outcome, cost_source])).toEqual([[0, "refused", "none"], [1, "empty", "computed"], [2, "whole", "computed"]]);
+    expect((await onceEach(store)).map(({ attempt, outcome, tokens_in, cost, cost_source }) => [attempt, outcome, tokens_in === 0, cost === 0, cost_source]))
+      .toEqual([[0, "empty", false, false, "computed"], [1, "refused", true, true, "none"]]);
     expect(store.model.runs).toHaveLength(2);
-  });
-
-  test("refused in its stream for its price, it is for nothing too, and asked again it has another line", async () => {
-    const { store, a, id } = await scene();
-    await settled(a.data.ways.update("balanced", { reply_room: null } as never));
-    await reply(store, a, id, { pieces: [], fail: { code: "APP_QUOTA_EXCEEDED", after: 0 } }, { pieces: ["Bread."], usage: COUNTED });
-    await quiet();
-    expect((await onceEach(store)).map(({ attempt, outcome, tokens_in, cost }) => [attempt, outcome, tokens_in, cost]))
-      .toEqual([[0, "refused", 0, 0], [1, "whole", 2_091, PAID]]);
   });
 
   test("refused at its start and asked no more is one line, for nothing", async () => {
@@ -571,13 +561,12 @@ describe("the pen", () => {
     expect((await onceEach(store)).map(({ outcome, cut }) => [outcome, cut])).toEqual([["whole", true], ["whole", false]]);
   });
 
-  test("refused for its price and asked again is two lines", async () => {
+  test("refused for its price is one line, for nothing", async () => {
     const { store, a, id } = await scene();
-    await settled(a.data.ways.update("balanced", { reply_room: null } as never));
     store.model.queue("stream", { pieces: [], fail: { code: "quota_exceeded", after: -1 } }, { pieces: ["I wave."] });
-    await settled(a.data.turns.impersonate(id));
+    await expect(settled(a.data.turns.impersonate(id))).rejects.toMatchObject({ kind: "model_no_credit" });
     await quiet();
-    expect((await onceEach(store)).map(({ attempt, outcome, cost }) => [attempt, outcome, cost === 0])).toEqual([[0, "refused", true], [1, "whole", false]]);
+    expect((await onceEach(store)).map(({ attempt, outcome, cost }) => [attempt, outcome, cost === 0])).toEqual([[0, "refused", true]]);
   });
 });
 

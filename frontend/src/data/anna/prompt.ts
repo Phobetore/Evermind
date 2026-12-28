@@ -7,13 +7,14 @@ import { REMINDER_FIELDS, wayFor, type ReminderFields, type Way } from "@/engine
 import type { CharacterWithLore, Message, Outlook } from "@/types";
 import { DataError } from "../errors";
 import type { Asking } from "../types";
+import { askedNow, limitsNow } from "./catalog";
 import { isId, promptCard } from "./characters";
 import { SYSTEM_MAX } from "./host";
 import * as kv from "./kv";
 import { readLearned, servedBefore } from "./hostModel";
 import type { ModelRow } from "./learning";
 import { factsOf, memoryDue, readMemory, settleOwed, type StoredMemory } from "./memories";
-import { besidePrompt, DEFAULT_MODEL, HOST_WINDOW, hostReply } from "./model";
+import { besidePrompt, hostReply, type Limits } from "./model";
 import { keys } from "./schema";
 import type { App } from "./settings";
 import * as story from "./story";
@@ -153,27 +154,31 @@ export function chatInput(
 }
 
 /** The prompt of a turn under the conversation's way, with what the host's model is given: the
- *  max tokens the turn sends (null: none), those it is asked again with when that is refused for its
- *  price, the room the prompt kept for the reply and the ratio it was counted at. `learned`: what the model's replies taught, null for one never measured. */
-export function turnPrompt(inputs: TurnInputs, history: ChatInput["messages"], fold = false, learned: ModelRow | null = null, continuing = false): {
-  payload: PromptPayload; sent: number | null; bounded: number; reserve: number; ratio: number | null; way: Way;
-} {
+ *  max tokens the turn sends, those it is asked again with when more is refused for its price, the room
+ *  the prompt kept for the reply and the ratio it was counted at. `limits`: what the model asked reads and
+ *  writes at most, the same for each ask of a turn. `learned`: what the model's replies taught, null for
+ *  one never measured. */
+export function turnPrompt(
+  inputs: TurnInputs, history: ChatInput["messages"], limits: Limits, learned: ModelRow | null = null, how: { fold?: boolean; continuing?: boolean } = {},
+): { payload: PromptPayload; sent: number; bounded: number; reserve: number; ratio: number | null; way: Way } {
   const way = wayFor(inputs.conversation, inputs.settings);
-  const { sent, bounded, connection } = hostReply(way.reply_room, learned);
-  const payload = buildChatPayload(chatInput(inputs, history, { connection, way, fold, continuing }));
+  const { sent, bounded, connection } = hostReply(way.reply_room, learned, limits);
+  const payload = buildChatPayload(chatInput(inputs, history, { connection, way, ...how }));
   const whole = { system: payload.system, messages: [...payload.messages, { content: payload.post_history }] };
+  const beside = (ceiling: number) => besidePrompt(ceiling, connection.max_tokens, whole, limits.window);
   return {
-    payload, sent, bounded: besidePrompt(bounded, connection.max_tokens, whole),
-    reserve: connection.max_tokens, ratio: connection.token_ratio, way,
+    payload, sent: beside(sent), bounded: beside(bounded), reserve: connection.max_tokens, ratio: connection.token_ratio, way,
   };
 }
 
-/** What the host's model of a story's next turn was taught: the model it was last served, as its
- *  replies say, and what was learned of it. Read on its own: started with the reading of the story
- *  when the model is the one asked for, as it most often is. */
-export async function learnedFor(messages: readonly Message[], guess: Promise<ModelRow | null> | null = null): Promise<{ served: string; learned: ModelRow | null }> {
-  const served = servedBefore(messages);
-  return { served, learned: await (served === DEFAULT_MODEL && guess ? guess : readLearned(served)) };
+/** What the host's model of a story's next turn, asked of `asked`, was taught: the model it was last
+ *  served, as its replies say, and what was learned of it. `guess`: that of the model asked for, read on its
+ *  own: started with the reading of the story, as it is most often the one served. */
+export async function learnedFor(
+  messages: readonly Message[], asked: string, guess: Promise<ModelRow | null> | null = null,
+): Promise<{ served: string; learned: ModelRow | null }> {
+  const served = servedBefore(messages, asked);
+  return { served, learned: await (served === asked && guess ? guess : readLearned(served)) };
 }
 
 /** What its next turn would read under its way and under every other, worked out here as the
@@ -181,12 +186,14 @@ export async function learnedFor(messages: readonly Message[], guess: Promise<Mo
  *  model, so there is no other AI to count; what its replies taught is counted as the turn counts
  *  it. Its story as a turn reads it (`readInputs`). */
 export async function outlook(id: string, options?: { only?: "current" }): Promise<Outlook> {
-  const guess = readLearned(DEFAULT_MODEL);
+  const asked = askedNow();
+  const guess = readLearned(asked);
   const inputs = await readInputs(id);
-  const { learned } = await learnedFor(inputs.messages, guess);
+  const { learned } = await learnedFor(inputs.messages, asked, guess);
+  const limits = limitsNow(asked);
   return outlookWithoutAi(inputs, inputs.conversation, {
-    onlyCurrent: options?.only === "current", passages: PASSAGES_AVAILABLE, window: HOST_WINDOW,
-    given: (room) => hostReply(room, learned),
+    onlyCurrent: options?.only === "current", passages: PASSAGES_AVAILABLE, window: limits.window,
+    given: (room) => hostReply(room, learned, limits),
   });
 }
 

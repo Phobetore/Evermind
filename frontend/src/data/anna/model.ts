@@ -18,12 +18,14 @@ import { WholeCharacters, wellFormed } from "./whole";
  *  well when it was tried. The host may serve another; the one served is said with each answer. */
 export const DEFAULT_MODEL = "qwen3.8-flash";
 
-/** What the host's model is counted to read until the platform says it: the window the server
- *  assumes of a model that says nothing of its own, the prudent one. */
+/** The most Evermind has a model read at once here, to spare the person's Energy, whatever that model could read: the
+ *  platform asks an app to take little, and says how much a reply may take. About thirty pages, reply included: a long
+ *  story takes under one Energy a reply under every way, a little over one at the very most. Counted on all of what a
+ *  model of a million tokens reads, a way that rereads everything would pass the five a reply may take after some two
+ *  hundred messages, and take twenty after eight hundred. The host's list only lowers it. */
 export const HOST_WINDOW = 16_384;
 
-/** The most tokens a reply of the host's model is sent as its ceiling, asked again or not: half the
- *  window, as any ceiling is held to. One sent none writes what its model writes at most. */
+/** The most tokens a reply of the host's model is ever sent as its ceiling: half the window, as any ceiling is held to. */
 export const REPLY_CEILING_MAX = HOST_WINDOW / 2;
 
 /** What a model may be sent: how much it is counted to read, and the most it writes, null when nobody says. */
@@ -36,49 +38,56 @@ export const CONTEXT_MARGIN = 128;
 export const promptTokens = (payload: { system: string; messages: { content?: string | null }[] }): number =>
   payload.messages.reduce((sum, m) => sum + estimateTokens(m.content || ""), estimateTokens(payload.system));
 
-/** What that window leaves an answer beside its prompt, as the server counts it. */
-export const windowLeft = (payload: Parameters<typeof promptTokens>[0]): number => HOST_WINDOW - CONTEXT_MARGIN - promptTokens(payload);
+/** What a window leaves an answer beside its prompt, as the server counts it. */
+export const windowLeft = (payload: Parameters<typeof promptTokens>[0], window: number): number =>
+  window - CONTEXT_MARGIN - promptTokens(payload);
 
 /** What a reply of the host's model is given under a way's room (null: left to the model),
  *  decided once for the turn and for what a conversation is said to read: the max tokens the
- *  turn sends (`sent`, none when null), those it is asked again with when the host refuses that for
- *  its price (`bounded`: its way's room, or what the prompt keeps for a reply whose way sets none,
- *  with what its thinking takes for a model that reasons, or it would fill that room with nothing but
- *  thinking; held to the half of the window any ceiling is) and the connection its prompt is built
- *  on, which keeps the reserve for the reply. The host's model is counted as an AI that leaves its
- *  ceiling to Evermind, with no most it writes, as the server's `call_for` counts one: with what its
- *  replies taught (`learned`: its ratio, its margin, whether it reasons and how long it thinks), or
- *  as one never measured. */
-export function hostReply(room: number | null, learned: ModelRow | null = null) {
+ *  turn sends (`sent`), those it is asked again with when the host refuses more for its price
+ *  (`bounded`) and the connection its prompt is built on, which keeps the reserve for the reply.
+ *  A ceiling is always sent, where the server sends none for a way that sets no room or a model that
+ *  reasons: this host weighs a call by the most it may write, all its model can when nothing says, and
+ *  takes what that costs from the person. It is then `bounded`: the way's room, or what the prompt keeps
+ *  for a reply whose way sets none, with what its thinking takes for a model that reasons, or it
+ *  would fill that room with nothing but thinking; held to the half of the window any ceiling is, and to what
+ *  its model writes at most. The host's model is counted as an AI that leaves its ceiling to
+ *  Evermind, as the server's `call_for` counts one: over what the host's list says of it (`limits`),
+ *  with what its replies taught (`learned`: its ratio, its margin, whether it reasons and how long it
+ *  thinks), or as one never measured. */
+export function hostReply(room: number | null, learned: ModelRow | null, { window, output }: Limits) {
   const model = learned ?? {};
   const allowance = thinkingAllowance(model);
   const given = (reasons: 1 | null) => replyCeiling(
-    { reply_cap_mode: "auto", reply_cap_tokens: null, reasons, output_read: null },
-    "generic", false, room, HOST_WINDOW, allowance,
+    { reply_cap_mode: "auto", reply_cap_tokens: null, reasons, output_read: output },
+    "generic", false, room, window, allowance,
   );
   const { sent, reserve } = given(model.reasons === 1 ? 1 : null);
   const own = given(null);
+  const bounded = Math.min((own.sent ?? own.reserve) + (model.reasons === 1 ? allowance : 0), Math.floor(window / 2), output ?? Infinity);
   return {
-    sent,
-    bounded: Math.min((own.sent ?? own.reserve) + (model.reasons === 1 ? allowance : 0), Math.floor(HOST_WINDOW / 2)),
+    sent: sent ?? bounded,
+    bounded,
     connection: {
-      context_size: HOST_WINDOW,
+      context_size: window,
       max_tokens: reserve,
-      margin: marginFor(model, HOST_WINDOW),
+      margin: marginFor(model, window),
       // The host's count over the engine's estimate, once a reply has measured it.
       token_ratio: model.token_ratio_n ? (model.token_ratio ?? null) : null,
     },
   };
 }
 
-/** `bounded`, once the prompt it goes with is built: past what that prompt kept for the reply
+/** A ceiling, once the prompt it goes with is built: past what that prompt kept for the reply
  *  (`reserve`), never more than the window leaves beside it. */
-export const besidePrompt = (bounded: number, reserve: number, payload: Parameters<typeof windowLeft>[0]): number =>
-  Math.min(bounded, Math.max(reserve, windowLeft(payload)));
+export const besidePrompt = (bounded: number, reserve: number, payload: Parameters<typeof windowLeft>[0], window: number): number =>
+  Math.min(bounded, Math.max(reserve, windowLeft(payload, window)));
 
 /** The most a plain call may write, as measured. Whether the host refuses a request for more or
  *  holds it to this was never measured: a request is held to it here, so that it never asks. */
 export const COMPLETE_MAX = 8192;
+/** The same of a model that writes less than that at once. */
+export const mostWritten = ({ output }: Pick<Limits, "output">): number => Math.min(COMPLETE_MAX, output ?? COMPLETE_MAX);
 
 /** What asks the host for no thinking, as documented. Whether every model heeds it was never
  *  measured: one that thinks anyway spends its ceiling on it, which `unwritten` then says. */
@@ -132,10 +141,12 @@ export type ModelEvent =
    *  never asked again. */
   | { type: "failed"; error: DataError; atStart?: true; unread?: true; stop?: string | null; usage?: Usage; model?: string | null };
 
+/** What no call to a model goes without: the model asked for, as the host serves whatever it likes to one that names
+ *  none, and a ceiling, as it takes from the person all that one with none may write. */
+type Bounded = { model: string; maxTokens: number };
+
 /** `reasons`: its model is known to reason, and may say nothing for long before its first word. */
-export type PlainCall = {
-  system: string; messages: LlmMessage[]; model?: string; maxTokens?: number | null; mark: string | null; reasons?: boolean;
-};
+export type PlainCall = Bounded & { system: string; messages: LlmMessage[]; mark: string | null; reasons?: boolean };
 
 export const NO_USAGE: Usage = { input: null, output: null, reasoning: null, credits: null, said: null };
 
@@ -148,11 +159,10 @@ export function stopOf(word: unknown, truncated = false): string | null {
 }
 
 /** Whether an answer refused before a word is asked for once more, with at most `bounded` tokens: the
- *  host weighs a request by the most it may write, one with no ceiling by the most its model can, so
- *  that it may refuse for its price what it would take under a ceiling. Not when it was sent no more
- *  than that. */
-export const askedBounded = (kind: string | undefined, wrote: boolean, sent: number | null | undefined, bounded: number): boolean =>
-  kind === "model_no_credit" && !wrote && (typeof sent !== "number" || sent > bounded);
+ *  host weighs a request by the most it may write, so that it may refuse for its price what it would
+ *  take under a lower ceiling. Not when it was sent no more than that. */
+export const askedBounded = (kind: string | undefined, wrote: boolean, sent: number, bounded: number): boolean =>
+  kind === "model_no_credit" && !wrote && sent > bounded;
 
 /** Why an answer has nothing written, when how it ended tells: it reasoned, or ran out of room, or
  *  the host withheld it and said so. Null when it has words, or no clue: each caller says that in
@@ -225,7 +235,7 @@ const passing = (error: unknown) => {
  *  goes by a plain stream, which does not outlive its window. */
 const NO_SESSION = ["permission_denied", "not_implemented"];
 
-const hint = (model: string | undefined) => ({ hints: [{ name: model ?? DEFAULT_MODEL }] });
+const hint = (model: string) => ({ hints: [{ name: model }] });
 
 /** A count the host or a server says: a whole number, 0 or more. */
 export const count = (value: unknown) => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null);
@@ -382,9 +392,8 @@ class Reading {
  *  breaks, or the link comes back. Never sent twice: a run the host may have had is read back.
  *  With no session (`session: null`), the prompt goes by a plain stream instead, its model known to
  *  reason or not (`reasons`). */
-export async function* runTurn(a: {
-  session: string | null; runId: string; system: string; content: string; model?: string; maxTokens?: number | null;
-  signal: AbortSignal; mark: string | null; reasons?: boolean;
+export async function* runTurn(a: Bounded & {
+  session: string | null; runId: string; system: string; content: string; signal: AbortSignal; mark: string | null; reasons?: boolean;
 }): AsyncGenerator<ModelEvent> {
   if (a.session === null) {
     const { system, content, model, maxTokens, mark, reasons } = a;
@@ -395,7 +404,7 @@ export async function* runTurn(a: {
   const turn = host.agent.run(
     {
       app_session_uuid: a.session, content: a.content, run_id: a.runId, modelPreferences: hint(a.model), thinking: THINKING_OFF,
-      ...(typeof a.maxTokens === "number" ? { maxTokens: a.maxTokens } : {}),
+      maxTokens: a.maxTokens,
     },
     { firstFrameTimeoutMs: FIRST_FRAME_MS },
   );
@@ -701,8 +710,7 @@ export async function closeSession(session: string): Promise<void> {
 
 function requestOf(a: PlainCall): LlmRequest {
   return {
-    systemPrompt: a.system, messages: a.messages, modelPreferences: hint(a.model), thinking: THINKING_OFF,
-    ...(typeof a.maxTokens === "number" ? { maxTokens: a.maxTokens } : {}),
+    systemPrompt: a.system, messages: a.messages, modelPreferences: hint(a.model), thinking: THINKING_OFF, maxTokens: a.maxTokens,
   };
 }
 
@@ -720,8 +728,7 @@ const usageOf = ({ usage, _meta }: { usage?: LlmUsage; _meta?: LlmMeta }): Usage
 export async function complete(a: PlainCall): Promise<{ text: string; stop: string | null; usage: Usage; model: string | null }> {
   const host = await connect();
   try {
-    const asked = typeof a.maxTokens === "number" ? { ...a, maxTokens: Math.min(a.maxTokens, COMPLETE_MAX) } : a;
-    const answer = await host.llm.complete(requestOf(asked), a.mark);
+    const answer = await host.llm.complete(requestOf({ ...a, maxTokens: Math.min(a.maxTokens, COMPLETE_MAX) }), a.mark);
     return {
       text: wellFormed(typeof answer.content?.text === "string" ? answer.content.text : ""),
       stop: stopOf(answer.stopReason), usage: usageOf(answer),

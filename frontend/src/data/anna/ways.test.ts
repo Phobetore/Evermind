@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import type { CharacterInput, ConversationPatch } from "../types";
 import { buildChatPayload } from "@/engine";
 import { fakePrepare } from "./fake/media";
-import { hostReply } from "./model";
+import { HOST_WINDOW, hostReply } from "./model";
 import { FakeHost, FakeStore, type Call } from "./fake/store";
 import { openWindow } from "./fake/window";
 import type { StoredMessage } from "./story";
@@ -23,6 +23,9 @@ async function windowOn(store: FakeStore) {
 }
 
 type Win = Awaited<ReturnType<typeof windowOn>>;
+
+/** What a model that reads more than we count may be sent. */
+const WIDE = { window: HOST_WINDOW, output: 131_072 };
 
 const writes = (w: Win) => w.calls.filter((c) => c.call === "set" || c.call === "delete").map((c) => c.key);
 
@@ -519,7 +522,7 @@ describe("what a conversation reads, worked out in the page", () => {
     const read = await w.data.conversations.outlook(convo.id);
     for (const entry of [read.current, ...read.ways]) {
       // The prompt a turn builds, on the connection the turn is given under that way.
-      const given = hostReply(entry.way.reply_room);
+      const given = hostReply(entry.way.reply_room, null, WIDE);
       const prompt = buildChatPayload({
         character: { name: "Vane" }, persona: null, conversation: null, messages: [], connection: given.connection,
       });
@@ -528,9 +531,9 @@ describe("what a conversation reads, worked out in the page", () => {
     }
   });
 
-  test("the turn sends the way's room as its ceiling, at most half the window, and none for a way that leaves it", () => {
-    expect(hostReply(1024).sent).toBe(1024);
-    expect(hostReply(12_000).sent).toBe(8192);
-    expect(hostReply(null)).toMatchObject({ sent: null, connection: { max_tokens: 4096, context_size: 16_384 } });
+  test("the turn sends the way's room as its ceiling, at most half the window, and what its prompt keeps for a way that leaves it", () => {
+    expect(hostReply(1024, null, WIDE).sent).toBe(1024);
+    expect(hostReply(12_000, null, WIDE).sent).toBe(8192);
+    expect(hostReply(null, null, WIDE)).toMatchObject({ sent: 4096, connection: { max_tokens: 4096, context_size: 16_384 } });
   });
 });

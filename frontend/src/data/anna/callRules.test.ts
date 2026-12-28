@@ -46,14 +46,15 @@ async function heard(events: AsyncIterable<ModelEvent>, stopAfter = Infinity): P
   return said;
 }
 
-const plain = { system: "You are Juno.", messages: [{ role: "user" as const, content: "Hi." }], mark: null };
+const ASKED = { model: "qwen3.8-flash", maxTokens: 700 };
+const plain = { ...ASKED, system: "You are Juno.", messages: [{ role: "user" as const, content: "Hi." }], mark: null };
 const signal = () => new AbortController().signal;
 
 /** A turn of a session, the host answering it so. */
 async function turn(script: Script, stopAfter?: number): Promise<Heard> {
   store.model.queue("run", script);
   const session = (await openSession(plain.system, null))!;
-  return heard(runTurn({ session, runId: "run-1", system: plain.system, content: "Hi.", signal: signal(), mark: null }), stopAfter);
+  return heard(runTurn({ ...ASKED, session, runId: "run-1", system: plain.system, content: "Hi.", signal: signal(), mark: null }), stopAfter);
 }
 
 async function streamed(script: Script, stopAfter?: number): Promise<Heard> {

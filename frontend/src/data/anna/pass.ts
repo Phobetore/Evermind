@@ -9,10 +9,12 @@ import {
   buildConsolidationPayload, buildExtractionPayload, consolidationGroups, MIN_FACTS_TO_CONSOLIDATE,
 } from "@/engine/payloads";
 import { pyStrip } from "@/engine/text";
-import { wayFor } from "@/engine/ways";
+import { wayFor, type Way } from "@/engine/ways";
+import type { Message } from "@/types";
 import { DataError } from "../errors";
 import type { ConsolidateResult, ExtractResult } from "../types";
 import { answeredBy, asCounted, forConversation, recording, type Recording, type Who } from "./calls";
+import { askedNow, limitsNow } from "./catalog";
 import { fresh, serverMs, serverStamp, serverTime } from "./clock";
 import { learnReasons, readLearned, servedBefore, showsThinking } from "./hostModel";
 import * as kv from "./kv";
@@ -20,7 +22,7 @@ import {
   changeMemory, factOrder, factsOf, forgottenOf, inForce, memoryDue, newFact, outdate, readMemory, remembered, settleOwed,
   type StoredFact, type StoredMemory, type Texts,
 } from "./memories";
-import { COMPLETE_MAX, complete, DEFAULT_MODEL, hostReply, promptTokens, STOPPED_FOR_LENGTH, unwritten, windowLeft } from "./model";
+import { complete, hostReply, mostWritten, promptTokens, STOPPED_FOR_LENGTH, unwritten, windowLeft, type Limits } from "./model";
 import { readInputs } from "./prompt";
 import { keys } from "./schema";
 import * as story from "./story";
@@ -268,30 +270,38 @@ async function keepWith(held: Held, then: (memory: StoredMemory) => StoredMemory
   }
 }
 
+/** The ceiling of a pass's own, under a way: that of a reply, never under what its JSON needs. A way that sets no room
+ *  gives it that least, where the server sends none: here a call with none is weighed, and taken, at all its model could
+ *  write. Never more than its model writes at once. */
+const ownRoom = ({ reply_room }: Way, limits: Limits): number =>
+  Math.min(passCeiling(reply_room === null ? null : hostReply(reply_room, null, limits).sent) ?? MIN_ANSWER_TOKENS, mostWritten(limits));
+
 /** The model's answer to a pass, asked again once, with more room, if it ran out of it: the
  *  server's `_ask`. The lease is renewed before each call. A call whose answer was lost throws
- *  `model_connection_lost`, its lease to be kept. `served`: the model the story's replies name. An answer
- *  that does not read is of no use to anyone, whatever is asked after it. */
+ *  `model_connection_lost`, its lease to be kept. `messages`: the story, whose replies name the model served.
+ *  An answer that does not read is of no use to anyone, whatever is asked after it. */
 async function ask(
-  held: Held, payload: { system: string; messages: { role: string; content: string }[] }, own: number,
-  reads: (text: string) => boolean, served: string, who: Who,
+  held: Held, payload: { system: string; messages: { role: string; content: string }[] }, way: Way,
+  reads: (text: string) => boolean, messages: readonly Message[], who: Who,
 ): Promise<Answer> {
-  const model = DEFAULT_MODEL;
-  // What the host's window leaves beside the prompt, and never past what a plain call may write.
-  const left = Math.min(windowLeft(payload), COMPLETE_MAX);
+  const model = askedNow();
+  const limits = limitsNow(model);
+  const own = ownRoom(way, limits);
+  // What the window leaves beside the prompt, and never past what a plain call of this model may write.
+  const left = Math.min(windowLeft(payload, limits.window), mostWritten(limits));
   // A model known to reason is sent at once the room a second ask would give it, where the server
   // sends it no ceiling: its thinking would fill the first one's, and every page opened since would
   // pay for that lost answer again.
-  const known = Promise.all([...new Set([served, model])].map((name) => readLearned(name)));
-  const thinks = own > 0 && (await known).some((row) => row?.reasons === 1);
+  const known = Promise.all([...new Set([servedBefore(messages, model), model])].map((name) => readLearned(name)));
+  const thinks = (await known).some((row) => row?.reasons === 1);
   const room = Math.max(learned.get(model) ?? 0, thinks ? MORE_ROOM_TOKENS : 0);
-  const messages = payload.messages.map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content }) as const);
+  const turns = payload.messages.map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content }) as const);
   const tokens_in = known.then(([row]) => asCounted(promptTokens(payload), row));
   let attempt = 0;
   const call = async (maxTokens: number): Promise<Answer> => {
-    const request = { system: payload.system, messages, model, maxTokens: maxTokens || null, mark: keys.memory(held.id) };
+    const request = { system: payload.system, messages: turns, model, maxTokens, mark: keys.memory(held.id) };
     // The answer comes down, and its facts go up again in the write after it.
-    await renew(held, kv.sizeOf(request) + held.weight + 2 * TOKEN_BYTES * (maxTokens || COMPLETE_MAX));
+    await renew(held, kv.sizeOf(request) + held.weight + 2 * TOKEN_BYTES * maxTokens);
     const line = recording(who, { model, attempt: attempt++, tokens_in });
     const answer = await answeredBy(line, complete(request), (text) => !reads(text));
     return { text: answer.text, thought: answer.usage.reasoning ?? 0, stop: answer.stop, model: answer.model, call: line };
@@ -310,7 +320,7 @@ async function ask(
   } catch (error) {
     // The host weighs a request by the most it may write: the wider room can be refused for its
     // price where a pass's own is not.
-    if (kindOf(error) !== "model_no_credit" || !own || first <= own) throw error;
+    if (kindOf(error) !== "model_no_credit" || first <= own) throw error;
     answer = await asked(own);
   }
   const { second } = secondAsk(own, room, left, answer.stop, answer.thought, pyStrip(answer.text) !== "", reads(answer.text));
@@ -388,12 +398,11 @@ async function remember(id: string, op: "pass" | "extract", holdBack: number): P
     // The labels the prompt gave: a fact added by hand meanwhile would move them in a new list.
     const labels = factLabels(existing);
     const way = wayFor(inputs.conversation, inputs.settings);
-    const own = passCeiling(hostReply(way.reply_room).sent) ?? 0;
     const reads = (text: string) => {
       const parsed = parseLlmJson(text);
       return parsed !== null && !unreadableFacts(parsed);
     };
-    const answer = await ask(held, built.payload, own, reads, servedBefore(inputs.messages), forConversation("memory", inputs));
+    const answer = await ask(held, built.payload, way, reads, inputs.messages, forConversation("memory", inputs));
     const parsed = parseLlmJson(answer.text);
     if (parsed === null) throw unreadable(answer, "Unreadable memory response (JSON expected).");
     // Kept, it would count its turns as read with nothing taken from them: the next pass reads them.
@@ -514,10 +523,7 @@ async function condense(id: string): Promise<ConsolidateResult> {
     const payload = buildConsolidationPayload({ character: inputs.character, persona: inputs.persona, groups });
     const merge = (text: string) => planConsolidation(parseLlmJson(text), groups);
     const way = wayFor(inputs.conversation, inputs.settings);
-    const own = passCeiling(hostReply(way.reply_room).sent) ?? 0;
-    const answer = await ask(
-      held, payload, own, (text) => merge(text) !== null, servedBefore(inputs.messages), forConversation("consolidation", inputs),
-    );
+    const answer = await ask(held, payload, way, (text) => merge(text) !== null, inputs.messages, forConversation("consolidation", inputs));
     const merged = merge(answer.text);
     if (merged === null) throw unreadable(answer, "Unreadable consolidation — try again.");
 

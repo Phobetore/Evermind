@@ -6,7 +6,7 @@ import type { Message } from "@/types";
 import type { Asking } from "../types";
 import * as kv from "./kv";
 import type { Earlier, ModelRow } from "./learning";
-import { DEFAULT_MODEL, STOPPED_FOR_LENGTH } from "./model";
+import { STOPPED_FOR_LENGTH } from "./model";
 import { keys } from "./schema";
 
 /** The storage refuses a segment of a key past 128 characters, and a key past 1,024: a name the
@@ -22,7 +22,7 @@ const learnable = (name: string) =>
 /** The model the host last served for a reply of this story asked of `asked`, as the reply keeps
  *  it: the one the next turn will most likely be served, and so the one whose figures it reads.
  *  The one asked for when no reply says. */
-export function servedBefore(messages: readonly Pick<Message, "role" | "meta">[], asked = DEFAULT_MODEL): string {
+export function servedBefore(messages: readonly Pick<Message, "role" | "meta">[], asked: string): string {
   for (let i = messages.length - 1; i >= 0; i--) {
     const usage = messages[i].role === "assistant" ? messages[i].meta?.usage : null;
     if (isRecord(usage) && usage.model_id === asked && typeof usage.model === "string" && usage.model) return usage.model;

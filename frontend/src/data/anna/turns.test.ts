@@ -288,19 +288,20 @@ ${name.slice(0, 75)}`, `${name.slice(75)}: I take it.`, " More.", " And more."],
     expect(await a.data.turns.state(id)).toMatchObject({ running: false, outcome: { kind: "model_empty", mode: "send" } });
   });
 
-  test("a turn asks the model ASKS_PER_TURN_MAX times at most: once, once under a ceiling, once folded", async () => {
+  test("a turn asks the model ASKS_PER_TURN_MAX times at most: once, then once more with its greeting folded", async () => {
     const { ASKS_PER_TURN_MAX } = await import("./turns");
     const dear: Script = { pieces: [], fail: { code: "QUOTA_EXCEEDED", after: -1 } };
     const silent: Script = { pieces: [] };
-    // Each way round, and a model that would go on saying nothing.
-    for (const scripts of [[dear, silent, silent, silent], [silent, dear, silent, silent]]) {
+    // Each way round, and a model that would go on saying nothing. Refused for its price at the ceiling every ask is
+    // sent, there is nothing lower to ask it again with.
+    for (const [scripts, asks] of [[[silent, silent, silent], ASKS_PER_TURN_MAX], [[silent, dear, silent], ASKS_PER_TURN_MAX], [[dear, silent], 1]] as const) {
       const { store, a, id } = await scene();
       await server(store).storage.set({ key: "hm/qwen3.8-flash", value: { reasons: 1 } });
       store.model.queue("run", ...scripts);
       await send(a, id, "Hello?");
       await until(() => ended(store, id));
       // A run refused at its start is no run the host keeps: counted as the page sent it.
-      expect(count(a, "run")).toBe(ASKS_PER_TURN_MAX);
+      expect(count(a, "run")).toBe(asks);
     }
   });
 
@@ -365,9 +366,8 @@ ${name.slice(0, 75)}`, `${name.slice(75)}: I take it.`, " More.", " And more."],
     expect((await messagesOf(a, id))[1].meta.unanswered).toMatchObject({ kind: "model_no_credit" });
   });
 
-  /** A host whose credit pays `pays.tokens` at most: a request is weighed by the most it may write,
-   *  one with no ceiling by far more. Refused at its start, or in its stream before a word. `asked`:
-   *  the ceiling of each ask. */
+  /** A host whose credit pays `pays.tokens` at most: a request is weighed by the most it may write.
+   *  Refused at its start, or in its stream before a word. `asked`: the ceiling of each ask. */
   function credit(store: FakeStore, how: "start" | "stream", pays: { tokens: number }, says = ["Would ", "have fit."]) {
     const asked: (number | null)[] = [];
     store.model.answer("run", ({ maxTokens }) => {
@@ -385,7 +385,7 @@ ${name.slice(0, 75)}`, `${name.slice(75)}: I take it.`, " More.", " And more."],
   test.each<["send" | "regenerate" | "continue", "start" | "stream", string]>([
     ["send", "start", "Would have fit."], ["send", "stream", "Would have fit."], ["regenerate", "start", "Would have fit."],
     ["continue", "start", "First. Would have fit."], ["continue", "stream", "First. Would have fit."],
-  ])("a reply of a model known to reason, refused for its price, is asked once more in its way's room and that of its thinking: %s, refused at its %s", async (mode, how, kept) => {
+  ])("a reply of a model known to reason is asked in its way's room and that of its thinking, and refused for its price in it, is told and asked no more: %s, refused at its %s", async (mode, how, kept) => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: ["First."] });
     await send(a, id, "Hello?");
@@ -396,30 +396,29 @@ ${name.slice(0, 75)}`, `${name.slice(75)}: I take it.`, " More.", " And more."],
     const ask = () => a.data.turns.start({ conversation_id: id, mode, ...(mode === "send" ? { content: "And now?" } : {}) });
     await ask();
     await until(() => ended(store, id));
-    expect(asked).toEqual([null, ROOM_TO_THINK]);
+    expect(asked).toEqual([ROOM_TO_THINK]);
     expect((await turnOf(store, id)).last).toBeNull();
     const written = (await messagesOf(a, id)).at(-1)!;
     expect(written).toMatchObject({ role: "assistant", content: kept });
     await until(() => [...store.model.sessions.values()].every((s) => s.revoked));
-    // Refused in that room too: said as it was, and asked no more.
     pays.tokens = ROOM_TO_THINK - 1;
     await ask();
     await until(() => ended(store, id));
-    expect(asked).toEqual([null, ROOM_TO_THINK, null, ROOM_TO_THINK]);
+    expect(asked).toEqual([ROOM_TO_THINK, ROOM_TO_THINK]);
     expect((await turnOf(store, id)).last).toMatchObject({ kind: "model_no_credit", mode });
     const last = (await messagesOf(a, id)).at(-1)!;
     if (mode === "send") expect(last).toMatchObject({ role: "user", meta: { unanswered: { kind: "model_no_credit" } } });
     else expect(last.content).toBe(kept);
   });
 
-  test("a reply refused for its price, whose way leaves its room to the model, is asked once more with what its prompt keeps for it", async () => {
+  test("a reply whose way leaves its room to the model is asked with what its prompt keeps for it, once", async () => {
     const { store, a, id } = await scene();
     await a.data.ways.update("balanced", { reply_room: null } as never);
-    const asked = credit(store, "start", { tokens: 4096 });
+    const asked = credit(store, "start", { tokens: 4095 });
     await send(a, id, "Hello?");
     await until(() => ended(store, id));
-    expect(asked).toEqual([null, 4096]);
-    expect((await messagesOf(a, id)).at(-1)!.content).toBe("Would have fit.");
+    expect(asked).toEqual([4096]);
+    expect((await turnOf(store, id)).last).toMatchObject({ kind: "model_no_credit" });
   });
 
   test("that room goes by what the model's thinking was measured to take, and never past what the window leaves beside the story", async () => {
@@ -429,7 +428,7 @@ ${name.slice(0, 75)}`, `${name.slice(75)}: I take it.`, " More.", " And more."],
     await send(first.a, first.id, "Hello?");
     await until(() => ended(first.store, first.id));
     // Twice what it took on average, as its prompt keeps for it.
-    expect(asked).toEqual([null, 1024 + 1400]);
+    expect(asked).toEqual([1024 + 1400]);
 
     // A way that leaves its room to the model, on a story that fills what the prompt may read.
     for (const [lines, room] of [[1, 4096 + 3072], [60, 0]]) {
@@ -441,57 +440,46 @@ ${name.slice(0, 75)}`, `${name.slice(75)}: I take it.`, " More.", " And more."],
       const long = credit(store, "start", { tokens: 8192 });
       await send(a, id, "Hello?");
       await until(() => ended(store, id));
-      expect(long[0]).toBeNull();
-      if (room) expect(long).toEqual([null, room]);
+      expect(long).toHaveLength(1);
+      if (room) expect(long).toEqual([room]);
       else {
-        expect(long[1]).toBeGreaterThanOrEqual(4096);
-        expect(long[1]).toBeLessThan(4096 + 3072);
+        expect(long[0]).toBeGreaterThanOrEqual(4096);
+        expect(long[0]).toBeLessThan(4096 + 3072);
       }
     }
   });
 
   test.each<"send" | "regenerate" | "continue">(["send", "regenerate", "continue"])(
-    "a reply asked once more for its price that only thinks says more Energy is needed, never to try again, and keeps no empty version: %s", async (mode) => {
+    "a reply of a model known to reason that thinks its whole room away says so, never that Energy lacks, and keeps no empty version: %s", async (mode) => {
       const { store, a, id } = await scene();
       store.model.queue("run", { pieces: ["First."] });
       await send(a, id, "Hello?");
       await until(() => ended(store, id));
       await reasons(store);
-      const dear = { pieces: [], fail: { code: "QUOTA_EXCEEDED", after: -1 } };
-      const thinks = { pieces: [], stop: "maxTokens" as const, reasons: true, usage: { prompt: 500, completion: ROOM_TO_THINK } };
-      store.model.queue("run", dear, thinks);
+      store.model.queue("run", { pieces: [], stop: "maxTokens" as const, reasons: true, usage: { prompt: 500, completion: ROOM_TO_THINK } });
       const before = await messagesOf(a, id);
       await a.data.turns.start({ conversation_id: id, mode, ...(mode === "send" ? { content: "And now?" } : {}) });
       await until(() => ended(store, id));
       expect(store.model.runs.at(-1)!.maxTokens).toBe(ROOM_TO_THINK);
-      expect((await turnOf(store, id)).last).toMatchObject({ kind: "model_no_credit", mode, message: "Not enough is left to pay for this reply." });
+      expect((await turnOf(store, id)).last).toMatchObject({ kind: "model_only_thought", mode });
       const after = await messagesOf(a, id);
       expect(after.slice(0, before.length)).toEqual(before);
       expect(after.slice(before.length).map((m) => [m.role, m.content])).toEqual(mode === "send" ? [["user", "And now?"]] : []);
-      if (mode === "send") expect(after.at(-1)!.meta.unanswered).toMatchObject({ kind: "model_no_credit" });
+      if (mode === "send") expect(after.at(-1)!.meta.unanswered).toMatchObject({ kind: "model_only_thought" });
     },
   );
 
-  test("a reply asked once more for its price that is then withheld, or says nothing, says that, never that Energy lacks", async () => {
-    const ends: [Script, string][] = [[{ pieces: [], stop: "contentFilter" }, "model_withheld"], [{ pieces: [" "] }, "model_empty"]];
-    for (const [script, kind] of ends) {
-      const { store, a, id } = await scene({ greeting: "" });
-      await reasons(store);
-      store.model.queue("run", { pieces: [], fail: { code: "QUOTA_EXCEEDED", after: -1 } }, script);
-      await send(a, id, "Hello?");
-      await until(() => ended(store, id));
-      expect((await turnOf(store, id)).last).toMatchObject({ kind });
-    }
-  });
-
-  test("a reply asked once more for its price that only thinks says so too when another window reads it back", async () => {
+  // A page of the version before asked such a turn again under a lower ceiling, which its root says.
+  test("a turn its root says was asked again for its price, that only thought, says more Energy is needed when another window reads it back", async () => {
     const { store, a, id } = await scene();
     await reasons(store);
-    store.model.queue("run", { pieces: [], fail: { code: "QUOTA_EXCEEDED", after: -1 } }, { pieces: [], stop: "maxTokens", reasons: true, firstAfter: 20 * SECOND });
+    store.model.queue("run", { pieces: [], stop: "maxTokens", reasons: true, firstAfter: 20 * SECOND });
     await send(a, id, "Hello?");
-    await until(async () => (await turnOf(store, id)).turn?.capped === true && store.model.runs.length === 1);
+    await until(async () => typeof (await turnOf(store, id)).turn?.stream_id === "string");
     await vi.advanceTimersByTimeAsync(5 * SECOND);
     a.host.halt();
+    const now = await turnOf(store, id);
+    await server(store).storage.set({ key: `t/${id}`, value: { ...now, turn: { ...now.turn, capped: true } } });
     const b = await windowOn(store);
     await until(async () => {
       await b.data.turns.state(id);
@@ -500,18 +488,17 @@ ${name.slice(0, 75)}`, `${name.slice(75)}: I take it.`, " More.", " And more."],
     expect((await turnOf(store, id)).last).toMatchObject({ kind: "model_no_credit" });
   });
 
-  test("a reply asked once more for its price by a model not known to reason, which only thinks, says to try again: the next is asked with room for it", async () => {
+  test("a reply of a model not known to reason, which only thinks in the room its way leaves it, says to try again: the next is asked with room for it", async () => {
     const { store, a, id } = await scene();
     await a.data.ways.update("balanced", { reply_room: null } as never);
-    const dear = { pieces: [], fail: { code: "QUOTA_EXCEEDED", after: 0 } };
-    store.model.queue("run", dear, { pieces: [], stop: "maxTokens" }, dear, { pieces: ["At last."] });
+    store.model.queue("run", { pieces: [], stop: "maxTokens" }, { pieces: ["At last."] });
     await send(a, id, "Hello?");
     await until(() => ended(store, id));
     expect((await turnOf(store, id)).last).toMatchObject({ kind: "model_only_thought" });
     await a.data.turns.start({ conversation_id: id, mode: "regenerate" });
     await until(() => ended(store, id));
     expect((await messagesOf(a, id)).at(-1)!.content).toBe("At last.");
-    expect(store.model.runs.map((run) => run.maxTokens)).toEqual([null, 4096, null, 4096 + 3072]);
+    expect(store.model.runs.map((run) => run.maxTokens)).toEqual([4096, 4096 + 3072]);
   });
 
   test("a reply that had begun when the credit ran out keeps its words, and is not asked again", async () => {
@@ -520,7 +507,7 @@ ${name.slice(0, 75)}`, `${name.slice(75)}: I take it.`, " More.", " And more."],
     store.model.queue("run", { pieces: ["Some ", "words."], fail: { code: "QUOTA_EXCEEDED", after: 1 } }, { pieces: ["Asked twice."] });
     await send(a, id, "Hello?");
     await until(() => ended(store, id));
-    expect(store.model.runs.map((run) => run.maxTokens)).toEqual([null]);
+    expect(store.model.runs.map((run) => run.maxTokens)).toEqual([ROOM_TO_THINK]);
     expect((await messagesOf(a, id)).at(-1)).toMatchObject({ content: "Some", meta: { interrupted: [0] } });
     expect((await turnOf(store, id)).last).toMatchObject({ kind: "model_no_credit" });
   });
@@ -548,25 +535,24 @@ ${name.slice(0, 75)}`, `${name.slice(75)}: I take it.`, " More.", " And more."],
     expect(store.model.runs).toHaveLength(1);
   });
 
-  test("a reply refused for its price and one that says nothing to a greeting are each asked once more, the second under the same ceiling", async () => {
-    for (const [first, then] of [["dear", "silent"], ["silent", "dear"]]) {
+  test("a reply that says nothing to a greeting is asked once more under the same ceiling, and refused for its price there, is told", async () => {
+    const then: [Script, string | null][] = [[{ pieces: ["At last."] }, null], [{ pieces: [], fail: { code: "QUOTA_EXCEEDED", after: 0 } }, "model_no_credit"]];
+    for (const [script, kind] of then) {
       const { store, a, id } = await scene();
       await reasons(store);
-      const script = { dear: { pieces: [], fail: { code: "QUOTA_EXCEEDED", after: 0 } }, silent: { pieces: [] } } as Record<string, Script>;
-      store.model.queue("run", script[first], script[then], { pieces: ["At last."] }, { pieces: ["Asked four times."] });
+      store.model.queue("run", { pieces: [] }, script, { pieces: ["Asked three times."] });
       await send(a, id, "Hello?");
       await until(() => ended(store, id));
-      expect(store.model.runs.map((run) => run.maxTokens), first).toEqual(first === "dear" ? [null, ROOM_TO_THINK, ROOM_TO_THINK] : [null, null, ROOM_TO_THINK]);
-      expect(store.model.runs.map((run) => run.system.includes("THE SCENE SO FAR")), first)
-        .toEqual(first === "dear" ? [false, false, true] : [false, true, true]);
-      expect((await messagesOf(a, id)).at(-1)!.content).toBe("At last.");
+      expect(store.model.runs.map((run) => run.maxTokens)).toEqual([ROOM_TO_THINK, ROOM_TO_THINK]);
+      expect(store.model.runs.map((run) => run.system.includes("THE SCENE SO FAR"))).toEqual([false, true]);
+      if (kind === null) expect((await messagesOf(a, id)).at(-1)!.content).toBe("At last.");
+      else expect((await turnOf(store, id)).last).toMatchObject({ kind });
     }
   });
 
-  test("a reply asked once more for its price and whose window goes is read back by the next window, never asked a third time", async () => {
+  test("a reply asked once more, whose window then goes, is read back by the next window, never asked a third time", async () => {
     const { store, a, id } = await scene();
-    await reasons(store);
-    store.model.queue("run", { pieces: [], fail: { code: "QUOTA_EXCEEDED", after: -1 } }, { pieces: ["One ", "two ", "three."], every: 2 * SECOND });
+    store.model.queue("run", { pieces: [] }, { pieces: ["One ", "two ", "three."], every: 2 * SECOND });
     await send(a, id, "Hello?");
     await until(async () => (((await turnOf(store, id)).turn?.partial as string | undefined) ?? "") !== "");
     a.host.halt();
@@ -576,7 +562,7 @@ ${name.slice(0, 75)}`, `${name.slice(75)}: I take it.`, " More.", " And more."],
       return ended(store, id);
     });
     expect((await messagesOf(b, id)).at(-1)!.content).toBe("One two three.");
-    expect(store.model.runs).toHaveLength(1);
+    expect(store.model.runs).toHaveLength(2);
     expect(count(b, "run")).toBe(0);
   });
 
