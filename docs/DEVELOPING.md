@@ -629,9 +629,9 @@ it was skipped. If the host serves it after all, it leaves the stream at the
 first piece written. `sendAt` sends through the edition's own turn, so it prices
 every run a turn may ask for one message (`ASKS_PER_TURN_MAX` in
 `src/data/anna/turns.ts`), each at the most the edition may ask a reply to write
-(`REPLY_CEILING_MAX` in `src/data/anna/model.ts`) or the list's most for the
-model, whichever is more; and it refuses a conversation whose reply could start
-the automatic memory pass, a call it has not priced.
+(`REPLY_CEILING_MAX` in `src/data/anna/model.ts`), as it sends none without a
+ceiling; and it refuses a conversation whose reply could start the automatic
+memory pass, a call it has not priced.
 
 The page shows each measure's name and state; what it found goes to the
 console, one `[probe]` line of JSON each, and under the `probe/` keys of the

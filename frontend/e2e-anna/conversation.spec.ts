@@ -206,7 +206,7 @@ test("a message sent gets its reply, written in the story and there after a relo
 
 test("a reply that only thought says to try again, nothing of another AI to take, and the next has room to think", async ({ page }) => {
   const convo = await makeConversation(page);
-  // Its thinking fills the room a reply is sent, unless it is sent none.
+  // Its thinking fills the room a reply is sent: the next is sent what thinking takes too.
   await scriptModel(page, "run", [{ pieces: [], stop: "maxTokens", reasons: true }, { pieces: ["Now we wait."], reasons: true }]);
   await open(page, `/chat/${convo.id}`);
   await page.locator("textarea").first().fill("What now?");
@@ -216,7 +216,7 @@ test("a reply that only thought says to try again, nothing of another AI to take
   await expect(page.locator(".msg-body").last()).toContainText("Now we wait.");
   await expect(page.getByRole("alert")).toHaveCount(0);
   const ceilings = await page.evaluate(() => window.evermindFake!.store.model.runs.map((run) => run.maxTokens));
-  expect(ceilings).toEqual([1024, null]);
+  expect(ceilings).toEqual([1024, 1024 + 3072]);
 });
 
 test("a story with a page that cannot be read still opens, and says so", async ({ page }) => {
