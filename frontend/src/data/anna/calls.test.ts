@@ -1199,6 +1199,42 @@ describe("a turn whose window closed", () => {
     expect(await onceEach(store)).toEqual(before);
   });
 
+  test("taken over by another tab as that one closes, its conversation deleted on a full storage before anybody else can take it, stays as it began, and counts as stopped an hour on", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: words(300), every: 500, usage: COUNTED });
+    await send(a, id);
+    await until(() => (rootOf(store, id).turn?.partial ?? "").length > 20);
+    const first = rootOf(store, id).turn!.page;
+    // The other tab of the same window takes it at once, and is gone before it hears that it has it.
+    const b = await windowOn(store, { window: a.host.id });
+    b.host.afterCall = (call, key) => {
+      if (call === "set" && key === `t/${id}`) b.host.halt();
+    };
+    void b.data.turns.state(id);
+    await until(() => rootOf(store, id).turn!.page !== first);
+    // The first finds out as it beats, and leaves the reply, with its line, to whoever has it now.
+    await vi.advanceTimersByTimeAsync(5 * SECOND);
+    // Its stop is one more key, which a full storage refuses: the deletion goes on without it.
+    const c = await windowOn(store);
+    // Known already: the refusal is of the stop, not of the write that asks the host's time.
+    await settled(c.clock.serverTime());
+    c.before = (call, key) => {
+      if (call === "set" && key.endsWith("/stop")) c.host.failNext("set", "quota_exceeded");
+    };
+    await settled(c.data.conversations.remove(id));
+    await quiet();
+    expect(store.peek(`t/${id}`)).toBeUndefined();
+    const [left] = await onceEach(store);
+    expect(left).toMatchObject({ outcome: "running", cost: null });
+    expect(await settled(c.data.spending!.summary({}))).toMatchObject({ calls: 0 });
+    // Its prompt as it was estimated, and nothing of what it wrote.
+    await vi.advanceTimersByTimeAsync(61 * MINUTE);
+    const said = await settled(c.data.spending!.summary({}));
+    expect(said).toMatchObject({ calls: 1 });
+    expect(said.total).toBeCloseTo(energy(left.tokens_in, 0), 6);
+    expect(await (await settled(c.data.spending!.exportCsv({}))).blob.text()).toContain(",stopped,");
+  });
+
   test("whose conversation is deleted before it is taken over is stopped, with what had come", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: words(60), every: 500, usage: COUNTED });
