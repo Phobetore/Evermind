@@ -75,15 +75,18 @@ export function callBegins(id: string): void {
   notEnded.add(id);
 }
 
-/** A call is over. `taken`: another page made it. `ending`: its line, once worked out, and whether the host was
- *  heard to its end. `kept`: the line as it stands once that is written, or null when nobody can tell. */
+/** A call is over. `taken`: another page made it. `asking`: the host is still to say what it took, for longer than the
+ *  end of a turn waits: the total is let go, and read again by whoever shows it. `ending`: its line, once worked out,
+ *  and whether the host was heard to its end. `kept`: the line as it stands once that is written, or null when nobody
+ *  can tell. */
 export function callEnds(
-  { id, conversation, taken }: { id: string; conversation: string | null; taken: boolean }, ending: Promise<{ line: Line; heard: boolean }>,
-  kept: Promise<Line | null>,
+  { id, conversation, taken, asking }: { id: string; conversation: string | null; taken: boolean; asking?: boolean },
+  ending: Promise<{ line: Line; heard: boolean }>, kept: Promise<Line | null>,
 ): void {
   onItsWay(kept);
   notEnded.delete(id);
   if (conversation === null) return;
+  if (asking) return letGo(conversation);
   moves++;
   const its = held.get(conversation);
   if (!its) return;

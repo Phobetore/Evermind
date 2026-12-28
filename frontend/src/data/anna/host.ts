@@ -17,8 +17,19 @@ export interface AnnaStorage {
 export type TaskComplete = {
   status?: string; model?: string; provider?: string; stop_reason?: string; truncated?: boolean;
   max_output_tokens?: number;
-  /** `total_estimated_cost`: seen in what the host sends, its unit never measured: read by nothing. */
-  token_usage?: { total_prompt_tokens?: number; total_completion_tokens?: number; total_estimated_cost?: unknown };
+  /** `total_quota_consumed`: the Energy the turn took, by the balance it is taken from; absent from an older
+   *  platform. `total_estimated_cost`: in a unit never measured, read by nothing. */
+  token_usage?: {
+    total_calls?: number; total_prompt_tokens?: number; total_completion_tokens?: number; total_tokens?: number;
+    total_reasoning_tokens?: number; total_cache_read_tokens?: number; total_cache_creation_tokens?: number;
+    total_quota_consumed?: number; total_estimated_cost?: unknown;
+  };
+};
+
+/** What the host counts of one call to a turn's model, or of all of them so far. `credits`: the Energy taken. */
+export type Counted = {
+  calls?: number; input_tokens?: number; output_tokens?: number; cache_read_tokens?: number; cache_write_tokens?: number;
+  reasoning_tokens?: number; credits?: number; thinking_credits?: number;
 };
 
 /** A frame as the host hands it, from a live turn or from `frames`. */
@@ -30,6 +41,10 @@ export type Frame = {
   error?: string; error_type?: string;
   /** The tools the host granted the turn, in its first frame. */
   granted_tools?: string[];
+  /** Of the event `context`, said once each call of the turn to its model is over, before the turn's own end and
+   *  whatever that end is: which call it was, what it took, and what they all have so far. An older platform has
+   *  no such frame. */
+  call?: number; window?: number; usage?: Counted; totals?: Counted;
   choices?: { delta?: { content?: string; task_complete?: TaskComplete } }[];
 };
 
@@ -75,7 +90,7 @@ export type LlmRequest = {
 };
 export type LlmUsage = { inputTokens?: number; outputTokens?: number; reasoningTokens?: number };
 /** `quotaConsumed`: the Energy the host took for the call, measured on a call answered whole and
- *  documented for a stream's last frame. A session's turn never says it. */
+ *  documented for a stream's last frame. A session's turn says it otherwise (`Frame`, `TaskComplete`). */
 export type LlmMeta = { quotaConsumed?: number };
 export type LlmAnswer = {
   content: { type: "text"; text: string }; model?: string; stopReason?: string; usage?: LlmUsage; _meta?: LlmMeta;

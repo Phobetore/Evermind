@@ -231,8 +231,8 @@ describe("a reply taken back by the next window", () => {
     expect((await messagesOf(b, id)).at(-1)!.meta.interrupted).toEqual([0]);
     expect((await rootOf(store, id)).last).toMatchObject({ kind: "model_error", mode: "send" });
     expect(seen.last).toMatchObject({ running: false, outcome: { kind: "model_error" } });
-    // Written already: nothing is read back from the host.
-    expect(b.calls.filter((c) => ["runStatus", "frames", "history"].includes(c.call))).toEqual([]);
+    // Written already: nothing of it is read back from the host, whose frames are looked at once for what it took.
+    expect(b.calls.filter((c) => ["runStatus", "frames", "history"].includes(c.call)).map((c) => c.call)).toEqual(["frames"]);
     expect(store.model.runs).toHaveLength(1);
   });
 

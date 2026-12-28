@@ -595,8 +595,8 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   }
   // However the turn ends, a model that showed reasoning is learned to, so that its next ceiling
   // leaves room for it; a whole reply teaches the rest. Shown by the host's word or by the reply's
-  // own (`T.thinking`), by a count, which only a plain stream gives, or by a room that ran out
-  // before a word. Written while the reply is, and waited for before the turn is let go, so that the
+  // own (`T.thinking`), by a count, which an older platform gives only of a plain stream, or by a room
+  // that ran out before a word. Written while the reply is, and waited for before the turn is let go, so that the
   // next turn reads it.
   const thought = T.thinking || (result.kind !== "stopped" && (result.usage?.reasoning ?? 0) > 0)
     || end.failure?.kind === "model_only_thought";
@@ -708,7 +708,7 @@ async function reading(T: Leading, system: string, content: string, again: Again
   if (T.stopped) return finish(T, { kind: "stopped" }, null, null);
   T.sent = true;
   T.sentRun = T.rec.run_id;
-  T.call = recording(T.who!, { id: T.rec.run_id, model: T.rec.model, ...T.rec.asked! });
+  T.call = recording(T.who!, { id: T.rec.run_id, model: T.rec.model, session: T.session, ...T.rec.asked! });
   const events = runTurn({
     session: T.session, runId: T.rec.run_id, system, content, model: T.rec.model, maxTokens: T.ceiling,
     signal: T.reader.signal, mark: keys.turn(T.id), reasons: T.learned?.reasons === 1,

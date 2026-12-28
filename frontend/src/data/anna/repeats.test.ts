@@ -493,7 +493,9 @@ describe("a reply that repeats itself, its page gone", () => {
     const reply = await lastOf(b, id);
     expect(reply.content).toBe(KEPT);
     expect(reply.meta.repeated).toEqual({ "0": MARK });
-    expect(b.calls.filter((c) => ["run", "runStatus", "frames", "history"].includes(c.call))).toEqual([]);
+    // The frames of its run are looked at for what it took alone, once the reply is over.
+    expect(b.calls.filter((c) => ["run", "runStatus", "history"].includes(c.call))).toEqual([]);
+    expect(b.calls.map((c) => c.call).lastIndexOf("cancel")).toBeLessThan(b.calls.map((c) => c.call).indexOf("frames"));
     // Its page may have gone before it stopped the run.
     expect(store.model.runs[0].cancelledAt).not.toBeNull();
     expect(new Set(seen.texts)).toEqual(new Set([KEPT]));

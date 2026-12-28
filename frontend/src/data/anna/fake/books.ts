@@ -15,7 +15,8 @@
  *        it: a pass, a pen or a card; a turn's whose root named it no more, as the page that led it last had let it
  *        go; and a turn's whose conversation went. She closed before it was over, with its end on its way, or no
  *        later than it may wait to be written: 12 s for a call of her own; for a turn she took over 17 s, 27 s when
- *        she asked the host whether it had the call, and a minute more only when it could not say;
+ *        she asked the host whether it had the call, and a minute more only when it could not say; and 10 s more for
+ *        any turn, left before its end, of which she asks the host what it took;
  *      - and a line with no call, for a run its page closed just before it sent, or slept since for as long as a
  *        session lasts: its root had said it was about to, and the host can no longer say that it never had it, its
  *        session being over.
@@ -26,6 +27,8 @@
  *  S6: nothing is paid twice: the host is sent a call once, and a press of the pen, a pass or a card asks again
  *      only when its last call gave nothing.
  *  S7: a call ended under two keys is the one mix of two pages that is let through (doubles.ts).
+ *  S8: the line of a turn said to be at what the host took is at what the frames of its run say, to the last digit;
+ *      and none is worked out from a price beside a count that says it.
  *
  *  The total a window holds of a conversation is the one read fresh, but for six things it never hears of, the
  *  call each time named. */
@@ -336,9 +339,12 @@ export class Books {
   /** How long a page may take to write the end of this call once she said it over, by what she waits for. */
   private within(writer: Writer, id: string): number {
     const asked = (this.statuses.get(id) ?? []).filter(({ by }) => by === writer);
-    if (!this.turns.has(id) || (this.calls.get(id)?.by === writer && !asked.length)) return PRICE_MS;
+    if (!this.turns.has(id)) return PRICE_MS;
+    // A turn whose reading was left before its end: the host is asked what it took.
+    const own = PRICE_MS + ASKING_MS;
+    if (this.calls.get(id)?.by === writer && !asked.length) return own;
     const told = !asked.length || asked.some(({ said }) => said === "had" || said === "never had");
-    return PRICE_MS + LANDED_SOON_MS + (asked.length ? ASKING_MS : 0) + (told ? 0 : LETTING_GO_MS);
+    return own + LANDED_SOON_MS + (asked.length ? ASKING_MS : 0) + (told ? 0 : LETTING_GO_MS);
   }
 
   private ending(id: string): Ended {
@@ -586,10 +592,25 @@ export class Books {
     return { work: its, holdsNone };
   }
 
-  /** S1, S2, S6 and S7 once everything settled: how many calls each excuse was used for, and how many were ended
-   *  twice. */
-  settled(): { excused: Map<Lacks, number>; doubles: number; calls: number; lines: number } {
-    const excused = new Map<Lacks, number>();
+  /** S8 of the line of a turn that ended: whether it is at what the host says its run took, null when the host says
+   *  nothing of it. */
+  private atItsAmount(call: Called, line: Line): boolean | null {
+    const run = this.store.model.runs.find(({ run_id }) => run_id === call.id);
+    const took = run ? this.store.model.tookOf(run) : null;
+    const { totals, total_quota_consumed: atItsEnd } = (line.usage_raw ?? {}) as { totals?: { credits?: number }; total_quota_consumed?: number };
+    if (line.cost_source !== "reported") {
+      if (totals?.credits !== undefined || atItsEnd !== undefined) this.wrong(`S8 ${short(call.id)} is ${line.cost_source}, beside what the host says it took`);
+      return took === null ? null : false;
+    }
+    if (line.cost !== took) this.wrong(`S8 ${short(call.id)} is at ${line.cost}, and the host says ${took}`);
+    return true;
+  }
+
+  /** S1, S2, S6, S7 and S8 once everything settled: how many calls each excuse was used for, and how many were ended
+   *  twice; the turns at the amount the host said, those of them left before their end, and those worked out though the
+   *  host said one, to a page that did not hear it. */
+  settled(): { excused: Map<Lacks, number>; doubles: number; calls: number; lines: number; said: number; saidLate: number; unsaid: number } {
+    const [excused, amounts] = [new Map<Lacks, number>(), { said: 0, saidLate: 0, unsaid: 0 }];
     const excuse = (why: Lacks) => void excused.set(why, (excused.get(why) ?? 0) + 1);
     let doubles = 0;
     const under = new Map<string, { key: string; line: Line }[]>();
@@ -615,6 +636,12 @@ export class Books {
       }
       const ended = its.filter(({ line }) => isOver(line));
       const running = its.filter(({ line }) => !isOver(line));
+      for (const { line } of isTurn(call) ? ended : []) {
+        const at = this.atItsAmount(call, line);
+        if (at) amounts.said++;
+        if (at && line.outcome === "stopped") amounts.saidLate++;
+        if (at === false) amounts.unsaid++;
+      }
       // A copy its own page put down as it woke, once another had taken its call over, whose mark went with a clear
       // that never saw it: nothing names it a copy any more, and nobody looks for it.
       const unmarked = call.copied && call.unmarked?.saw === false && !takenNow.has(call.id)
@@ -647,7 +674,7 @@ export class Books {
       const pens = [...this.calls.values()].filter(({ by, purpose, attempt }) => by === writer && purpose === "pen" && attempt === 0).length;
       if (pens > writer.pens) this.wrong(`S6 ${writer.name} asks ${pens} pens for ${writer.pens} presses`);
     }
-    return { excused, doubles, calls: this.calls.size, lines: under.size };
+    return { excused, doubles, calls: this.calls.size, lines: under.size, ...amounts };
   }
 
   private whyNowhere(call: Called): Excuse | null {

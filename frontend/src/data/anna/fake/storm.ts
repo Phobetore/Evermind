@@ -568,7 +568,11 @@ const letters = (r: () => number, n: number) => Array.from({ length: n }, () => 
  *  or the same pass over the same turns, always gets the same answer, whatever came before. */
 function models(store: FakeStore, seed: number): void {
   const draw = (key: string) => prng(fnv(`${seed}:${key}`));
-  store.model.answer("run", (ask) => runScript(draw(`run:${ask.run_id}`), ask));
+  const older = draw("platform")() < 1 / 3;
+  store.model.answer("run", (ask) => {
+    const script = runScript(draw(`run:${ask.run_id}`), ask);
+    return older ? script : { ...script, credits: tookBy(draw(`took:${ask.run_id}`)) };
+  });
   store.model.answer("complete", (ask) => {
     const content = (ask.request?.messages ?? []).map((m) => m.content).join("\n");
     return plain(draw(`plain:${ask.request?.maxTokens}:${content}`), completeScript(draw(`complete:${content}`), content));
@@ -577,6 +581,13 @@ function models(store: FakeStore, seed: number): void {
     const content = JSON.stringify(ask.request?.messages ?? []);
     return plain(draw(`plain:${ask.request?.maxTokens}:${content}`), (ask.mark === null ? penScript : cardScript)(draw(`stream:${content}`)));
   });
+}
+
+/** What the host says a turn took: most often the same after its model's call and at its end; sometimes in one of the
+ *  two alone, or more at the end. In one seed of three the platform is an older one, whose turns say nothing of it. */
+function tookBy(r: () => number): Script["credits"] {
+  const [took, x] = [Math.floor(r() * 1e6) / 1e6, r()];
+  return x < 0.8 ? took : x < 0.9 ? { context: took } : x < 0.95 ? { end: took } : { context: took, end: took + 0.25 };
 }
 
 /** What the host says of a plain call: what it read and wrote, the Energy it took one time in two, and now and
@@ -823,8 +834,10 @@ export type Checked = {
  *  writes of a clear or a deletion a full storage refused; `condensed`: the condensations that reached a model. `held`:
  *  the totals of a conversation the windows held, those `withCalls`, those the window `added` a call to since it read
  *  them, one at an amount the host `reported`, and those off by what it never heard of, by what that was. `energy`:
- *  what it all came to. */
+ *  what it all came to. `said`: the turns at what the host says they took, `saidLate`: those of them the person
+ *  stopped, and `unsaid`: those worked out, their page not having heard it. */
 export type Told = {
+  said: number; saidLate: number; unsaid: number;
   calls: number; lines: number; excused: Map<Lacks, number>; doubles: number; clears: number; cleared: number; full: number; condensed: number;
   held: number; withCalls: number; added: number; reported: number; unheard: Map<Unheard, number>; energy: number;
 };
@@ -1798,15 +1811,15 @@ const figures = (said: Spending) => ({
   cards: said.cards.map(([id, , , ...its]) => [id, ...its]), conversations: said.conversations.map(([id, , , ...its]) => [id, ...its]),
 });
 
-/** What the calls to a model left in Spending, once everything settled: S1 to S7 (books.ts), and the totals the
+/** What the calls to a model left in Spending, once everything settled: S1 to S8 (books.ts), and the totals the
  *  windows still hold. */
 async function checkSpending(result: Result, fail: (s: string) => void): Promise<Told> {
   const { store } = result;
   const books = booksOf(store);
   const raw = server(store);
-  const { excused, doubles, calls, lines } = books.settled();
+  const { excused, doubles, calls, lines, said: turnsSaid, saidLate, unsaid } = books.settled();
   const told: Told = {
-    calls, lines, excused, doubles, clears: books.clears, cleared: excused.get("no line: cleared") ?? 0, full: result.full,
+    calls, lines, excused, doubles, said: turnsSaid, saidLate, unsaid, clears: books.clears, cleared: excused.get("no line: cleared") ?? 0, full: result.full,
     condensed: [...books.calls.values()].filter(({ purpose }) => purpose === "consolidation").length,
     held: 0, withCalls: 0, added: 0, reported: 0, unheard: new Map<Unheard, number>(), energy: 0,
   };

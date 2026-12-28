@@ -224,8 +224,10 @@ taken over by another page, stopped for repeating themselves, continued after
 saying their end again or shown to another window as they said it, how many
 passes of the memory were paid, how many calls a clear took from Spending, how many
 condensations reached a model, and how many conversations a window still held the cost
-of, with a call of its own added at an amount the host said, and fails if no seed did
-each of these. It says beside them how many calls have no line, or one left running,
+of, with a call of its own added at an amount the host said, and how many turns are at what the
+host said they took, those stopped by the person among them, and fails if no seed did
+each of these. In one seed of three the platform is an older one, whose turns do not say what they
+took. It says beside them how many calls have no line, or one left running,
 and why, and how many were ended twice at once.
 
 ## The browser edition
@@ -313,10 +315,10 @@ first repeat, or where it begins the character's line, which this host cannot be
 asked to stop at.
 
 What a turn teaches of its model is kept under the name of the one served (`hm/{name}`) and
-read by the next turn, as a server reads its AI's row. The end of a session's turn counts no
-thinking: that a model reasons is learned from what the platform says as the turn begins, or
-from the `<think>` it wrote, however the turn ends. Only a whole reply says which model was
-served. With none kept, or one cut short or stopped for repeating itself, the next turn is built
+read by the next turn, as a server reads its AI's row. That a model reasons is learned, however the
+turn ends, from what the platform says as the turn begins, from the `<think>` it wrote, or from the
+thinking the platform counts, which an older one does not of a session's turn. Only a whole reply
+says which model was served. With none kept, or one cut short or stopped for repeating itself, the next turn is built
 for the model an earlier reply names, or for the one asked for: that one is taught it too, or the
 next turn would send the same ceiling, for the thinking to fill again. A pen, a card and a memory
 pass keep nothing that names their model, so they always teach both the one served and the one
@@ -402,10 +404,18 @@ Each call to a model leaves one line in Spending, by the names of the server's c
 (`src/data/anna/spendLines.ts`) and under its rules (`callRules.ts`, `spendingRules.ts`),
 recorded in `backend/tests/cases/calls_rules.json` and `spending.json`. The amounts are in
 Energy, which is what the platform takes for its models. A line has what the host said the
-call took, as it does of a plain call and of a plain stream; else, as the end of a session's
-turn never says it, what the model read and wrote at the price the host's list gives the
-model it served (`catalog.ts`); else it is unknown, and said so. A call turned away before a
-word took nothing.
+call took; else, of a call it says nothing of, what the model read and wrote at the price the
+host's list gives the model it served (`catalog.ts`); else it is unknown, and said so. A call
+turned away before a word took nothing.
+
+A session's turn says what it took in two places: a frame `context` once its call to the model is
+over, with the totals of the turn so far, and the count of its end (`total_quota_consumed`). The two
+are totals, which only grow: where they differ the larger is kept, and they are never added up. A turn
+that wrote nothing, or failed on its way, has only the first. The page leaves a turn before its end
+when the person stops it, or when its reply is over there (it repeats itself, or begins the person's
+line): it then reads that end in the frames the host keeps, for ten seconds at most and before it
+closes the session (`tookBy` in `model.ts`). An older platform says none of it, and the price of the
+list stands.
 
 A line goes under the day it was on the device as the call began: a device whose clock is
 wrong puts it on a wrong day. Each page writes its own calls under a key that it alone
@@ -450,9 +460,9 @@ counts for nothing until an hour has gone by. Its page tries an end the storage 
 thirty times, twenty seconds apart, each time once the storage answers one call, and at once
 when it is back on the network or on the screen, writes another line, or reads Spending. A page
 closed before that leaves the line `running`, as does one closed within about five seconds of
-its call's end; an hour on, it counts as stopped: its prompt as it was estimated, and nothing
-of what was written. A link where each call of the storage takes some half a minute keeps no
-line.
+its call's end, or ten more for a reply it stopped while the host has not said what it took; an
+hour on, it counts as stopped: its prompt as it was estimated, and nothing of what was written. A
+link where each call of the storage takes some half a minute keeps no line.
 
 A conversation in sight that nobody touches asks the platform nothing on a timer, where
 the self-hosted page glances at its server every five seconds: each glance would be a

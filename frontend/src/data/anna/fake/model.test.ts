@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { SYSTEM_MAX, type Frame, type LlmFrame, type RunStream } from "../host";
+import type { Script } from "./model";
 import { FakeHost, FakeStore } from "./store";
 import { openWindow } from "./window";
 
@@ -68,6 +69,44 @@ describe("a turn, as the host was measured to run one", () => {
       token_usage: { total_prompt_tokens: 12, total_completion_tokens: 3 },
     });
     expect(stream.streamId).toBe(store.model.runs[0].stream_id);
+  });
+
+  test("a turn says what it took after its model's call and at its end, whatever that end is, or an older platform nothing", async () => {
+    const store = new FakeStore();
+    const usage = { prompt: 230, completion: 30, reasoning: 4 };
+    const read = async (script: Script) => {
+      store.model.queue("run", { usage, credits: 0.0188, ...script });
+      return readAll((await turn(new FakeHost(store))).stream);
+    };
+    const whole = await read({ pieces: ["Hel", "lo."] });
+    expect(events(whole)).toEqual(["run_meta", "sse", "sse", "context", "task_complete", "end"]);
+    const counted = { input_tokens: 230, output_tokens: 30, credits: 0.0188 };
+    expect(whole.at(-3)).toMatchObject({ call: 1, usage: { ...counted, reasoning_tokens: 4 }, totals: { calls: 1, ...counted } });
+    expect(whole.at(-2)!.choices![0].delta!.task_complete!.token_usage).toMatchObject({ total_quota_consumed: 0.0188, total_tokens: 260, total_reasoning_tokens: 4 });
+    expect(events(await read({ pieces: [], fail: { code: "empty_completion", after: 0, inRun: true } }))).toEqual(["run_meta", "context", "sse", "end"]);
+    expect(events(await read({ pieces: ["Hel", "lo."], fail: { code: "provider_error", after: 1 } }))).toEqual(["run_meta", "sse", "context", "error", "end"]);
+    // Turned away before a word, no model was called.
+    expect(events(await read({ pieces: ["Hel"], fail: { code: "APP_QUOTA_EXCEEDED", after: 0 } }))).toEqual(["run_meta", "error", "end"]);
+    expect(events(await read({ pieces: ["Hel"], credits: { end: 0.0188 } }))).toEqual(["run_meta", "sse", "task_complete", "end"]);
+    const older = await read({ pieces: ["Hel"], credits: undefined });
+    expect(events(older)).toEqual(["run_meta", "sse", "task_complete", "end"]);
+    expect(Object.keys(older.at(-2)!.choices![0].delta!.task_complete!.token_usage!)).toEqual(["total_prompt_tokens", "total_completion_tokens", "total_estimated_cost"]);
+  });
+
+  test("a turn cancelled once its model wrote says what that took, and one dropped from the line nothing", async () => {
+    const store = new FakeStore();
+    const host = new FakeHost(store);
+    const cancelled = async (script: Script, after: number, runId: string) => {
+      store.model.queue("run", { credits: 0.0188, afterCancel: 0, ...script });
+      const { session, stream } = await turn(host, "Hi.", runId);
+      const reading = reader(stream);
+      await vi.advanceTimersByTimeAsync(after);
+      await host.agent.cancel({ app_session_uuid: session, run_id: runId });
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      return events(reading.frames as Frame[]);
+    };
+    expect(await cancelled({ pieces: ["a", "b", "c"], every: 1_000 }, 1_500, "r1")).toEqual(["run_meta", "sse", "sse", "context", "task_cancelled", "end"]);
+    expect(await cancelled({ pieces: ["a"], firstAfter: 9_000 }, 1_500, "r2")).toEqual(["run_meta", "task_cancelled", "end"]);
   });
 
   test("a run_id sent twice is generated twice", async () => {

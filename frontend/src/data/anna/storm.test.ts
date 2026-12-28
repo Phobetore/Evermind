@@ -22,7 +22,7 @@ let played = 0;
 let cut = 0;
 const seen = { owed: 0, inside: 0, runs: 0, takeovers: 0, passes: 0, repeated: 0, echoed: 0, echoesShown: 0, capped: 0, spent: 0 };
 /** What the calls left in Spending, and in how many seeds. */
-const COUNTED = ["calls", "lines", "doubles", "clears", "cleared", "full", "condensed", "held", "withCalls", "added", "reported", "energy"] as const;
+const COUNTED = ["calls", "lines", "doubles", "clears", "cleared", "full", "condensed", "held", "withCalls", "added", "reported", "energy", "said", "saidLate", "unsaid"] as const;
 const spending = { doubleSeeds: 0, ...(Object.fromEntries(COUNTED.map((key) => [key, 0])) as Record<(typeof COUNTED)[number], number>) };
 const excused = new Map<string, [calls: number, seeds: number]>();
 const unheard = new Map<string, [totals: number, seeds: number]>();
@@ -46,6 +46,8 @@ afterAll(() => {
   process.stdout.write(`storm: ${spending.calls} calls to a model, ${spending.lines} with a line in Spending as the storm settled, for ${spending.energy.toFixed(1)} Energy, `
     + `${spending.cleared} cleared by ${spending.clears} clears, ${spending.full} writes refused by a full storage, ${spending.condensed} condensations, `
     + `${spending.doubles} ended twice at once (${spending.doubleSeeds} seeds); let through: ${told(excused)}\n`);
+  process.stdout.write(`storm: ${spending.said} turns at what the host said they took, ${spending.saidLate} of them stopped by the person; `
+    + `${spending.unsaid} worked out though it said it, to a page that did not hear it\n`);
   process.stdout.write(`storm: ${spending.held} totals of a conversation held by a window, ${spending.withCalls} with calls in them, ${spending.added} with one added since they were `
     + `read, ${spending.reported} at an amount the host said; off by what it never heard of: ${told(unheard)}\n`);
 });
@@ -99,7 +101,7 @@ it("every seed asked for was played", () => {
 
 // A rule that no seed could break would be held by nothing. Asked of as many as the ordinary suite plays: a
 // seed or two played alone rarely land a pass inside a cut.
-it.skipIf(SEEDS < ENOUGH)("some seed lands a pass of the memory inside a cut, takes a reply over, pays a pass, stops a reply for its repeat, joins more of a reply that said it again, shows one to another window, asks one refused for its price once more, says more Energy is needed when it only thought, clears Spending, condenses a memory, and holds what a conversation has cost, with a call added at an amount the host said", () => {
+it.skipIf(SEEDS < ENOUGH)("some seed lands a pass of the memory inside a cut, takes a reply over, pays a pass, stops a reply for its repeat, joins more of a reply that said it again, shows one to another window, asks one refused for its price once more, says more Energy is needed when it only thought, clears Spending, condenses a memory, and holds what a conversation has cost, with a call added at an amount the host said, and has a turn, and one stopped, at what the host said it took", () => {
   if (played < SEEDS) return;
   expect(seen.inside).toBeGreaterThan(0);
   expect(seen.takeovers).toBeGreaterThan(0);
@@ -114,4 +116,6 @@ it.skipIf(SEEDS < ENOUGH)("some seed lands a pass of the memory inside a cut, ta
   expect(spending.full).toBeGreaterThan(0);
   expect(spending.condensed).toBeGreaterThan(0);
   expect(spending.reported).toBeGreaterThan(0);
+  expect(spending.said).toBeGreaterThan(0);
+  expect(spending.saidLate).toBeGreaterThan(0);
 });

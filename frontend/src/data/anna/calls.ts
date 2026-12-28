@@ -11,7 +11,7 @@ import { priceOf, type Listed } from "./catalog";
 import { now } from "./host";
 import * as kv from "./kv";
 import type { ModelRow } from "./learning";
-import { codeOf, count, hadBy, hadRun, NO_USAGE, STOPPED_FOR_LENGTH, type Had, type ModelEvent } from "./model";
+import { codeOf, count, hadBy, hadRun, NO_USAGE, STOPPED_FOR_LENGTH, tookBy, type Had, type ModelEvent, type Usage } from "./model";
 import type { TurnInputs } from "./prompt";
 import { ENERGY, type Line, type Purpose } from "./spendLines";
 import { begin, end, LANDED_SOON_MS, nowHere } from "./spendStore";
@@ -84,10 +84,11 @@ export type Recording = {
   unasked(): Promise<void>;
 };
 
-type Ask = { id: string; model: string; tokens_in: number | Promise<number> } & Pick<Asked, "at" | "day" | "attempt">;
-/** What the root of a turn says of a call its page made: in which session, and what had come of it; `alive`: the
- *  host's time when it was last written, as the page that takes the turn over read it, null when not told. */
-type Taken = { session: string | null; text: string; named: boolean; alive: number | null };
+/** `session`: the host's, of a turn; null for a plain call, whose end alone says what it took. */
+type Ask = { id: string; model: string; tokens_in: number | Promise<number>; session: string | null } & Pick<Asked, "at" | "day" | "attempt">;
+/** What the root of a turn says of a call its page made: what had come of it, and its stream; `alive`: the host's
+ *  time when it was last written, as the page that takes the turn over read it, null when not told. */
+type Taken = { text: string; stream: string | null; alive: number | null };
 
 /** The end of a call the host says it never had. */
 const NEVER_HAD: CallEnd = { type: "failed", error: new DataError("The host never had this call.", { cause: { code: "not_found" } }) };
@@ -103,6 +104,10 @@ function askedOf(session: string, run: string): { inTime: Promise<Had>; said: Pr
   return { inTime, said };
 }
 
+/** What the host says a turn took, for one whose reading was left before its end; null when it does not say in time. */
+const tookOf = (session: string, run: string, stream: string | null): Promise<Usage | null> =>
+  kv.asked((gone) => tookBy(session, run, stream, gone), { within: ASKING_MS.ended }).catch(() => null);
+
 /** What a promise gave, if it has settled already; null if not. */
 const settledAs = <T>(work: Promise<T>): Promise<T | null> => Promise.race([work, Promise.resolve(null)]);
 
@@ -117,9 +122,10 @@ async function isNone(had: Had, turn: How["turn"]): Promise<boolean> {
   return its === "none" || (its === "gone" && had === "closed");
 }
 
-function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, taken: Taken | null): Recording {
+function recorder(who: Who, { id, model, tokens_in, session, at, day, attempt }: Ask, taken: Taken | null): Recording {
   let text = taken?.text ?? "";
-  let named = taken?.named ?? false;
+  let stream = taken?.stream ?? null;
+  let named = stream !== null;
   let served: string | null = null;
   let last: CallEnd | null = null;
   let over = false;
@@ -142,12 +148,16 @@ function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, tak
   // is on its way.
   const begun = taken ? null : pause(0).then(() => running(model, ASKING_MS.begins)).then((line) => kv.later(() => begin(line)));
 
+  /** Whether its reading was left before its end: stopped, cut where the reply was over, or ended by a page that went
+   *  without a word of it. The host says what it took all the same, once it has let its model go. */
+  const isLeft = (how: How): boolean => session !== null && (last === null || how.unheard === true);
+
   /** What the host says of a call taken over, once it does, after its line stopped waiting for it. */
   let late: Promise<Had> | null = null;
 
   /** Whether the host had a call taken over, which may never have left the page that is gone: a word of it, or its
    *  name, says so; the end that was read may; and the host is asked when it was not read back, as one stopped. */
-  async function hadIt({ session }: Taken): Promise<Had> {
+  async function hadIt(): Promise<Had> {
     if (named || text !== "" || last?.type === "done") return "had";
     if (last !== null) return hadBy(codeOf(last.error.cause));
     if (session === null) return "nothing";
@@ -159,9 +169,10 @@ function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, tak
   /** Its line. `known`: whether the host had it, as it said too late for the first look. */
   async function whole(how: How, known?: Had): Promise<{ line: Line; heard: boolean; had: Had }> {
     const ended_at = nowHere().at;
-    const had = taken === null ? "had" : known ?? await hadIt(taken);
+    const had = taken === null ? "had" : known ?? await hadIt();
     const lost = last === null && had === "never";
-    const said = { text, named, end: lost ? NEVER_HAD : last ?? (how.error === undefined ? null : thrown(asError(how.error))) };
+    const took = had === "had" && isLeft(how) ? await tookOf(session!, id, stream) : null;
+    const said = { text, named, took, end: lost ? NEVER_HAD : last ?? (how.error === undefined ? null : thrown(asError(how.error))) };
     const figures = figuresOf(said);
     told();
     const outcome = how.discarded ? "discarded"
@@ -173,7 +184,7 @@ function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, tak
       line: {
         ...line, ended_at, outcome, model_served: served,
         tokens_in: tokens.tokens_in, tokens_out: tokens.tokens_out, tokens_reasoning: tokens.reasoning, tokens_source: tokens.source,
-        cost, cost_source, cut: figures.cut || how.cut === true, usage_raw: last?.usage?.said ?? null,
+        cost, cost_source, cut: figures.cut || how.cut === true, usage_raw: (took ?? last?.usage)?.said ?? null,
       },
       heard: !how.unheard && outcome !== "refused" && (tokens.source === "server" || cost_source === "reported"),
       had,
@@ -186,6 +197,7 @@ function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, tak
       else if (event.type === "whole") text = event.text;
       else if (event.type === "meta") {
         named = true;
+        stream = event.streamId ?? stream;
         served = event.model ?? served;
       } else {
         last = event;
@@ -219,7 +231,7 @@ function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, tak
         written = standing.then(() => said);
         return standing;
       })();
-      callEnds({ id, conversation: who.conversation_id, taken: taken !== null }, ending, kept);
+      callEnds({ id, conversation: who.conversation_id, taken: taken !== null, asking: isLeft(how) }, ending, kept);
     },
     discarded() {
       thrownAway = true;
@@ -237,12 +249,12 @@ const asError = (error: unknown): DataError => (error instanceof DataError ? err
  *  be (`asCounted`). A turn's has the id of its run, and is dated as its root dates it: a page that slept since
  *  would take its line for one nobody else can have looked for. */
 export const recording = (who: Who, ask: Pick<Ask, "model" | "tokens_in"> & Partial<Ask>): Recording =>
-  recorder(who, { id: kv.id32(), attempt: 0, ...nowHere(), ...ask }, null);
+  recorder(who, { id: kv.id32(), attempt: 0, session: null, ...nowHere(), ...ask }, null);
 
 /** The ask under way of a turn taken over, whose page is gone; null when its root says nothing of one. `alive`: the
  *  host's time when that root was last written, which tells a clear made since its page went, whatever its clock. */
 export const takenOver = (who: Who, turn: TurnRecord, alive: number | null = null): Recording | null => turn.asked ? recorder(
-  who, { id: turn.run_id, model: turn.model, ...turn.asked }, { session: turn.session, text: turn.partial, named: turn.stream_id !== null, alive },
+  who, { id: turn.run_id, model: turn.model, session: turn.session, ...turn.asked }, { text: turn.partial, stream: turn.stream_id, alive },
 ) : null;
 
 /** Ends the line of a reply already in the story, written by a page that went before it let the turn go: that

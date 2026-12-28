@@ -1095,6 +1095,24 @@ describe("what a conversation has cost, at the end of a turn", () => {
     expect(await truth(store, id)).toEqual(spent);
   });
 
+  test("a reply stopped is over as soon as any: its end waits for nothing the host is still to say, and the next read has it", async () => {
+    const { store, a, id } = await scene();
+    await reply(store, a, id);
+    await quiet();
+    expect(await ask(a, id)).toMatchObject({ calls: 1 });
+    store.model.queue("run", words(60, { credits: 0.31, afterCancel: 8 }));
+    await send(a, id);
+    await vi.advanceTimersByTimeAsync(5 * SECOND);
+    await settled(a.data.turns.stop(id));
+    await until(() => rootOf(store, id).turn === null);
+    const from = Date.now();
+    expect(await carried(a, id)).toBeNull();
+    expect(Date.now() - from).toBeLessThan(500);
+    const spent = await ask(a, id);
+    expect(spent).toMatchObject({ calls: 2, total: 0.613354 });
+    expect(await truth(store, id)).toEqual(spent);
+  });
+
   test("goes once Spending is cleared, though it was read while the calls were being taken", async () => {
     const { store, a, id } = await scene();
     await reply(store, a, id);
@@ -1370,8 +1388,9 @@ describe("what a conversation has cost, at the end of a turn", () => {
     a.host.halt();
     const b = await windowOn(store, { window: a.host.id });
     await Promise.all([settled(b.data.turns.state(id)), ask(b, id)]);
-    await settled(b.data.turns.stop(id));
-    expect(await carried(b, id)).toBeNull();
+    // Its session is over: what it wrote since, and what it took, are nowhere any more.
+    for (const session of store.model.sessions.values()) session.revoked = true;
+    await until(ended(store, id));
     await quiet();
     const spent = await carried(b, id);
     expect(spent).toMatchObject({ calls: 1 });

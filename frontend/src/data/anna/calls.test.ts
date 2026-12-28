@@ -20,6 +20,8 @@ const ASKED = "qwen3.8-flash";
 const COUNTED = { prompt: 2_091, completion: 83 };
 const PAID = (2_091 * 129 + 83 * 405) / 1e6;
 const energy = (read: number, wrote: number) => (read * 129 + wrote * 405) / 1e6;
+/** A line at what the host says its call took. */
+const TOOK = { tokens_in: 2_091, tokens_out: 83, tokens_source: "server", cost: 0.31, cost_source: "reported" };
 const words = (n: number) => Array.from({ length: n }, (_, i) => `w${i} `);
 /** A model that says the same again and again. */
 const LOOPS: Script = { pieces: Array.from({ length: 80 }, () => "Elle nous a appelés. Elle nous a aidés. ") };
@@ -338,6 +340,64 @@ describe("a reply", () => {
     const lines = await onceEach(store);
     expect(lines.map(({ purpose, outcome, cut }) => [purpose, outcome, cut])).toEqual([["reply", "whole", false], ["continue", "whole", true], ["reply", "whole", true]]);
     expect(csvOf(lines, null, null).trim().split("\r\n").slice(1).map((row) => row.split(",")[5])).toEqual(["whole", "cut", "cut"]);
+  });
+
+  test("is at what the host says it took, with what it thought, where the platform says it", async () => {
+    const { store, a, id } = await scene();
+    await reply(store, a, id, { pieces: ["Fresh ", "bread."], usage: { ...COUNTED, reasoning: 12 }, credits: 0.31 });
+    await quiet();
+    expect(await onceEach(store)).toMatchObject([{
+      ...TOOK, outcome: "whole", tokens_reasoning: 12, price_in: 129, usage_raw: { total_prompt_tokens: 2_091, total_quota_consumed: 0.31 },
+    }]);
+    // Said by the host: nothing of it is worked out, nor estimated.
+    expect(await settled(a.data.spending!.summary({}))).toMatchObject({ total: 0.31, sources: { reported: 0.31, computed_read: 0, estimated: 0 } });
+  });
+
+  test("that wrote nothing, or failed on its way, was paid for at what the host says it took", async () => {
+    const { store, a, id } = await scene();
+    await reply(store, a, id, { pieces: ["Fresh bread."], usage: COUNTED });
+    const wordless: Script = { pieces: [], fail: { code: "empty_completion", after: 0, inRun: true }, usage: { prompt: 2_091, completion: 83, reasoning: 83 }, credits: 0.31 };
+    await reply(store, a, id, wordless);
+    // Its whole room went into thinking, as the host counted: said so, and not asked again for the same.
+    expect(rootOf(store, id).last).toMatchObject({ kind: "model_only_thought" });
+    await reply(store, a, id, { pieces: ["Half ", "a loaf"], fail: { code: "APP_PROVIDER_ERROR", after: 1 }, usage: COUNTED, credits: 0.31 });
+    await quiet();
+    expect((await onceEach(store)).slice(1)).toMatchObject([{ ...TOOK, outcome: "empty", tokens_reasoning: 83 }, { ...TOOK, outcome: "failed" }]);
+  });
+
+  test.each<[string, Script, string]>([
+    ["stopped by the person", { pieces: words(60), every: 500 }, "stopped"],
+    ["ended at the person's next line", { pieces: ["Bread.\nAlex: ", ...words(60)], every: 500 }, "whole"],
+    ["stopped for its repeat", { ...LOOPS, every: 100 }, "whole"],
+  ])("%s is at what the host says it took once it has let its model go, before its session is closed", async (_, script, outcome) => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { ...script, usage: COUNTED, credits: 0.31, afterCancel: 6 });
+    await send(a, id);
+    if (outcome === "stopped") {
+      await until(() => (rootOf(store, id).turn?.partial ?? "").length > 20);
+      await settled(a.data.turns.stop(id));
+    }
+    await until(ended(store, id));
+    await quiet();
+    expect(store.model.runs[0].status).toBe("cancelled");
+    expect(await onceEach(store)).toMatchObject([{ ...TOOK, outcome }]);
+    const its = a.calls.map(({ call }) => call).filter((call) => call === "frames" || call === "remove");
+    expect(its.at(-1)).toBe("remove");
+    expect(its.length).toBeGreaterThan(2);
+  });
+
+  test("stopped is estimated after ten seconds when the host has not let its model go by then, and its session is then closed", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: words(60), every: 500, usage: COUNTED, credits: 0.31 });
+    await send(a, id);
+    await until(() => (rootOf(store, id).turn?.partial ?? "").length > 20);
+    await settled(a.data.turns.stop(id));
+    await vi.advanceTimersByTimeAsync(9 * SECOND);
+    expect(await onceEach(store)).toMatchObject([{ outcome: "running" }]);
+    expect(a.calls.map(({ call }) => call)).not.toContain("remove");
+    await vi.advanceTimersByTimeAsync(6 * SECOND);
+    expect(await onceEach(store)).toMatchObject([{ outcome: "stopped", tokens_source: "estimated", cost_source: "computed" }]);
+    expect(a.calls.map(({ call }) => call)).toContain("remove");
   });
 
   test("by a plain stream, where the host gives no session, says the Energy it took", async () => {
@@ -730,6 +790,38 @@ describe("a turn whose window closed", () => {
     }]);
   });
 
+  test.each<[string, number, Partial<Script>]>([
+    ["reads it to its end", 0, {}], ["reads it back long after its end", 3 * MINUTE, {}],
+    ["finds that it failed on its way", 0, { fail: { code: "APP_PROVIDER_ERROR", after: 50 } }],
+  ])("is at what the host says it took, once, by the window that %s", async (_, gap, script) => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: words(60), every: 500, usage: COUNTED, credits: 0.31, ...script });
+    await send(a, id);
+    await until(() => (rootOf(store, id).turn?.partial ?? "").length > 20);
+    a.host.halt();
+    await vi.advanceTimersByTimeAsync(gap);
+    const b = await windowOn(store);
+    await seen(b, id);
+    await quiet();
+    expect(await onceEach(store)).toMatchObject([{ ...TOOK, outcome: script.fail ? "failed" : "whole" }]);
+    expect(await settled(b.data.spending!.summary({}))).toMatchObject({ total: 0.31, calls: 1 });
+  });
+
+  test("and stopped by the window that takes it over, is at what the host says it took", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: words(300), every: 500, usage: COUNTED, credits: 0.31, afterCancel: 4 });
+    await send(a, id);
+    await until(() => (rootOf(store, id).turn?.partial ?? "").length > 20);
+    a.host.halt();
+    const b = await windowOn(store);
+    await vi.advanceTimersByTimeAsync(70 * SECOND);
+    await b.clock.serverTime();
+    await settled(b.data.turns.stop(id));
+    await quiet();
+    expect(store.model.runs[0].status).toBe("cancelled");
+    expect(await onceEach(store)).toMatchObject([{ ...TOOK, outcome: "stopped" }]);
+  });
+
   test("before its line could be put down has it written whole by the window that takes it over, as the first would have", async () => {
     const { store, a, id, card } = await scene();
     a.before = (call, key) => (call === "set" && key.startsWith("spend/") ? new Promise(() => {}) : undefined);
@@ -1065,6 +1157,23 @@ describe("a turn whose window closed", () => {
     await quiet();
     expect(await onceEach(store)).toEqual([{ ...before[0], ended_at: expect.any(String) }]);
     expect(modelsServed((await kept(store)).map(({ meta }) => meta)).get(ASKED)?.name).toBe("Qwen 3.8 Flash");
+  });
+
+  test("after its reply was written, its line left running, is at what the host says it took", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: ["Fresh ", "bread."], usage: COUNTED, credits: 0.31 });
+    a.host.afterCall = (call, key) => {
+      if (call === "set" && key === `c/${id}` && store.model.runs.length > 0 && Date.now() >= store.model.runs[0].until) a.host.halt();
+    };
+    await send(a, id);
+    await vi.advanceTimersByTimeAsync(70 * SECOND);
+    expect(await onceEach(store)).toMatchObject([{ outcome: "running" }]);
+    const b = await windowOn(store);
+    await b.clock.serverTime();
+    await seen(b, id);
+    await quiet();
+    expect(store.model.runs).toHaveLength(1);
+    expect(await onceEach(store)).toMatchObject([{ ...TOOK, outcome: "whole" }]);
   });
 
   test("after its reply was written and its line ended, leaves that end as it is: the host was read to its end there", async () => {
