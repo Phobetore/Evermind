@@ -329,8 +329,6 @@ for (const locale of LOCALES) {
       const star = await tile.getByRole("button", { name: t("characters.addFavoriteTitle", undefined, locale) })
         .locator("svg").evaluate(drawn);
       const label = tile.getByText(t(kind, undefined, locale), { exact: true });
-      const badge = await label.evaluate(drawn);
-      expect(badge.right, `${kind}: the badge runs under the star`).toBeLessThanOrEqual(star.left + 0.5);
       /** How much of the word is seen, of all of it: what its box shows of the pill, and the pill of the word. */
       const seen = () => label.evaluate((el) => {
         const [pill, box] = [el.getBoundingClientRect(), el.parentElement!.getBoundingClientRect()];
@@ -341,11 +339,16 @@ for (const locale of LOCALES) {
         return { high: Math.round((100 * Math.max(0, shown)) / pill.height), wide: word.right <= Math.min(pill.right, box.right) + 0.5 };
       });
       expect(await seen(), `${kind} is not whole at the size of text a phone comes with`).toEqual({ high: 100, wide: true });
-      // Larger, a word that no longer holds beside the star is not drawn at all, rather than cut.
-      await page.evaluate(() => (document.documentElement.style.fontSize = "26px"));
+      expect((await label.evaluate(drawn)).right, `${kind}: the badge runs under the star`).toBeLessThanOrEqual(star.left + 0.5);
+      // A little larger, still two tiles to a row: a word that no longer holds is not drawn at all, rather
+      // than cut. With its icon, a scenario's does not in any language.
+      await page.setViewportSize({ width: 360, height: 700 });
+      await page.evaluate(() => (document.documentElement.style.fontSize = "18px"));
       const larger = await seen();
       expect(larger.high === 0 || (larger.high === 100 && larger.wide), `${kind} is cut: ${JSON.stringify(larger)}`).toBe(true);
+      if (one === scenario) expect(larger.high, "the case looked for is not drawn").toBe(0);
       await page.evaluate(() => (document.documentElement.style.fontSize = ""));
+      await page.setViewportSize({ width: 320, height: 700 });
     }
     // The star's reach is its own box: nothing of it runs past the button.
     expect(await misfits(page)).toEqual([]);
