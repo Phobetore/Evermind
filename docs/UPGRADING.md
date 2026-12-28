@@ -19,11 +19,19 @@ change.
 - **The pen keeps an action you left open in one piece.** Where you had typed
   `*I walk to the door and`, the AI could open the action again or close it right
   there, and the rest of it lost its italics.
+- **The character's name no longer flashes at the head of a reply being written.** Some
+  AIs begin with it and a colon, as in a script: it was there until the reply was
+  finished, then went away.
+- **A message sent while another reply is being written says why it did not go**: at
+  once, until that reply is over, then that it is still to be sent. That could come
+  late, or be gone before you read it.
 
 For a program that calls the API: in `GET /api/characters/assist/{id}`, a model
 that answered in words, with no card, is now the `error` of `kind`
 `model_no_card`, where it was `model_unreadable`, with what it wrote in `said`:
-cut past 1,500 characters, to show as plain text.
+cut past 1,500 characters, to show as plain text. And while a reply is written,
+`GET /api/conversations/{id}/turn` and its stream leave out
+the character's name at its head, as the message kept does.
 
 ## From 3.13.x to 3.14.0
 

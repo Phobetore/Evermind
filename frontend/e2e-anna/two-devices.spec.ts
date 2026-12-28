@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { hostRuns, makeConversation, open, openTab, scriptModel } from "./fixtures";
 
 /** The self-hosted edition's page in sight glances at the turn every five seconds, for a reply
@@ -75,4 +75,65 @@ test("a reply begun in another window is seen, as it is written, by the window c
   await expect(messages).toHaveCount(3, { timeout: 30_000 });
   await expect(messages.last()).toContainText("Word 24.");
   expect(await hostRuns(page)).toBe(1);
+});
+
+const alert = (page: Page) => page.getByRole("alert");
+const RUNNING = "A reply is already being written, so this was not sent.";
+const NOT_SENT = "This message was not sent. Press Send to send it again.";
+
+/** Two windows on one conversation, each call of the platform taking the quarter of a second it takes there, and a
+ *  message pressed in both at the same instant. `storyMs`: how long each call for the story itself takes. Gives the
+ *  one that writes the reply and the one that was refused. */
+async function pressedInBoth(page: Page, reply: { pieces: string[]; every: number }, storyMs = 250): Promise<{ writes: Page; refused: Page }> {
+  const convo = await makeConversation(page);
+  await scriptModel(page, "run", [{ ...reply, firstAfter: 100 }]);
+  await open(page, `/chat/${convo.id}`);
+  const other = await openTab(page);
+  const both = [page, other];
+  for (const [n, tab] of both.entries()) {
+    await tab.locator("textarea").first().fill(`From window ${n}.`);
+    await tab.evaluate((ofStory) => {
+      window.evermindFake!.host.beforeCall = (_, key) => new Promise((resolve) => setTimeout(resolve, key.startsWith("c/") ? ofStory : 250));
+    }, storyMs);
+  }
+  await Promise.all(both.map((tab) => tab.getByTitle("Send", { exact: true }).click()));
+  // Told as soon as it is refused: well before it has read again how things stand.
+  const told = await Promise.any(both.map(async (tab, n) => {
+    await expect(alert(tab)).toHaveText(RUNNING, { timeout: 3_000 });
+    return n;
+  }));
+  return { writes: both[1 - told], refused: both[told] };
+}
+
+test("of two windows that send at the same instant, the one refused says why until the reply is over, then that its message is still to be sent", async ({ page }) => {
+  const { writes, refused } = await pressedInBoth(page, { pieces: Array.from({ length: 24 }, (_, i) => `Word ${i + 1}. `), every: 400 }, 1_500);
+  await expect(refused.getByTitle("Stop generation")).toBeVisible();
+  await expect(alert(refused)).toHaveText(RUNNING);
+  await expect(refused.locator("textarea").first()).toHaveValue(/^From window \d\.$/);
+
+  await expect(refused.locator("[data-message-id]").last()).toContainText("Word 24.", { timeout: 30_000 });
+  await expect(alert(refused)).toHaveText(NOT_SENT);
+  await expect(refused.locator("textarea").first()).toHaveValue(/^From window \d\.$/);
+  await expect(alert(writes)).toHaveCount(0);
+  expect(await hostRuns(page)).toBe(1);
+});
+
+test("a reply already over when the refused window looks leaves it saying that its message was not sent", async ({ page }) => {
+  const { refused } = await pressedInBoth(page, { pieces: ["Yes."], every: 10 });
+  await expect(refused.locator("[data-message-id]").last()).toContainText("Yes.", { timeout: 20_000 });
+  await expect(alert(refused)).toHaveText(NOT_SENT);
+  // Sent as the sentence says, it goes, and nothing more is said.
+  await scriptModel(refused, "run", [{ pieces: ["And yes again."] }]);
+  await refused.getByTitle("Send", { exact: true }).click();
+  await expect(refused.locator("[data-message-id]").last()).toContainText("And yes again.", { timeout: 20_000 });
+  await expect(alert(refused)).toHaveCount(0);
+});
+
+test("the person who types is no longer told why the message before was refused", async ({ page }) => {
+  const { refused } = await pressedInBoth(page, { pieces: Array.from({ length: 40 }, (_, i) => `Word ${i + 1}. `), every: 400 });
+  await expect(alert(refused)).toHaveText(RUNNING);
+  await refused.locator("textarea").first().press("End");
+  await refused.locator("textarea").first().pressSequentially(" And more.");
+  await expect(alert(refused)).toHaveCount(0);
+  await expect(refused.getByTitle("Stop generation")).toBeVisible();
 });

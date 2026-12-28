@@ -62,6 +62,7 @@ const MODES: Record<MessageMode, {
 export function ChatInput({
   conversationId,
   onSend,
+  onTyped,
   onStop,
   stopping,
   busy,
@@ -75,6 +76,8 @@ export function ChatInput({
   conversationId: string;
   /** Settles at the server's answer, which takes the message out of whichever box shows it, or at patience's end. */
   onSend: (content: string, messageMode: MessageMode) => Promise<unknown>;
+  /** The person changes what is in the box, by hand. */
+  onTyped?: () => void;
   onStop: () => void;
   /** A stop has been asked and the reply has not ended yet. */
   stopping: boolean;
@@ -381,7 +384,10 @@ export function ChatInput({
           ref={ref}
           value={value}
           readOnly={sending}
-          onChange={(e) => change(e.target.value)}
+          onChange={(e) => {
+            change(e.target.value);
+            onTyped?.();
+          }}
           onKeyDown={(e) => {
             // A phone keyboard has no Shift, so there Enter is the only way to a new line.
             if (e.key === "Enter" && !e.shiftKey && hasKeyboard()) {
