@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { eachScreen, labelsThatPress, tooSmall, type Made } from "../e2e/phone";
 import { conversationWith, open, seed, spent, withPortrait } from "./fixtures";
 
 /** The narrowest frame the platform gives an app on a phone. */
@@ -38,5 +39,95 @@ test("nothing scrolls sideways at 320 px", async ({ page }) => {
     });
     expect(measured, `${route} scrolls inside main`).toContain("main");
     expect(wider, `${route} scrolls sideways`).toEqual([]);
+  }
+});
+
+/** The library of a person who has been playing: what each of the main screens draws at its fullest. */
+async function played(page: Page): Promise<Made> {
+  const name = "Wilhelmina von Hohenstein";
+  const title = "An evening at the lighthouse, the night the lamp went out";
+  const convo = await conversationWith(page, ["Is there bread?", "There is, and *the lamp* is lit.", "Then I stay."], {
+    name, card_rules: 2, tags: ["sea", "night", "slow", "mystery"], creator: "Somebody", creator_notes: "Play her slowly.",
+    alternate_greetings: ["The lamp was still warm.", "Rain ran down the glass."],
+    lore_entries: [{ keys: ["lamp", "lighthouse"], content: "It has been out for ten years." }],
+  });
+  await withPortrait(page, convo.character_id);
+  await seed(page, async ({ data, story }, { id, title, card }) => {
+    await data.conversations.update(id, { title, summary: "They met at the lighthouse." });
+    // Two versions of the last reply, for the arrows between them.
+    const last = { id: crypto.randomUUID().replace(/-/g, ""), role: "assistant", variants: ["*She sets the table.* Sit.", "Another."], active_index: 0, meta: {}, created_at: new Date().toISOString().slice(0, 19) + "+00:00" };
+    await story.append(id, last as never, last.id);
+    for (const content of ["She keeps the key.", "The ferry runs on Tuesdays only.", "He takes no sugar."]) await data.memories.create(id, { content });
+    const [first] = await data.memories.list(id);
+    await data.memories.remove(first.id);
+    await data.personas.create({ name: "Owen Lichtenstein", description: "A tired traveller.", is_default: true });
+    await data.conversations.create({ character_id: card } as never);
+  }, { id: convo.id, title, card: convo.character_id });
+  await spent(page, { id: convo.id, title, character: { id: convo.character_id, name } }, 3);
+  return { card: convo.character_id, name, convo: convo.id, title };
+}
+
+// The platform's page is as wide and high as the phone, and its keyboard opens over the frame without a word
+// to it. No emulation opens one: here the window gets shorter around a frame that keeps its height, whose
+// foot is then as far out of sight.
+test.describe("under a phone's keyboard", () => {
+  test.skip(({ hasTouch }) => !hasTouch, "a computer's keyboard hides nothing");
+  const [WIDTH, TALL, LEFT] = [390, 812, 457];
+
+  const opened = async (page: Page, route: string) => {
+    await page.setViewportSize({ width: WIDTH, height: TALL });
+    await page.goto("/frame.html");
+    await page.locator("iframe").evaluate((frame: HTMLIFrameElement, { src, tall }) => {
+      frame.style.height = `${tall}px`;
+      frame.src = src;
+    }, { src: `./index.html#${route}`, tall: TALL });
+    return page.frameLocator("iframe");
+  };
+  /** The keyboard up under this field, and what must then be over it. */
+  const typedIn = async (page: Page, field: Locator, seen: Locator) => {
+    await field.tap();
+    await page.setViewportSize({ width: WIDTH, height: LEFT });
+    await expect(async () => {
+      const box = (await seen.boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height).toBeLessThanOrEqual(LEFT + 0.5);
+    }).toPass({ timeout: 5_000 });
+  };
+
+  test("the box a message is typed in comes up over it with the row under it", async ({ page }) => {
+    const convo = await conversationWith(page, ["Is there bread?", "There is."]);
+    const app = await opened(page, `/chat/${convo.id}`);
+    await typedIn(page, app.locator("textarea").first(), app.locator("[data-chat-input]"));
+    await expect(app.locator("[data-way-chip]")).toBeInViewport({ ratio: 1 });
+  });
+
+  test("so does a field at the foot of a form, clear of the bar", async ({ page }) => {
+    const app = await opened(page, "/characters/new");
+    await app.getByRole("button", { name: "Advanced settings" }).click();
+    const field = app.getByLabel("Version", { exact: true });
+    await field.evaluate((el) => el.scrollIntoView({ block: "end" }));
+    await typedIn(page, field, field);
+    const [box, bar] = [(await field.boundingBox())!, (await app.getByRole("navigation").boundingBox())!];
+    expect(box.y + box.height, "the bar is over the field").toBeLessThanOrEqual(bar.y + 0.5);
+  });
+});
+
+test.describe("under a finger", () => {
+  test.skip(({ hasTouch }) => !hasTouch, "a phone is where thumbs are");
+  test.beforeEach(({ page }) => page.emulateMedia({ reducedMotion: "reduce" }));
+
+  // The narrowest phone, and a tablet held upright, where the layout is the computer's.
+  for (const [width, height] of [[320, 568], [768, 1024]]) {
+    test(`every control of every screen answers across 44 px at ${width}px`, async ({ page }) => {
+      test.slow();
+      const made = await played(page);
+      await page.setViewportSize({ width, height });
+      const found: string[] = [];
+      await eachScreen(page, made, async (screen, within) => {
+        const wrong = [...await tooSmall(page, within), ...await labelsThatPress(page)];
+        found.push(...wrong.map((one) => `${screen}: ${one}`));
+      });
+      expect(found).toEqual([]);
+    });
   }
 });

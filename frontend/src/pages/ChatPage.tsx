@@ -802,8 +802,8 @@ function ChatView({ id }: { id: string }) {
   }, []);
   // The story's text changing height under the view: the fonts coming in after its first drawing,
   // the buttons a turn hides on each message, its width changing (the panel opened or closed beside
-  // it, a phone turned). Not the story's box alone, the keyboard opening, which moves nothing at the
-  // top. Called after layout, before paint.
+  // it, a phone turned). Not the story's box alone, which moves nothing at the top. Called after
+  // layout, before paint.
   const [storyText, setStoryText] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!storyText) return;
@@ -811,6 +811,14 @@ function ChatView({ id }: { id: string }) {
     watch.observe(storyText);
     return () => watch.disconnect();
   }, [storyText, keepPlace]);
+  // The box getting lower, as a phone's keyboard opens or as the message typed grows: at the story's
+  // end its last words stay in view, over the box. Read further up, nothing moves.
+  useEffect(() => {
+    if (!storyNode) return;
+    const watch = new ResizeObserver(followBottom);
+    watch.observe(storyNode);
+    return () => watch.disconnect();
+  }, [storyNode, followBottom]);
 
   // The keyboard's sentence under the input steps aside while the line over the input is said, only
   // where the three do not fit: the line's sentence whole, a line of the story over its padding (the

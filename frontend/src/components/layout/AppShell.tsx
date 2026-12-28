@@ -45,7 +45,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         tabIndex={-1}
         className={clsx(
           "min-w-0 flex-1 overflow-y-auto outline-none",
-          showMobileNav && "pb-16 md:pb-0",
+          // Under the bar too as far as a field brought in sight is concerned: it stops above it.
+          showMobileNav && "pb-16 scroll-pb-16 md:pb-0 md:scroll-pb-0",
         )}
       >
         {children}

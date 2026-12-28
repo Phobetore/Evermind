@@ -8,6 +8,7 @@ import { ConfirmProvider } from "@/components/ui/Confirm";
 import { data } from "@/data";
 import { initialLocale } from "@/i18n/config";
 import { I18nProvider } from "@/i18n/I18nProvider";
+import { keepFieldInSight } from "@/lib/fieldInSight";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router";
@@ -43,4 +44,5 @@ function renderFailure(error: unknown) {
   );
 }
 
+keepFieldInSight();
 void start(data.device, render, renderFailure);
