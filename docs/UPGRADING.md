@@ -17,8 +17,11 @@ change.
   often to refuse: you read what it wrote, and what to do, where the page said that
   the answer could not be read and to try again.
 - **The pen keeps an action you left open in one piece.** Where you had typed
-  `*I walk to the door and`, the AI could open the action again or close it right
-  there, and the rest of it lost its italics.
+  `*I walk to the door and`, the AI could open the action again, close it right
+  there or never close it, and part of it lost its italics.
+- **Continue does the same for a reply that stopped inside an action**: what the AI adds
+  joins the action it had begun, in the same italics, and what is said after it stays out
+  of them.
 - **The character's name no longer flashes at the head of a reply being written.** Some
   AIs begin with it and a colon, as in a script: it was there until the reply was
   finished, then went away.

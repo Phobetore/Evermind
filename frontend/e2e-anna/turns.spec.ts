@@ -263,6 +263,29 @@ test("continue adds to the reply on screen", async ({ page }) => {
   await expect(messages(page).nth(2)).toContainText("She waited. Then she left.");
 });
 
+test("more of a reply that stopped inside an action keeps it in one piece, while it is written and once it is kept", async ({ page }) => {
+  const convo = await makeConversation(page);
+  // Cut inside the action, which the model then closes where the reply stopped.
+  await scriptModel(page, "run", [
+    { pieces: ["*She walks to the door and"], stop: "maxTokens" },
+    { pieces: ["* ", "opens ", "it ", "slowly. ", '"Come ', 'in." ', "*She ", "smiles.*"], every: 500 },
+  ]);
+  await open(page, `/chat/${convo.id}`);
+  await send(page, "And then?");
+  const reply = messages(page).nth(2);
+  await expect(reply.locator(".rp-prose em")).toHaveText("She walks to the door and");
+
+  await reply.getByTitle("Continue the reply").click();
+  // The action is drawn closed as it comes, and what follows it waits until it is known to be outside.
+  await expect(page.locator(".rp-prose em").last()).toHaveText("She walks to the door and opens it slowly.");
+  await expect(page.locator(".rp-prose").last()).not.toContainText("*");
+  for (let round = 0; round < 2; round++) {
+    await expect(reply.locator(".rp-prose")).toHaveText('She walks to the door and opens it slowly. "Come in." She smiles.');
+    await expect(reply.locator(".rp-prose em")).toHaveText(["She walks to the door and opens it slowly.", "She smiles."]);
+    await page.reload();
+  }
+});
+
 test("a message edited is sent again, and gets a new reply", async ({ page }) => {
   const convo = await conversationWith(page, ["Where is the key?", "Under the mat."]);
   const [, question, reply] = convo.messages;

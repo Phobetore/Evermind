@@ -70,6 +70,13 @@ LMSTUDIO_LOADED = 32768
 GENERATIONS = itertools.count(1)
 # The number of each continuation that says its reply's end again: which way it says it.
 ECHOES = itertools.count()
+# How a continuation goes on with a reply that stopped inside an action, in a conversation that says
+# MOCK_GOES_ON_AGAIN, _CLOSED or _UNMARKED: the action opened again, closed where the reply stopped,
+# or gone on with and never closed. Then a speech, and an action of its own.
+ACTION_GONE_ON = "opens it slowly, one hand on the latch."
+ACTION_THEN = '"Come in. It is cold out there." *She steps aside.* "Sit by the fire."'
+GOES_ON = {"AGAIN": f"*{ACTION_GONE_ON}* {ACTION_THEN}", "CLOSED": f"* {ACTION_GONE_ON} {ACTION_THEN}",
+           "UNMARKED": f"{ACTION_GONE_ON} {ACTION_THEN}"}
 
 
 def _continued(messages: list[dict]) -> str:
@@ -388,6 +395,10 @@ class Handler(BaseHTTPRequestHandler):
             reply, finish = " ".join(reply.split(" ")[:CEILING_AFTER]), "length"
         if chat and "MOCK_WITHHOLDS" in json.dumps(payload):
             reply, finish = "", "content_filter"
+        # A model asked to go on with a reply that stopped inside an action, as models do.
+        how = re.search(r"MOCK_GOES_ON_(AGAIN|CLOSED|UNMARKED)", said) if chat and going_on else None
+        if how:
+            reply = GOES_ON[how.group(1)]
         # A model asked to go on with its reply that first says its end again, as DeepSeek did.
         if chat and reply and continued and (echo := _echo(continued)):
             reply = f"{echo} {reply}"

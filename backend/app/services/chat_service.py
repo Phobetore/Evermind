@@ -38,9 +38,10 @@ from ..prompting.engine import (
     build_chat_payload,
     continuation_settled,
     is_out_of_character,
-    join_continuation,
     join_pen,
+    join_reply,
     reply_shown,
+    reply_so_far,
     speaking_name,
     strip_thought,
     trim_reply,
@@ -209,23 +210,25 @@ def rewritten_meta(meta: dict | None, index: int) -> dict:
 def continuation_shown(existing: str, raw: str, sure: bool) -> dict:
     """What a page is shown of a continuation once ``raw`` has arrived: ``added``, what it adds to
     the reply ``existing``, joined to it, as far as that is sure, or None while its start is held
-    back: until what it says again of the reply is known, unless it is ``sure``, known before or
-    nothing more to come. No space at its end yet, for a closing mark that follows takes it away
-    with it. ``thinking``: nothing but thinking has come, which a model may write into it first: it
-    is never shown, as a reply's is not."""
+    back: until what it says again of the reply is known, unless it is ``sure``, nothing more to
+    come. In an action the reply stopped inside, no further than what the next words cannot change
+    (``reply_so_far``). No space at its end yet, for a closing mark that follows takes it away with
+    it. ``thinking``: nothing but thinking has come, which a model may write into it first: it is
+    never shown, as a reply's is not."""
     body = strip_thought(raw)
     if not body:
         return {"added": None, "thinking": raw.lstrip().startswith("<think>")}
     if not sure and not continuation_settled(existing, body):
         return {"added": None, "thinking": False}
-    return {"added": join_continuation(existing, body)[len(existing):].rstrip(), "thinking": False}
+    joined = join_reply(existing, body) if sure else reply_so_far(existing, body)
+    return {"added": joined[len(existing):].rstrip(), "thinking": False}
 
 
 def text_added(raw: str, existing: str, continue_mode: bool, char_name: str, user_name: str) -> str:
     """What a turn whose model wrote ``raw`` adds to the message, as it is saved: the reply trimmed,
     and a continuation joined to ``existing``, the version it goes on with."""
     body = trim_reply(raw, char_name=char_name, user_name=user_name)
-    return join_continuation(existing, body)[len(existing):] if continue_mode else body
+    return join_reply(existing, body)[len(existing):] if continue_mode else body
 
 
 def stopped_at_repeat(existing: str, added: str) -> dict | None:
@@ -661,9 +664,10 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
     existing = target["variants"][target["active_index"]] if continue_mode else ""
     turn.text = existing
     # What a page shows is what is kept: a start is held back until it is known not to be the
-    # character's name, and a continuation's until what it says again of the reply is known.
+    # character's name, and a continuation's until what it says again of the reply is known. In an
+    # action the reply stopped inside, what follows is held until it is known where it closes.
     holding = True
-    shown = ""  # what the turn has added to the message on screen, while its start is held
+    shown = ""  # what the turn has added on screen, while its start is held or it continues
     turn.accepted.set()
 
     memories, lore_entries = story["memories"], story["lore_entries"]
@@ -788,16 +792,15 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
     def show(ended: bool = False) -> None:
         """Shows what has arrived, without the character's name at its head (``reply_shown``): of a
         reply until its first word is sure, which then grows as it comes; of a continuation, what
-        it adds to the reply, as ``continuation_shown`` says it: the reply it goes on with is
-        shown while its start is held or its model thinks. All of it once it has ``ended``, and
-        nothing more once what is kept of a repeat is fixed."""
+        it adds to the reply, as far as ``continuation_shown`` says it is sure: the reply it goes
+        on with is shown while its start is held or its model thinks. All of it once it has
+        ``ended``, and nothing more once what is kept of a repeat is fixed."""
         nonlocal holding, shown
         if kept is not None:
             return
-        sure = ended or not holding
-        added = reply_shown("".join(chunks), char_name, sure)
+        added = reply_shown("".join(chunks), char_name, ended or not holding)
         if continue_mode:
-            sight = continuation_shown(existing, added, sure)
+            sight = continuation_shown(existing, added, ended)
             if sight["thinking"]:
                 turn.think()
             added = sight["added"]
@@ -810,20 +813,24 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
             turn.add(added[len(shown):])
             shown = added
 
-    def added_text() -> str:
+    def added_text(ended: bool = True) -> str:
         """What the turn adds to the message, as it is saved: a continuation joined to its reply,
-        and only what is kept once it was seen to repeat itself."""
+        and only what is kept once it was seen to repeat itself. Until it has ``ended``, no more
+        of a continuation than a page is shown."""
         if kept is not None:
             return kept
+        if continue_mode and not ended:
+            body = trim_reply("".join(chunks), char_name=char_name, user_name=user_name)
+            return continuation_shown(existing, body, False)["added"] or ""
         return text_added("".join(chunks), existing, continue_mode, char_name, user_name)
 
     async def save(ending: dict | None = None, at_ceiling: bool = False,
-                   repeated: dict | None = None) -> None:
+                   repeated: dict | None = None, ended: bool = True) -> None:
         """What has arrived, cut short unless ``ending`` says how a whole version ended;
         ``at_ceiling``: it ended because the connection's max tokens were reached; ``repeated``:
-        it was stopped for repeating itself, and this is its mark."""
+        it was stopped for repeating itself, and this is its mark; not ``ended``: more may come."""
         nonlocal written
-        body = added_text()
+        body = added_text(ended)
         if not body:
             return
         how = None
@@ -874,7 +881,7 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
                     await asyncio.wait({turn.reading}, timeout=_FLUSH_SECONDS)
                     # What is held back is not shown yet, and is not saved either.
                     if not turn.reading.done() and not holding:
-                        await save()
+                        await save(ended=False)
             except BaseException:
                 # A cancel that lands in a save leaves its write open on this connection, and the
                 # row's end, on another, would wait for it. What it wrote, the next save writes
@@ -945,8 +952,8 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
         if why := limits.due(model, service, limits.started_at, after_reply=True):
             limits.schedule_refresh(model["id"], fresh=why == "loaded")
 
-    if holding and chunks:
-        show(ended=True)  # the stream ended, or was stopped, while its start was held
+    if chunks and (holding or continue_mode):
+        show(ended=True)  # the stream ended, or was stopped, while some of it was held
     text = added_text()
     if error is not None and not isinstance(error, ProviderError):
         await save()  # what arrived is kept before whatever broke is told

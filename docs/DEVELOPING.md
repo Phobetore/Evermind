@@ -183,9 +183,10 @@ versions and more of a reply, stop, open a conversation and follow its reply,
 choose a version, ask the memory to remember or condense, press the pen, and have a
 card written; they open Spending over a period and what a conversation has cost,
 clear it, delete with and without the name, at times on a full storage, and save a
-card after its drafts; some replies start to repeat themselves, and some that are
-asked to go on first say their end again, with another window looking on; windows close or reload in
-the middle of a reply, phones sleep, two tabs share a window, each device keeps its
+card after its drafts; some replies start to repeat themselves, some that are
+asked to go on first say their end again, and some stop inside an action, which more of them
+goes on with in each of the ways a model does, with another window looking on; windows close or
+reload in the middle of a reply, phones sleep, two tabs share a window, each device keeps its
 own clock, set again now and then, and odd seeds give some windows slow links. Once
 everything settled, a fresh window opens each conversation, as a person coming back
 would, and the storm checks that each reply is kept once and stays, that no turn is
@@ -194,11 +195,19 @@ of words the story no longer says, that no turn or lease is left taken, that no 
 passes are paid at once, that every call to a model has its mark, that a live turn is
 never taken over, that what another window is shown never goes back, that a reply
 that repeats itself is kept with the first time of its repeat and says it was
-stopped, that more of a reply never says that reply's end twice, that no window is shown the character's
-name a model put at the head of its reply, and no reply keeps it, that a reply follows
-the line it answers and leaves no message before it waiting, that the list counts the
-facts each conversation's panel shows, that a search finds what the stories say, that a
+stopped, that more of a reply never says that reply's end twice, that each action is
+shown and kept in one piece, that no window is shown the character's name a model put at
+the head of its reply, and no reply keeps it, that a reply follows the line it answers
+and leaves no message before it waiting, that the list counts the facts each
+conversation's panel shows, that a search finds what the stories say, that a
 card is found by the file it was read from, and that a stop is never refused for a race.
+Three things of a turn are let through. A window may take a turn over some fifteen seconds
+before the minute is up, as it knows the host's time within half the time it took to
+measure it (`CLOCK_RTT_MAX_MS`). A reply that stops on the first letters of the
+character's name keeps them, in an action too. And a reply rewritten by hand while more of
+it came may hold a lone asterisk between the two, where the model closed at once an action
+the person had taken away.
+
 It checks too that each call to a model leaves one line of Spending, ended once, with
 the sums that go with it. A call can be left without one, as when its page closed before
 it could write it: the storm works out why for that call, or fails, and
@@ -222,14 +231,15 @@ with `STORM_FROM=<seed> STORM_SEEDS=1`; the same seed always plays the same
 storm. A run of 80 seeds or more ends by saying how many conversations had a
 memory pass land between the two writes of a cut, how many replies were sent,
 taken over by another page, stopped for repeating themselves, continued after
-saying their end again or shown to another window as they said it, how many
-passes of the memory were paid, how many calls a clear took from Spending, how many
-condensations reached a model, and how many conversations a window still held the cost
-of, with a call of its own added at an amount the host said, and how many turns are at what the
-host said they took, those stopped by the person among them, and fails if no seed did
-each of these. In one seed of three the platform is an older one, whose turns do not say what they
-took. It says beside them how many calls have no line, or one left running,
-and why, and how many were ended twice at once.
+saying their end again or shown to another window as they said it, or gone on with
+inside an action, how many passes of the memory were paid, how many calls a clear took
+from Spending, how many condensations reached a model, and how many conversations a
+window still held the cost of, with a call of its own added at an amount the host
+said, and how many turns are at what the host said they took, those stopped by the
+person among them, and fails if no seed did each of these. In one seed of three the
+platform is an older one, whose turns do not say what they took. It says beside them
+how many calls have no line, or one left running, and why, and how many were ended
+twice at once.
 
 ## The browser edition
 
@@ -864,6 +874,29 @@ differs from it settles it at once, and a reply that ends or is stopped there sh
 kept. More of a reply is held back the same way, until what it says again of that reply is known
 (`continuation_shown`).
 
+A reply cut at its ceiling or by the person often stops inside an action (`*She walks to the door
+and`). A model asked for more of it opens the action again, closes it where the reply stopped, or goes
+on with no mark and never closes it. `join_reply` keeps it in one piece, by the rules the pen follows
+for an action typed and left open (`join_pen`): it is closed where the model closes it further on, or
+else after its first sentence, which an ellipsis before a small letter does not end. Left with no mark,
+for a speech, a sentence or a paragraph of its own, it is closed against the reply's last word. Only an
+action that was open is: a list's bullets, `***` between two scenes, `3*4`, an action closed a
+paragraph after it was opened or a speech on a line of its own get no mark, and a reply that ends on
+one of them is joined as it was. The mark a reply stopped on, said again, opens that one action. The
+two differ where the text stops before its sentence ends: the pen's words are a message to send, and
+the action is closed there; more of a reply may be asked for, and it stays open for another Continue to
+go on with it. A reply the person rewrites in another window of the browser edition while more of it
+comes is given what came as it goes with their words: an action they took away is gone on with no more.
+
+Where an action closes is told by what comes after its sentence, so a page is shown only what no next
+word can change (`reply_so_far`, what every way the text may go on has in common): nothing shown goes
+back. The page draws an open action closed (`closeOpenAction`), so only words are waited for. An action
+opened again, or closed too early, shows once its first sentence is written. What follows that sentence
+shows at the next asterisk, at the first line that does not begin with a word, or at the end: at once
+when the model closes its action there, and a paragraph later when that paragraph holds no other mark.
+A quote that may close the one a repeat was opened with waits likewise for what follows it.
+What is saved each second is what is shown, and a stop keeps and shows all that had arrived.
+
 ## Replies that repeat
 
 Some models, once they loop, say the same sentence again up to their ceiling, or chain clause
@@ -969,10 +1002,10 @@ reads. `chat_service.read_pen` reads the stream as a turn does (every `REPEAT_CH
 once at the end, `pen_stopped_at_repeat`), closes it at the first repeat and gives the box what the
 pen added before it. With a start typed, the text looked at is the start and the pen's words joined
 as the page joins them (`join_pen`, which keeps an action typed and left open in one pair of
-asterisks), and only what the pen adds can be cut. Fewer than three words kept is a pen
-that wrote nothing (`model_empty`). The call's row says `cut`, as for a pen cut at its ceiling. The
-room, the stop and how a pen ends (`pen_outcome`) are recorded in `service_rules.json`, and the
-browser edition answers them alike.
+asterisks, as `join_reply` does for a reply), and only what the pen adds can be cut. Fewer than
+three words kept is a pen that wrote nothing (`model_empty`). The call's row says `cut`, as for a
+pen cut at its ceiling. The room, the stop and how a pen ends (`pen_outcome`) are recorded in
+`service_rules.json`, and the browser edition answers them alike.
 
 A known limit of the room: a pen that says a passage again only a few times and ends on its own,
 which the detector does not see (the last of the known limits below), is bounded by the room

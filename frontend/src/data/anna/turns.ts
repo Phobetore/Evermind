@@ -16,7 +16,7 @@ import {
   continuationShown, foldAgain, joinsTurn, penOutcome, penStoppedAtRepeat, REPEAT_CHECK_CHARS, stoppedAtRepeat, textAdded, titleGiven,
   turnContext, turnOutcome, turnPerf, turnShape, whyUnwritten, type RepeatStop, type TurnMessage, type TurnShape,
 } from "@/engine/service";
-import { replyShown, stripThought, trimReply, type PromptStats } from "@/engine/chat";
+import { joinContinuation, joinReply, replyShown, stripThought, trimReply, type PromptStats } from "@/engine/chat";
 import { buildImpersonatePayload } from "@/engine/payloads";
 import { codePoints, pyRound, pyStrip } from "@/engine/text";
 import { wayFor } from "@/engine/ways";
@@ -250,6 +250,16 @@ function displayed(T: Leading): string {
 /** What these words add to the message, as they would be kept. */
 const addedBy = (turn: Pick<TurnRecord, "mode" | "names">, existing: string, words: string) =>
   textAdded(words, existing, turn.mode === "continue", turn.names.char, turn.names.user);
+
+/** What the words of a turn add to the version it goes on with, once that one was rewritten by hand and says
+ *  `now`: what they say again of it as it was is left out all the same, and an action is gone on with only
+ *  where one is open still. */
+function addedSince(T: Leading, now: string, words: string): string {
+  const { char, user } = T.rec.names;
+  const said = joinContinuation(T.prefix, trimReply(words, char, user)).slice(T.prefix.length);
+  const added = joinReply(now, said).slice(now.length);
+  return T.repeat === null ? added : stoppedAtRepeat(now, added)?.kept ?? T.repeat.kept;
+}
 
 /** The version more of a reply goes on with, as the story holds it now (`story.versionAt`): the one the
  *  turn names, whichever is shown since. Null when it is no longer there, for another turn, and for
@@ -529,7 +539,7 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   const error = result.kind === "error" ? result.error : null;
   // Its line heard how it failed, but for an error of this page's own as it read the reply.
   const letGo = deferred<boolean>();
-  const turn = () => letGo.promise.then((mine) => root.became(T.id, T.rec.run_id, mine));
+  const turn = () => root.became(T.id, T.rec.run_id, letGo.promise);
   T.call?.ended({ stopped: result.kind === "stopped", wrote: body !== "", cut: T.repeat !== null, error: error ?? undefined, turn });
   const stop = result.kind === "done" ? result.stop : null;
   const continues = T.rec.mode === "continue";
@@ -627,6 +637,7 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
     if (failure !== null) await root.telling(T.id, T.rec.run_id, endOf(T.rec, failure, kept)).catch(() => false);
     const w: story.VersionWrite = {
       key: T.rec.reply_id, target: { id: target, at: T.rec.base.at, index: T.rec.base.index }, continues, reply, now: stamp(),
+      ...(continues ? { rewritten: { from: T.prefix, body: (now: string) => addedSince(T, now, words) } } : {}),
     };
     for (;;) {
       try {
@@ -915,7 +926,7 @@ async function takeBack(id: string, seen: TurnRecord, stopped: boolean, began: n
   // `stopped`: its call is ended there and then, whatever came of it.
   const done = (last: TurnRoot["last"] = null, call: Recording | null = null, stopped = false) => {
     const released = releaseUntil(id, rec.run_id, last);
-    if (stopped) call?.ended({ stopped, turn: () => released.then((mine) => root.became(id, rec.run_id, mine)) });
+    if (stopped) call?.ended({ stopped, turn: () => root.became(id, rec.run_id, released) });
     endSession(rec.session, call);
   };
   // Nothing says what the reply is written on until the session is kept: the page went before it

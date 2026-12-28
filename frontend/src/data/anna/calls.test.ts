@@ -1520,6 +1520,37 @@ describe("a turn whose window closed", () => {
     expect((await onceEach(store)).map(({ outcome, cost }) => [outcome, cost])).toEqual(store.model.refused.map(() => ["refused", 0]));
   });
 
+  test("never sent, and taken over twice, adds no line though the second is slow to end it: the first was told so, and noted it", async () => {
+    const { store, a, id } = await scene();
+    a.host.afterCall = (call, key) => {
+      if (call === "set" && key === `t/${id}` && rootOf(store, id).turn?.asked) a.host.halt();
+    };
+    void send(a, id);
+    await until(() => rootOf(store, id).turn?.asked !== undefined);
+    const slowly = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+    /** A window that takes the turn over, and is `read` ms at the card its prompt was made of. */
+    const taking = async (read: number) => {
+      await vi.advanceTimersByTimeAsync(70 * SECOND);
+      const w = await windowOn(store);
+      await w.clock.serverTime();
+      w.before = (call, key) => (call === "get" && key.startsWith("char/") ? slowly(read) : undefined);
+      void w.data.turns.stop(id).catch(() => {});
+      await until(() => rootOf(store, id).turn?.page === w.root.PAGE);
+      return w;
+    };
+    const b = await taking(80 * SECOND);
+    const c = await taking(30 * SECOND);
+    // Told that the host never had it, the first notes it, lets the turn go and closes its session: the host
+    // can no longer tell the second, whose end takes longer than the line waits for it.
+    c.before = (call, key) => (call === "get" && key.startsWith("char/") ? slowly(30 * SECOND) : call === "set" && key.startsWith("c/") ? slowly(90 * SECOND) : undefined);
+    await until(() => rootOf(store, id).turn === null);
+    expect((store.peek(`t/${id}`) as { never?: string[] }).never).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    expect(store.model.runs).toEqual([]);
+    expect(await linesOf(store)).toEqual([]);
+    await b.kv.idle();
+  });
+
   test("a turn stopped from another tab as it begins is one line, though its own page puts it down and ends it later", async () => {
     const { store, a, id } = await scene();
     let late = true;

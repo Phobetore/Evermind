@@ -350,6 +350,11 @@ export class Books {
     return own + LANDED_SOON_MS + (asked.length ? ASKING_MS : 0) + (told ? 0 : LETTING_GO_MS);
   }
 
+  /** Whether a page still open said a call over and has yet to write its end: she may be between two looks at what the
+   *  host says of it, with nothing on its way. */
+  writingEnds = (): boolean => [...this.endings.values()]
+    .some(({ saidOver, progress }) => [...saidOver.keys()].some((writer) => !writer.dead && (progress.get(writer) ?? "on its way") === "on its way"));
+
   private ending(id: string): Ended {
     const its = this.endings.get(id) ?? { ends: [], saidOver: new Map(), progress: new Map(), closed: new Map() };
     this.endings.set(id, its);

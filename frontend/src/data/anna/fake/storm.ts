@@ -26,7 +26,7 @@ import { BUILT_IN, stylesOf } from "@/engine/ways";
 import type { Spending, TurnEvent } from "@/types";
 import type { DataSource } from "../../contract";
 import type { CharacterInput, Cut, LoreEntryInput, OriginalCard } from "../../types";
-import { CLOCK_JUMP_MS } from "../clock";
+import { CLOCK_JUMP_MS, CLOCK_RTT_MAX_MS } from "../clock";
 import { sizeOf } from "../kv";
 import { cardsThere, linesIn, modelsServed, sinceFromMeta } from "../metaRules";
 import { inForce, type StoredFact } from "../memories";
@@ -384,9 +384,10 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
         watch.takeovers++;
         // T8: a turn whose page lives and whose root moved less than a minute ago is never taken
         // over by a window on a fast link; a tab of its own window may, once it is under way. A
-        // page knows the server's time within half the time its measure took, and a clock set by
-        // less than the jump rule tells apart: what the minute is judged within.
-        if (turn.window !== was.window && w.fast && !watch.dead.has(was.page) && now - before!.at < ALIVE_MS - CLOCK_JUMP_MS) {
+        // page knows the server's time within half the time its measure took, its attempts and its
+        // waits included, and keeps one that took up to CLOCK_RTT_MAX_MS; and a clock set by less
+        // than the jump rule tells apart: what the minute is judged within.
+        if (turn.window !== was.window && w.fast && !watch.dead.has(was.page) && now - before!.at < ALIVE_MS - CLOCK_RTT_MAX_MS / 2 - CLOCK_JUMP_MS) {
           watch.violations.push(`T8 ${key.slice(2, 8)} taken over by ${w.name} ${now - before!.at} ms after its page wrote it`);
         }
       }
@@ -570,7 +571,8 @@ function models(store: FakeStore, seed: number): void {
   const draw = (key: string) => prng(fnv(`${seed}:${key}`));
   const older = draw("platform")() < 1 / 3;
   store.model.answer("run", (ask) => {
-    const script = headed(draw(`head:${ask.run_id}`), speakerOf(store, ask.run_id), runScript(draw(`run:${ask.run_id}`), ask));
+    const written = acting(draw(`act:${ask.run_id}`), ask, runScript(draw(`run:${ask.run_id}`), ask));
+    const script = headed(draw(`head:${ask.run_id}`), speakerOf(store, ask.run_id), written);
     return older ? script : { ...script, credits: tookBy(draw(`took:${ask.run_id}`)) };
   });
   store.model.answer("complete", (ask) => {
@@ -597,6 +599,44 @@ function headed(r: () => number, name: string | null, script: Script): Script {
 
 /** The name and the colon a run begins with, or null. */
 const headOf = (run: RunRecord): string | null => /^[^:]*:/.exec(run.script.pieces.join("").split(replyMark(run.run_id))[0])?.[0] ?? null;
+
+// The words of an action are of letters nothing else a run writes has.
+const ACTING = "qrstu vwxyz";
+const acts = (r: () => number) => `q${Array.from({ length: 5 + Math.floor(r() * 60) }, () => ACTING[Math.floor(r() * ACTING.length)]).join("")}z`;
+/** An action in one piece, or one a text stops inside, wherever in its sentence, or on the mark that opens it. The
+ *  first letters of the name a model was putting at the head of its words may end it, as they are kept when it
+ *  stops there. */
+const ONE_ACTION = /\*[q-z][q-z .]*(?:[A-Z]\w{0,3} ?)?(?:\*|$)|\*$/g;
+/** A reply that stops inside an action, or on its mark: its own, never that of a line before it. */
+const STOPS_ACTING = / \*(?:q[q-z .]*)?$/;
+/** The mark that closes an action where the reply stopped, alone once the person has rewritten that reply. */
+const CLOSES_NOTHING = / \* (?=q)/;
+
+/** One reply in two stops inside an action. More of one goes on with that action in one of the ways a model
+ *  does: opened again, and closed a sentence or two after; closed where the reply stopped and never again; or
+ *  with no mark at all. */
+function acting(r: () => number, ask: Ask, script: Script): Script {
+  const { pieces } = script;
+  const mark = pieces.indexOf(replyMark(ask.run_id ?? ""));
+  if (mark < 0) return script;
+  const open = STOPS_ACTING.test(toldSoFar(ask) ?? "");
+  const [x, sentence] = [r(), () => [...acts(r).match(/[^ ]+ */g)!, "."]];
+  const on = !open ? [] : x < 0.6 ? ["*", ...sentence(), ...(r() < 0.8 ? [" ", ...sentence()] : []), "* "]
+    : [...(x < 0.8 ? ["* "] : []), ...sentence(), " "];
+  const last = r() < 0.5 && !pieces.join("").includes(LOOP) ? [" *", acts(r)] : [];
+  return { ...script, pieces: [...pieces.slice(0, mark), ...on, ...pieces.slice(mark), ...last], ...(last.length ? { stop: "maxTokens" as const } : {}) };
+}
+
+/** Whether a run went on with the action its reply stopped inside: what it wrote before its own mark. */
+const goesOnActing = (run: RunRecord): boolean => /[q-z]/.test(beforeItsMark(run));
+
+/** Whether each action of a text is in one piece, the last one left open where the text stops. `rewritten`: the
+ *  person wrote over the reply while a model went on with it, which may have closed an action no longer there. */
+const inOnePiece = (text: string, rewritten: boolean): boolean => !(rewritten ? text.replace(CLOSES_NOTHING, " ") : text).replace(ONE_ACTION, "").includes("*");
+
+/** Whether the reply a run went on with was rewritten by hand since the turn read it, in the count of calls. */
+const wasRewritten = (run: RunRecord, ops: readonly Op[], watch: Watch): boolean =>
+  goesOnActing(run) && ops.some((o) => o.kind === "edit" && o.conv === run.conv && (o.end === null || o.halted ? Infinity : o.end) >= (watch.claimedAt.get(run.run_id) ?? 0));
 
 /** What the host says a turn took: most often the same after its model's call and at its end; sometimes in one of the
  *  two alone, or more at the end. In one seed of three the platform is an older one, whose turns say nothing of it. */
@@ -628,13 +668,17 @@ function penScript(r: () => number): Script {
   return script;
 }
 
+/** The story up to the end of the reply a model is asked more of, or null for any other ask. */
+function toldSoFar(ask: Ask): string | null {
+  const told = `${ask.system ?? ""}\n\n${ask.content ?? ""}`;
+  const at = told.lastIndexOf(GOES_ON);
+  return at < 0 ? null : told.slice(0, at).trimEnd();
+}
+
 /** The end of the reply a model is asked more of, said again before more comes: its last words, one
  *  to a piece, one time in two after a quote. Nothing when they are not plain words of one line. */
 function saidAgain(r: () => number, ask: Ask): string[] {
-  const told = `${ask.system ?? ""}\n\n${ask.content ?? ""}`;
-  const at = told.lastIndexOf(GOES_ON);
-  if (at < 0) return [];
-  const words = told.slice(0, at).trimEnd().split(" ");
+  const words = (toldSoFar(ask) ?? "").split(" ");
   const echo = words.slice(-(3 + Math.floor(r() * 4))).join(" ").trim();
   if (echo.length < 14 || !echo.includes(" ") || /[^a-p ]/.test(echo)) return [];
   return `${r() < 0.5 ? '"' : ""}${echo} `.match(/[^ ]+ +/g)!;
@@ -829,6 +873,8 @@ export type Checked = {
   echoed: number;
   /** The versions kept of a reply whose model put a name at its head. */
   named: number;
+  /** The versions kept of more of a reply that stopped inside an action, and goes on with it. */
+  acted: number;
   /** The runs that said it again whole while another window was shown what they wrote. */
   echoesShown: number;
   /** The conversations whose memory reads past their story, and that story says what the memory
@@ -1054,11 +1100,14 @@ export async function storm(
 
   /** T11, in what a window is shown of a reply while it comes: it never goes back, but from a loop to
    *  what is kept of it, and more of a reply never says that reply's end twice. And T12: nor is it ever
-   *  the name of whom the model speaks for with its colon, which the end of the reply takes away. */
+   *  the name of whom the model speaks for with its colon, which the end of the reply takes away. And
+   *  T13: each action it is shown is in one piece. */
   function shows(w: Win, conv: string, before: string | null, text: string): string {
     if (before !== null && !text.startsWith(before) && !loops(before)) {
       watch.violations.push(`T11 ${w.name} is shown ${JSON.stringify(text.slice(-60))} of ${conv.slice(0, 6)} after ${JSON.stringify(before.slice(-60))}`);
     }
+    const rewritten = store.model.runs.some((run) => run.conv === conv && wasRewritten(run, ops, watch));
+    if (!inOnePiece(text, rewritten)) watch.violations.push(`T13 ${w.name} is shown an action in pieces, ${JSON.stringify(text.replace(ONE_ACTION, "").slice(-60))} in ${conv.slice(0, 6)}`);
     const turn = watch.roots.get(`t/${conv}`)?.turn;
     for (const run of store.model.runs) {
       const head = run.conv === conv ? headOf(run) : null;
@@ -1395,11 +1444,13 @@ export async function storm(
         return;
       }
       case "send": case "regenerate": case "continue": {
-        // More is asked most of the time of a reply a model wrote, whose end it may say again: drawn
-        // from them all, few would be.
+        // More is asked most of the time of a reply a model wrote, whose end it may say again, and half of
+        // the time of one that stopped inside an action: drawn from them all, few would be.
         if (rec.kind === "continue" && rng() < 0.8) {
-          a.conv ??= pick(raw.conversations().filter((conv) =>
-            raw.value<{ tail: StoredMessage[] }>(`c/${conv}`)?.tail.at(-1)?.variants.some((v) => v.includes("[r"))));
+          const whose = (its: (v: string) => boolean) => pick(raw.conversations().filter((conv) =>
+            raw.value<{ tail: StoredMessage[] }>(`c/${conv}`)?.tail.at(-1)?.variants.some(its)));
+          const stopped = rng() < 0.5 ? whose((v) => STOPS_ACTING.test(v)) : undefined;
+          a.conv ??= stopped ?? whose((v) => v.includes("[r"));
         }
         a.conv ??= pick(raw.conversations());
         if (typeof a.conv !== "string") return;
@@ -1578,9 +1629,9 @@ export async function storm(
     slot.op = rec;
     slot.w.haltAt = rng() < HALT ? slot.w.calls + 1 + Math.floor(rng() * 10) : 0;
     // A day goes by before a sweep, now and then: what was left behind is old enough to go. Never
-    // while a reply is written, a call waits to be let through or a link still carries one to a
-    // model: a day would pass inside them.
-    if (rec.kind === "sweep" && rng() < 1 / 3 && store.waiting.length === 0 && !writing() && !asking()) vi.setSystemTime(Date.now() + 25 * HOUR);
+    // while a reply is written, a call waits to be let through, a link still carries one to a
+    // model or a page has yet to write the end of one: a day would pass inside them.
+    if (rec.kind === "sweep" && rng() < 1 / 3 && store.waiting.length === 0 && !writing() && !asking() && !books.writingEnds()) vi.setSystemTime(Date.now() + 25 * HOUR);
     const { w } = slot;
     if (CLEARS.has(rec.kind) && asks() < FULL) w.full = { room: 0 };
     return atWork.run({ writer: w.writer, work: null }, () => runOp(slot, rec)).then(
@@ -1718,16 +1769,17 @@ export async function storm(
     letThrough(index, r < 2 * LOST ? { code: "transport" } : undefined);
   }
 
-  /** The runs that say their reply again and that no window was made to look at yet, and how many of
-   *  the host's runs were gone through for them. */
+  /** The runs that say their reply again, or go on with its action, and that no window was made to look at
+   *  yet, and how many of the host's runs were gone through for them. */
   let echoing: RunRecord[] = [];
   let runsSeen = 0;
   /** Has another window, once one is free, open the conversation of more of a reply that first says
-   *  that reply again, while it is written: drawn from the table alone, few would be looking then. */
+   *  that reply again, or goes on with its action, while it is written: drawn from the table alone, few
+   *  would be looking then. */
   function openEchoes(): void {
     for (; runsSeen < store.model.runs.length; runsSeen++) {
       const run = store.model.runs[runsSeen];
-      if (run.conv !== null && echoOf(run)) echoing.push(run);
+      if (run.conv !== null && (echoOf(run) || goesOnActing(run))) echoing.push(run);
     }
     echoing = echoing.filter((run) => run.cancelledAt === null && store.now() < run.until);
     for (const run of [...echoing]) {
@@ -1901,12 +1953,16 @@ const kindOf = (error: unknown) => String((error as { kind?: unknown } | null)?.
 /** Whether a text says the loop more than once. */
 const loops = (text: string) => text.split(LOOP).length > 2;
 
-/** What a run says again of the reply it was asked more of, before its own mark; null when it says
- *  nothing of it. */
-function echoOf(run: RunRecord): string | null {
+/** What a run writes before its own mark, past the name at its head. */
+function beforeItsMark(run: RunRecord): string {
   const text = run.script.pieces.join("");
   const from = headOf(run)?.length ?? 0;
-  return text.slice(from, Math.max(text.indexOf(replyMark(run.run_id)), from)).replace('"', "").trim() || null;
+  return text.slice(from, Math.max(text.indexOf(replyMark(run.run_id)), from));
+}
+
+/** What a run says again of the reply it was asked more of; null when it says nothing of it. */
+function echoOf(run: RunRecord): string | null {
+  return goesOnActing(run) ? null : beforeItsMark(run).replace('"', "").trim() || null;
 }
 
 /** Whether a text says `echo`, then says it again right after. */
@@ -2188,7 +2244,7 @@ async function checkOnce(result: Result, label: string, fail: (s: string) => voi
  *  no turn paid twice nor two at once, no refused message kept, no memory of a story that is gone,
  *  no turn left taken, no two passes paid at once, no call to a model without its mark, no reply
  *  written after a story its model did not read, and no stop refused for a race. */
-async function checkTurns(result: Result, fail: (s: string) => void): Promise<{ repeated: number; echoed: number; named: number }> {
+async function checkTurns(result: Result, fail: (s: string) => void): Promise<{ repeated: number; echoed: number; named: number; acted: number }> {
   const { store, watch } = result;
   const raw = server(store);
   const say = (s: string) => fail(`[turns] ${s}`);
@@ -2276,10 +2332,11 @@ async function checkTurns(result: Result, fail: (s: string) => void): Promise<{ 
   // R: a reply that loops is kept with the first time of its repeat and says it was stopped, with
   // what a model is sent of it: only someone's stop or a failure, before it was seen to, leaves more
   // of it, cut short. And E: more of a reply that says it again first is joined to it without that.
-  // And N: none keeps the name its model put at its head.
+  // And N: none keeps the name its model put at its head. And O: each action is kept in one piece.
   let repeated = 0;
   let echoed = 0;
   let named = 0;
+  let acted = 0;
   for (const [conv, messages] of stories) {
     for (const m of messages) {
       const marks = m.meta as { interrupted?: number[]; repeated?: Record<string, { sent: string }> };
@@ -2295,8 +2352,11 @@ async function checkTurns(result: Result, fail: (s: string) => void): Promise<{ 
           if (loops(v) || short) say(`R ${where} was stopped for its repeat, and ${short ? "is said cut short" : "keeps it"}`);
           if (!v.startsWith(stopped.sent)) say(`R ${where} does not begin with what a model is sent of it`);
         } else if (run && !short && cutRepeat(run.written) !== null) say(`R ${where} looped, and nothing says it was stopped`);
+        const rewritten = [...v.matchAll(REPLY)].some((found) => runsByMark.has(found[1]) && wasRewritten(runsByMark.get(found[1])!, ops, watch));
+        if (!inOnePiece(v, rewritten)) say(`O ${where} keeps an action in pieces, ${JSON.stringify(v.replace(ONE_ACTION, "").slice(-60))}`);
         for (const found of v.matchAll(REPLY)) {
           const told = runsByMark.get(found[1]);
+          if (told && goesOnActing(told)) acted++;
           const head = told ? headOf(told) : null;
           if (head) named++;
           if (head && v.includes(head)) say(`N ${where} keeps ${JSON.stringify(head)}`);
@@ -2390,7 +2450,7 @@ async function checkTurns(result: Result, fail: (s: string) => void): Promise<{ 
     }
   }
   await w.kv.idle();
-  return { repeated, echoed, named };
+  return { repeated, echoed, named, acted };
 }
 
 /** The lines a memory names, in its root and in its slices. */
@@ -2462,7 +2522,7 @@ export async function check(result: Result): Promise<Checked> {
   const books = booksOf(result.store);
   const seen = books.violations.length;
   await checkOnce(result, "first", fail);
-  const { repeated, echoed, named } = await checkTurns(result, fail);
+  const { repeated, echoed, named, acted } = await checkTurns(result, fail);
   vi.setSystemTime(Date.now() + 25 * HOUR);
   const sweeper = await windowOn(result.store, "sweeper", { skew: 0, link: null, leafMs: 0 });
   await sweeper.sweep.sweep(await sweeper.sweep.serverNow());
@@ -2479,7 +2539,7 @@ export async function check(result: Result): Promise<Checked> {
   return {
     capped: dear.filter((run) => model.runs.some((next) => next.reply_id === run.reply_id && next.maxTokens !== null)).length,
     spent: result.watch.spent,
-    repeated, echoed, named, echoesShown: result.echoesShown, owed: result.owed, runs: model.runs.length, takeovers: result.watch.takeovers,
+    repeated, echoed, named, acted, echoesShown: result.echoesShown, owed: result.owed, runs: model.runs.length, takeovers: result.watch.takeovers,
     passes: model.completions.filter((c) => c.mark?.startsWith("f/")).length, spending,
   };
 }

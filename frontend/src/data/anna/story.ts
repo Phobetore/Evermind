@@ -1097,12 +1097,14 @@ export async function writeTurn(id: string, w: TurnWrite): Promise<{ reply: Mess
 /** What the end of a turn that writes a version writes, in one update of the root. `key`: the
  *  turn's, written once into `recent` whatever happens to the answer of a write. `target`: the
  *  reply that gets it, where the turn read it, and the version (a new one, or the one shown for
- *  more of it). `reply`: as `TurnWrite` has it. */
+ *  more of it). `reply`: as `TurnWrite` has it. `rewritten`: for more of a reply, the text its body was
+ *  joined to, and what it is joined to another, one the person wrote over it meanwhile. */
 export type VersionWrite = {
   key: string;
   target: { id: string; at: number; index: number };
   continues: boolean;
   reply: NonNullable<TurnWrite["reply"]>;
+  rewritten?: { from: string; body: (now: string) => string };
   now: string;
 };
 
@@ -1188,8 +1190,10 @@ export async function writeVersion(id: string, w: VersionWrite): Promise<{ reply
     const index = w.continues ? w.target.index : base.variants.length;
     const existing = w.continues ? (base.variants[index] ?? "") : "";
     let r = w.reply;
-    // Rewritten by hand in another window while more of it came: what its mark says a model is sent
-    // would be the words before the rewrite.
+    // Rewritten by hand in another window while more of it came: joined to what it says now, as an action
+    // it no longer holds would be closed all the same; and what its mark says a model is sent would be the
+    // words before the rewrite.
+    if (w.rewritten && existing !== w.rewritten.from) r = { ...r, body: w.rewritten.body(existing) || r.body };
     if (r.repeated && !(existing + r.body).startsWith(r.repeated.sent)) r = lighter(r) ?? r;
     const madeOf = (body: string, whole: boolean): StoredMessage => {
       const saved = whole

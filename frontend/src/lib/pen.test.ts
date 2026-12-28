@@ -24,11 +24,11 @@ describe("the pen", () => {
       .toBe("Je pose la lanterne sur la table et je recule.");
   });
 
-  it("goes on with an action left open as one action, which the model opens again or closes too early", () => {
+  it("goes on with an action left open as one action, which the model opens again, closes too early or never closes", () => {
     const start = penStart("*Je pose la lanterne sur le quai et", "", null);
     const whole = "*Je pose la lanterne sur le quai et je regarde la mer.* Déjà ?";
     for (const text of [
-      "je regarde la mer.* Déjà ?", "*je regarde la mer.* Déjà ?", "* je regarde la mer. Déjà ?",
+      "je regarde la mer.* Déjà ?", "je regarde la mer. Déjà ?", "*je regarde la mer.* Déjà ?", "* je regarde la mer. Déjà ?",
       "*Je pose la lanterne sur le quai et* je regarde la mer. Déjà ?",
     ]) {
       const { box, suggestion } = written(start, text);
