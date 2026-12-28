@@ -1155,12 +1155,12 @@ function sentenceEnd(line: string): number | null {
   return null;
 }
 
-/** What goes on with an action, closed: where it already is, further on in its line, or else after
- *  its first sentence. Null when another mark comes before that. `overLines`: it may be closed on a
- *  line after it; `staysOpen`: it is left open where the text stops before its sentence ends. */
-function closedAfterItsSentence(rest: string, { overLines, staysOpen }: { overLines: boolean; staysOpen: boolean }): string | null {
+/** What goes on with an action, closed: where it already is, further on in its lines, or else after
+ *  its first sentence. Null when another mark comes before that. `staysOpen`: it is left open where
+ *  the text stops before its sentence ends. */
+function closedAfterItsSentence(rest: string, staysOpen: boolean): string | null {
   const line = rest.split("\n", 1)[0];
-  const lines = overLines ? ACTION_LINES.exec(rest)![0] : line;
+  const lines = ACTION_LINES.exec(rest)![0];
   const mark = lines.indexOf("*");
   if (mark !== -1 && closesHere(lines, mark)) return rest;
   const ended = sentenceEnd(line);
@@ -1180,7 +1180,7 @@ function inTheAction(typed: string, joined: string, reply = false): string {
   const said = pyLstrip(added);
   const lead = added.slice(0, added.length - said.length);
   if (!lead.includes("\n\n") && completes(typed, said)) {
-    return stopsInAnAction(typed) ? lead + (closedAfterItsSentence(said, { overLines: true, staysOpen: reply }) ?? said) : added;
+    return stopsInAnAction(typed) ? lead + (closedAfterItsSentence(said, reply) ?? said) : added;
   }
   if (!said.startsWith("*") || said.startsWith("**") || lead.includes("\n\n")) return added;
   const opens = /^\*[\p{L}\p{N}]/u.test(said);
@@ -1189,7 +1189,7 @@ function inTheAction(typed: string, joined: string, reply = false): string {
   // The action ends with the words typed, and its mark goes against them.
   if (!opens && !goesOn(typed, said.slice(1))) return said;
   const rest = said.slice(1).replace(INLINE_SPACES_AT_START, "");
-  const closed = closedAfterItsSentence(rest, { overLines: reply, staysOpen: reply });
+  const closed = closedAfterItsSentence(rest, reply);
   if (closed === null) return added;
   const against = A_SPACE.test(typed.slice(-1)) || afterMark || /^[,.…]/.test(rest);
   return against ? closed : (lead || " ") + closed;

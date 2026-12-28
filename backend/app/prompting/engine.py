@@ -952,12 +952,12 @@ def _sentence_end(line: str) -> int | None:
     return None
 
 
-def _closed_after_its_sentence(rest: str, *, over_lines: bool, left_open: bool) -> str | None:
-    """What goes on with an action, closed: where it already is, further on in its line, or else
-    after its first sentence. None when another mark comes before that. ``over_lines``: it may be
-    closed on a line after it; ``left_open``: it is, where the text stops before its sentence ends."""
+def _closed_after_its_sentence(rest: str, *, left_open: bool) -> str | None:
+    """What goes on with an action, closed: where it already is, further on in its lines, or else
+    after its first sentence. None when another mark comes before that. ``left_open``: it is, where
+    the text stops before its sentence ends."""
     line = rest.split("\n", 1)[0]
-    lines = _ACTION_LINES.match(rest).group() if over_lines else line
+    lines = _ACTION_LINES.match(rest).group()
     mark = lines.find("*")
     if mark != -1 and _closes_here(lines, mark):
         return rest
@@ -981,7 +981,7 @@ def _in_the_action(typed: str, added: str, reply: bool = False) -> str:
     if "\n\n" not in lead and _completes(typed, said):
         if not _stops_in_an_action(typed):
             return added
-        return lead + (_closed_after_its_sentence(said, over_lines=True, left_open=reply) or said)
+        return lead + (_closed_after_its_sentence(said, left_open=reply) or said)
     if not said.startswith("*") or said.startswith("**") or "\n\n" in lead:
         return added
     rest = said[1:]
@@ -991,7 +991,7 @@ def _in_the_action(typed: str, added: str, reply: bool = False) -> str:
     if not opens and not _goes_on(typed, rest):
         return said  # the action ends with the words typed, and its mark goes against them
     rest = rest.lstrip(_INLINE_SPACES)
-    closed = _closed_after_its_sentence(rest, over_lines=reply, left_open=reply)
+    closed = _closed_after_its_sentence(rest, left_open=reply)
     if closed is None:
         return added
     if typed[-1:].isspace() or typed.endswith("*") or rest[0] in ",.…":

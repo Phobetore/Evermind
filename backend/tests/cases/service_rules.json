@@ -944,12 +944,12 @@
   },
   {
    "fn": "join_pen",
-   "name": "known limit: an action opened again and closed on the next line is closed on its first line too",
+   "name": "an action opened again and closed on the next line is closed there alone",
    "input": {
     "typed": "*Je pose la lanterne sur le quai et",
     "text": "*je regarde la mer.\nLongtemps.* Déjà ?"
    },
-   "expected": "*Je pose la lanterne sur le quai et je regarde la mer.*\nLongtemps.* Déjà ?"
+   "expected": "*Je pose la lanterne sur le quai et je regarde la mer.\nLongtemps.* Déjà ?"
   },
   {
    "fn": "join_reply",
