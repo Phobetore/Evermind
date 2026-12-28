@@ -354,7 +354,8 @@ export function ChatMessage({
                 }}
                 autoFocus
               />
-              <div className="flex gap-2">
+              {/* One under the other where a narrow phone's column does not hold both. */}
+              <div className="flex flex-wrap gap-2">
                 <button className="btn btn-primary !py-1.5 text-xs" onClick={save}>
                   <Check className="h-3.5 w-3.5" /> {t("common.save")}
                 </button>

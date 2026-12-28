@@ -802,8 +802,8 @@ function ChatView({ id }: { id: string }) {
   }, []);
   // The story's text changing height under the view: the fonts coming in after its first drawing,
   // the buttons a turn hides on each message, its width changing (the panel opened or closed beside
-  // it, a phone turned). Not the story's box alone, the keyboard opening, which moves nothing at the
-  // top. Called after layout, before paint.
+  // it, a phone turned). Not the story's box alone, which moves nothing at the top. Called after
+  // layout, before paint.
   const [storyText, setStoryText] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!storyText) return;
@@ -811,6 +811,14 @@ function ChatView({ id }: { id: string }) {
     watch.observe(storyText);
     return () => watch.disconnect();
   }, [storyText, keepPlace]);
+  // The box getting lower, as a phone's keyboard opens or as the message typed grows: at the story's
+  // end its last words stay in view, over the box. Read further up, nothing moves.
+  useEffect(() => {
+    if (!storyNode) return;
+    const watch = new ResizeObserver(followBottom);
+    watch.observe(storyNode);
+    return () => watch.disconnect();
+  }, [storyNode, followBottom]);
 
   // The keyboard's sentence under the input steps aside while the line over the input is said, only
   // where the three do not fit: the line's sentence whole, a line of the story over its padding (the
@@ -1056,7 +1064,7 @@ function ChatView({ id }: { id: string }) {
 
   if (lost && !conversation) {
     return (
-      <div className="p-10">
+      <div className="p-10 pt-[calc(2.5rem+var(--edge-top))]">
         <p className="text-blood">{describeError(lost, t)}</p>
         <Link to="/chat" className="btn btn-ghost mt-4">
           <ArrowLeft className="h-4 w-4" /> {t("nav.conversations")}
@@ -1065,7 +1073,7 @@ function ChatView({ id }: { id: string }) {
     );
   }
   if (!conversation?.character) {
-    return <PageWait words={t("chat.openingScene")} />;
+    return <div className="pt-(--edge-top)"><PageWait words={t("chat.openingScene")} /></div>;
   }
 
   const character = conversation.character;
@@ -1185,8 +1193,8 @@ function ChatView({ id }: { id: string }) {
             into the story's menu, and under 320px the portrait goes too (the panel opens the card in
             short then) and the sides narrow. Narrower than the buttons
             alone (a page zoomed to 200 %), those on the right go to a line of their own. Over the story,
-            for its menu to open over it. */}
-        <header className="relative z-20 flex flex-wrap items-center gap-[12px] border-b border-ink-700 bg-ink-900 px-[16px] py-3 pointer-coarse:py-[13px] md:bg-ink-900/80 md:backdrop-blur @max-[480px]/column:gap-[4px] @max-[480px]/column:px-[12px] @max-[320px]/column:px-[8px]">
+            for its menu to open over it, and up behind a phone's status bar. */}
+        <header className="relative z-20 flex flex-wrap items-center gap-[12px] border-b border-ink-700 bg-ink-900 px-[16px] pt-[calc(0.75rem+var(--edge-top))] pb-3 pointer-coarse:pt-[calc(13px+var(--edge-top))] pointer-coarse:pb-[13px] md:bg-ink-900/80 md:backdrop-blur @max-[480px]/column:gap-[4px] @max-[480px]/column:px-[12px] @max-[320px]/column:px-[8px]">
           <Link
             to="/chat"
             // Over the header's padding on a touch screen; the title below the name needs 14px beyond it, hence 13px there.
@@ -1208,10 +1216,14 @@ function ChatView({ id }: { id: string }) {
           </button>
           {/* Whatever room the buttons leave, and none asked for: a long name never sends them to another line. */}
           <div className="min-w-0 flex-[1_1_0%]">
-            <h1 className="truncate font-display font-semibold leading-tight">{character.name}</h1>
+            {/* While the title is typed on a touch screen, the name leaves it its line: the box is as high
+                as a finger needs, and the header no higher for it. */}
+            <h1 className={clsx("truncate font-display font-semibold leading-tight", titleDraft !== null && "pointer-coarse:sr-only")}>
+              {character.name}
+            </h1>
             {titleDraft !== null ? (
               <input
-                className="field !min-h-0 !w-64 !max-w-full !rounded-md !px-1.5 !py-0 text-xs"
+                className="field !w-64 !max-w-full !rounded-md !px-1.5 !py-0 text-xs not-pointer-coarse:!min-h-0 pointer-coarse:-my-1 pointer-coarse:text-[16px]"
                 value={titleDraft}
                 maxLength={TITLE_MAX}
                 autoFocus

@@ -450,7 +450,7 @@ async function fillCardForm(page: Page, locale: string) {
   };
   const main = page.locator("main");
   // A box of tags by what is around it: its placeholder goes with the first tag.
-  await typed(main.locator("label", { hasText: say("characters.form.tagsLabel") }).locator("input"), "Dunkelelfenkönigin", "enemies to lovers");
+  await typed(main.getByRole("textbox", { name: say("characters.form.tagsLabel"), exact: true }), "Dunkelelfenkönigin", "enemies to lovers");
   for (const opening of ["The gate was shut.", "The lamp had gone out."]) {
     await main.getByRole("button", { name: say("characters.form.addGreetingButton"), exact: true }).click();
     await page.keyboard.type(opening);

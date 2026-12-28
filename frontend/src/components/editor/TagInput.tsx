@@ -9,6 +9,7 @@ export function TagInput({
   value,
   onChange,
   placeholder,
+  id,
   ariaLabel,
   typed,
   onTyped,
@@ -17,8 +18,11 @@ export function TagInput({
   value: string[];
   onChange: (tags: string[]) => void;
   placeholder?: string;
-  /** The name of the text box, for a place where no label wraps it: a label around the whole box
-   *  would name the first tag's button instead. */
+  /** The text box's own, for the label that names it (Field's `of`). Never a label around the whole box:
+   *  it would name the first tag's button instead, and press it. */
+  id?: string;
+  /** The name of the text box, for a place where no label does; left out too, what it asks for, which its
+   *  placeholder only says while there is no tag. */
   ariaLabel?: string;
   /** The word in the box, for a form that must read it before it is made a tag. Left out, the box
    *  keeps it itself. */
@@ -42,7 +46,7 @@ export function TagInput({
     // Rows of tags are further apart on a touch screen, so that the 44px
     // reachable area of one tag's remove button does not meet the next row's.
     <div
-      className="field flex flex-wrap items-center gap-1.5 px-[min(0.85rem,13.6px)] py-2 pointer-coarse:gap-y-6"
+      className="field flex flex-wrap items-center gap-1.5 px-[min(0.85rem,13.6px)] py-2 pointer-coarse:gap-y-7"
       // The box is what is seen, so the box is what is touched, not only the
       // line of text inside it.
       onClick={(e) => e.target === e.currentTarget && e.currentTarget.querySelector("input")?.focus()}
@@ -68,8 +72,9 @@ export function TagInput({
       ))}
       <input
         ref={inputRef}
+        id={id}
         value={draft}
-        aria-label={ariaLabel}
+        aria-label={id ? undefined : ariaLabel ?? effectivePlaceholder}
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === ",") {

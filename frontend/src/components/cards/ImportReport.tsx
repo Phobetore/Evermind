@@ -92,7 +92,7 @@ export function ImportReport({
 
       {(kept.length > 0 || read.report.newer) && (
         <details>
-          <summary className="cursor-pointer font-semibold text-parchment-dim">
+          <summary className="cursor-pointer font-semibold text-parchment-dim pointer-coarse:py-3">
             {t("cards.report.kept")}
           </summary>
           {read.report.newer && <p className="mt-1">{t("cards.report.newer")}</p>}
@@ -123,7 +123,7 @@ export function ImportReport({
                 setSaved(false);
               }}
               className={clsx(
-                "flex max-w-full flex-1 flex-wrap items-center justify-center gap-x-2 rounded-xl border py-2 text-sm font-medium transition-colors",
+                "flex max-w-full flex-1 flex-wrap items-center justify-center gap-x-2 rounded-xl border py-2 text-sm font-medium transition-colors pointer-coarse:min-h-11",
                 kind === value
                   ? value === "scenario"
                     ? "border-arcane-500/60 bg-arcane-glow text-arcane-300"

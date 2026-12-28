@@ -469,6 +469,8 @@ export async function misfits(page: Page, within = "body", { words = false, syll
       const box = node.parentElement!;
       // What only a screen reader is told is drawn nowhere; a select draws its choices its own way.
       if (!text || !box.checkVisibility({ visibilityProperty: true }) || box.closest(".sr-only, select, textarea, script, style")) continue;
+      // Under another name, where it is only so under a finger: what sr-only cuts it to.
+      if (getComputedStyle(box).clipPath === "inset(50%)") continue;
       const range = document.createRange();
       range.selectNodeContents(node);
       const lines = [...range.getClientRects()].filter((line) => line.width > 0);

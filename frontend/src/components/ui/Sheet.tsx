@@ -65,15 +65,15 @@ export function Sheet({
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
       // No blur behind it: costly on a phone, and a see-through sheet is judged on what is behind.
       className={clsx(
-        "fixed inset-0 z-40 m-0 flex h-full max-h-none w-full max-w-none items-end justify-center border-0 p-0 text-parchment backdrop:bg-transparent md:pb-4",
+        "fixed inset-0 z-40 m-0 flex h-full max-h-none w-full max-w-none items-end justify-center border-0 pt-(--edge-top) pr-(--edge-right) pb-0 pl-(--edge-left) text-parchment backdrop:bg-transparent md:pb-[calc(1rem+var(--edge-bottom))]",
         seeThrough ? "bg-transparent" : "bg-ink-950/60 animate-fade",
       )}
     >
       <div
         data-sheet
         className={clsx(
-          "flex w-full flex-col overflow-hidden rounded-t-2xl pb-[env(safe-area-inset-bottom)] border border-b-0 border-ink-700 bg-ink-900 shadow-[0_-12px_40px_rgba(0,0,0,0.45)] animate-rise md:w-[28rem] md:rounded-2xl md:border-b",
-          seeThrough ? "max-h-[60dvh]" : "max-h-[90dvh]",
+          "flex w-full flex-col overflow-hidden rounded-t-2xl pb-(--edge-bottom) border border-b-0 border-ink-700 bg-ink-900 shadow-[0_-12px_40px_rgba(0,0,0,0.45)] animate-rise md:w-[28rem] md:rounded-2xl md:border-b md:pb-0",
+          seeThrough ? "max-h-[min(60dvh,100%)]" : "max-h-[min(90dvh,100%)]",
         )}
       >
         <div className="flex shrink-0 items-start justify-between gap-4 px-4 pt-3 sm:px-5">

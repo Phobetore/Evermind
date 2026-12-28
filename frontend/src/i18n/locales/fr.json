@@ -5,7 +5,8 @@
     "delete": "Supprimer",
     "close": "Fermer",
     "loading": "Chargement…",
-    "reload": "Recharger"
+    "reload": "Recharger",
+    "clearSearch": "Effacer la recherche"
   },
   "nav": {
     "discover": "Découvrir",

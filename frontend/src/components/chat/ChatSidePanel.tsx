@@ -2,6 +2,7 @@ import { WITH_ACTION_MS } from "@/components/chat/ChatToast";
 import type { ConversationBackdrop } from "@/components/chat/useConversationBackdrop";
 import { SpentLine } from "@/components/spending/SpentLine";
 import { Avatar } from "@/components/ui/Avatar";
+import { CLEAR_OF_IT, ClearSearch } from "@/components/ui/ClearSearch";
 import { LoadFailure } from "@/components/ui/LoadFailure";
 import { PlainText } from "@/components/ui/PlainText";
 import { data, DataError } from "@/data";
@@ -636,9 +637,9 @@ export function ChatSidePanel({
     <aside
       // Opaque over the conversation on a phone, where blur is unreliable; a column beside it from md.
       // Side margins that do not grow with very large text: on a small phone they would take the
-      // room its words need.
-      className="fixed inset-0 z-40 flex flex-col gap-5 overflow-y-auto border-ink-700 bg-ink-900 px-[min(1.25rem,20px)] py-5 animate-rise md:static md:w-80 md:shrink-0 md:border-l md:bg-ink-900/70 md:animate-fade"
-      style={{ paddingBottom: "max(1.25rem, env(safe-area-inset-bottom))" }}
+      // room its words need. What a phone's edges take is a border at the top, which its scrolling
+      // does not carry away, and below md added to the sides: from md the page is inside them already.
+      className="fixed inset-0 z-40 flex flex-col gap-5 overflow-y-auto border-t-(length:--edge-top) border-ink-700 border-t-ink-900 bg-ink-900 pt-5 pr-[calc(min(1.25rem,20px)+var(--edge-right))] pb-[max(1.25rem,var(--edge-bottom))] pl-[calc(min(1.25rem,20px)+var(--edge-left))] animate-rise md:static md:w-80 md:shrink-0 md:border-l md:bg-ink-900/70 md:px-[min(1.25rem,20px)] md:animate-fade"
       // Not from a box being typed in, whose words would go with the panel.
       onKeyDown={(e) => e.key === "Escape" && !(e.target as Element).matches("input, textarea") && onClose()}
     >
@@ -993,17 +994,20 @@ export function ChatSidePanel({
         )}
         {searchable && (
           <div data-fact-search className="mb-2">
-            <input
-              type="search"
-              className="field !py-1.5 text-sm"
-              value={factSearch}
-              onChange={(e) => setFactSearch(e.target.value)}
-              placeholder={t("chat.panel.facts.search")}
-              aria-label={t("chat.panel.facts.search")}
-              enterKeyHint="search"
-              autoComplete="off"
-              spellCheck={false}
-            />
+            <div className="relative">
+              <input
+                type="search"
+                className={clsx("field !py-1.5 text-sm", factSearch && CLEAR_OF_IT)}
+                value={factSearch}
+                onChange={(e) => setFactSearch(e.target.value)}
+                placeholder={t("chat.panel.facts.search")}
+                aria-label={t("chat.panel.facts.search")}
+                enterKeyHint="search"
+                autoComplete="off"
+                spellCheck={false}
+              />
+              <ClearSearch value={factSearch} onClear={() => setFactSearch("")} />
+            </div>
             {/* There with the field, so that what comes into it is heard; under it, in view while typing. */}
             <p role="status" className="break-words text-xs text-mist [&:not(:empty)]:mt-1.5">
               {noneHolds && t("chat.panel.facts.noMatch", { text: factSearch.trim() })}
@@ -1199,7 +1203,7 @@ export function ChatSidePanel({
             open={showForgotten}
             onToggle={(e) => setShowForgotten(e.currentTarget.open)}
           >
-            <summary className="cursor-pointer py-2 text-xs text-mist hover:text-parchment pointer-coarse:py-3">
+            <summary className="cursor-pointer py-2 text-xs text-mist hover:text-parchment pointer-coarse:py-3.5">
               {t("chat.panel.facts.forgottenList", { count: forgotten.length })}
             </summary>
             {showForgotten && <ul className="flex flex-col gap-1.5 pb-1.5">

@@ -300,7 +300,7 @@ export function ChatInput({
     <div
       data-chat-input
       className="@container border-t border-ink-700 bg-ink-900 px-4 py-3 md:bg-ink-900/80 md:backdrop-blur"
-      style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))", "--input-scale": scale } as React.CSSProperties}
+      style={{ paddingBottom: "max(0.75rem, var(--edge-bottom))", "--input-scale": scale } as React.CSSProperties}
     >
       {above}
       {/* Right above the box, which is where you were looking when you asked. */}

@@ -23,7 +23,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [pathname]);
 
   return (
-    <div className="flex h-dvh overflow-hidden">
+    // Clear of a phone's sides, turned: what stands on either is drawn inside them.
+    <div className="flex h-dvh overflow-hidden pr-(--edge-right) pl-(--edge-left)">
       {/* Off-screen until focused, so the keyboard need not cross the sidebar. The route is after "#",
           so following the link would leave the page: it moves the focus itself. */}
       <a
@@ -32,7 +33,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           event.preventDefault();
           document.getElementById("main")?.focus();
         }}
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50
+        className="sr-only focus:not-sr-only focus:fixed focus:left-[calc(1rem+var(--edge-left))] focus:top-[calc(1rem+var(--edge-top))] focus:z-50
                    focus:rounded-lg focus:bg-ink-900 focus:px-4 focus:py-2 focus:text-parchment"
       >
         {t("nav.skipToContent")}
@@ -45,7 +46,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         tabIndex={-1}
         className={clsx(
           "min-w-0 flex-1 overflow-y-auto outline-none",
-          showMobileNav && "pb-16 md:pb-0",
+          // Below the status bar, under which nothing scrolls. A conversation's header goes up behind it.
+          !inConversation && "mt-(--edge-top)",
+          // Clear of the bar at its end; and a field brought in sight stops above it.
+          showMobileNav && "pb-[calc(4rem+var(--edge-bottom))] scroll-pb-[calc(4rem+var(--edge-bottom))] md:pb-(--edge-bottom) md:scroll-pb-0",
         )}
       >
         {children}
