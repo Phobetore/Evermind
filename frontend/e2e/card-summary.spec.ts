@@ -91,14 +91,16 @@ test("the list says which card each conversation is with, and its avatar opens t
     await expect(ball.getByText("Scenario", { exact: true })).toHaveCount(1);
     await expect(otto.getByText("Scenario", { exact: true })).toHaveCount(0);
 
-    // On a phone the mark is its icon, the word kept for a screen reader, and the time goes to the
-    // second line: a scenario's name gives up no more than the icon, down to a narrow phone.
-    await expect(ball.locator("svg.lucide-book-open-text")).toBeVisible();
+    // On a phone the mark is its word, which goes under a name that needs the whole line, and the time
+    // goes to the second one: a scenario's name gives up nothing, down to a narrow phone.
     for (const width of [412, 360]) {
       await page.setViewportSize({ width, height: 800 });
+      await expect(ball.getByText("Scenario", { exact: true })).toBeVisible();
+      expect((await ball.getByText("Scenario", { exact: true }).boundingBox())!.width, `at ${width}px the word is said to a screen reader alone`)
+        .toBeGreaterThan(20);
       const [ballRoom, ottoRoom] = await roomOfNames(page, [ballChat.id, ottoChat.id]);
       expect(ballRoom, `at ${width}px the scenario's name has ${ballRoom}px, a character's ${ottoRoom}px`)
-        .toBeGreaterThanOrEqual(ottoRoom - 36);
+        .toBeGreaterThanOrEqual(ottoRoom - 1);
       expect(ballRoom, `at ${width}px`).toBeGreaterThan(40);
     }
 
