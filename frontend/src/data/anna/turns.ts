@@ -7,9 +7,10 @@
  *
  *  The root carries the words as they came, and every window works out alike what it shows of them:
  *  a reply without the character's name at its head, more of a reply after the version it goes on
- *  with, its start held back until what it says again of that version is known. A reply that repeats itself is stopped where it is seen to, at the host
- *  as here, and keeps what came before with the first time of the repeat; a page that takes over one
- *  stopped so finds the repeat again in what it reads back, before it judges how the run ended. */
+ *  with, its start held back until what it says again of that version is known. A reply that repeats
+ *  itself is stopped where it is seen to, at the host as here, and keeps what came before with the first
+ *  time of the repeat; a page that takes over one stopped so finds the repeat again in what it reads
+ *  back, before it judges how the run ended. */
 import { penCeiling } from "@/engine/reserve";
 import {
   continuationShown, foldAgain, joinsTurn, penOutcome, penStoppedAtRepeat, REPEAT_CHECK_CHARS, stoppedAtRepeat, textAdded, titleGiven,
@@ -597,8 +598,8 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   // However the turn ends, a model that showed reasoning is learned to, so that its next ceiling
   // leaves room for it; a whole reply teaches the rest. Shown by the host's word or by the reply's
   // own (`T.thinking`), by a count, which an older platform gives only of a plain stream, or by a room
-  // that ran out before a word. Written while the reply is, and waited for before the turn is let go, so that the
-  // next turn reads it.
+  // that ran out before a word. Written while the reply is, and waited for before the turn is let go,
+  // so that the next turn reads it.
   const thought = T.thinking || (result.kind !== "stopped" && (result.usage?.reasoning ?? 0) > 0)
     || end.failure?.kind === "model_only_thought";
   const lesson = lessonOf;

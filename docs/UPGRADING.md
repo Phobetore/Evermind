@@ -30,8 +30,8 @@ For a program that calls the API: in `GET /api/characters/assist/{id}`, a model
 that answered in words, with no card, is now the `error` of `kind`
 `model_no_card`, where it was `model_unreadable`, with what it wrote in `said`:
 cut past 1,500 characters, to show as plain text. And while a reply is written,
-`GET /api/conversations/{id}/turn` and its stream leave out
-the character's name at its head, as the message kept does.
+`GET /api/conversations/{id}/turn` and its stream leave out the character's name
+at its head, as the message kept does.
 
 ## From 3.13.x to 3.14.0
 

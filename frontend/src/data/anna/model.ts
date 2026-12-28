@@ -124,8 +124,9 @@ export type ModelEvent =
   | { type: "done"; stop: string | null; usage: Usage; model: string | null }
   /** `atStart`: refused before the host said a thing of it, as a server's refusal carries a status.
    *  `stop`, `usage` and `model`: what the host said at an end that has no words, whose reasoning
-   *  still teaches what the model does; of a turn that failed on its way, what it had counted by then. `unread`: told by the run's status alone, what it wrote
-   *  never read back: it may have written, and is never asked again. */
+   *  still teaches what the model does; of a turn that failed on its way, what it had counted by then.
+   *  `unread`: told by the run's status alone, what it wrote never read back: it may have written, and is
+   *  never asked again. */
   | { type: "failed"; error: DataError; atStart?: true; unread?: true; stop?: string | null; usage?: Usage; model?: string | null };
 
 /** `reasons`: its model is known to reason, and may say nothing for long before its first word. */
@@ -649,8 +650,9 @@ export async function hadRun(session: string, runId: string, gone: () => boolean
 /** What the host says a turn took, for whoever left its reading before its end: a turn stopped, or cut where its
  *  reply was over, is paid for as any other, and the host says what it took only once it has let its model go. Read
  *  from the frames it keeps, a page at a time, looked for at once, a second later, then less and less often down to
- *  the pace a turn is read back at, until they hold that end. Null when they end without a word of it, as an older platform's do of a turn cancelled, when
- *  they are gone, or once `gone` says that nobody waits for it. Never fails. */
+ *  the pace a turn is read back at, until they hold that end. Null when they end without a word of it, as an older
+ *  platform's do of a turn cancelled, when they are gone, or once `gone` says that nobody waits for it. Never
+ *  fails. */
 export async function tookBy(session: string, runId: string, streamId: string | null, gone: () => boolean): Promise<Usage | null> {
   const reading = new Reading();
   const said = () => (reading.usage === NO_USAGE ? null : reading.usage);

@@ -293,12 +293,12 @@ leaves the host writing on: the next window, or the same one reloaded, reads the
 rest back from the host (the run's status, its frames, then the session's
 history) and never asks the model twice. What can no longer be read back is kept
 as far as it had come, marked cut short; when nothing had, the root names the message the turn
-left as it was, and the page says so for as long as that message is the newest. The root carries the words as they came,
-how long the turn has run and whether its model reasons: every window works out the
-same text from them, so that the character's name at the head of a reply is never shown (nor kept),
-that more of a reply is held back until what it says again of
-that reply is known, and a reply that repeats itself, stopped at the host where it is
-seen to, is never shown looping by the window that takes it over. The rules are the
+left as it was, and the page says so for as long as that message is the newest. The root carries
+the words as they came, how long the turn has run and whether its model reasons: every window
+works out the same text from them, so that the character's name at the head of a reply is never
+shown (nor kept), that more of a reply is held back until what it says again of that reply is
+known, and that a reply that repeats itself, stopped at the host where it is seen to, is never
+shown looping by the window that takes it over. The rules are the
 server's, recorded in `backend/tests/cases/service_rules.json` and answered by
 `frontend/src/engine/service.ts`. Regenerate keeps every version; continue,
 stop, edit and send again, the pen and the card assistant all work, and so does
