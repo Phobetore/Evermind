@@ -1,4 +1,5 @@
 import { AlternateGreetings } from "@/components/editor/AlternateGreetings";
+import { AssistFailure } from "@/components/editor/AssistFailure";
 import { AssistProgress } from "@/components/editor/AssistProgress";
 import { Field } from "@/components/editor/Field";
 import { LorebookSection } from "@/components/editor/LorebookSection";
@@ -137,7 +138,8 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
   const [exportWarnings, setExportWarnings] = useState<ExportWarning[]>([]);
   const [brief, setBrief] = useState(remembered?.brief ?? "");
   const [generating, setGenerating] = useState(Boolean(remembered));
-  const [assistError, setAssistError] = useState<string | null>(null);
+  // `words`: what the AI answered in place of a card.
+  const [assistError, setAssistError] = useState<{ text: string; words?: string } | null>(null);
   // What the end of a job has to say when nothing failed: a card that arrived in part.
   const [assistNote, setAssistNote] = useState<string | null>(null);
   // The last state of the job, and when the page had it: the clock counts in the page between two.
@@ -226,7 +228,7 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
     setWaiting(false);
     setSeen(null);
     const said = describeOutcome(ended, latest.current.t, label);
-    if (state.error) setAssistError(said);
+    if (state.error && said) setAssistError({ text: said, words: state.error.said });
     else setAssistNote(full ? addedToAFullCard(ended.lore.length, latest.current.t) : said);
   }, [scopeNow, label]);
 
@@ -238,7 +240,7 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
     setStopping(false);
     setWaiting(false);
     setSeen(null);
-    setAssistError(latest.current.t("characters.assist.gone"));
+    setAssistError({ text: latest.current.t("characters.assist.gone") });
   }, [scopeNow]);
 
   /** Follows a job until it ends. Leaving the form only stops the following: the job goes on, and is found again. */
@@ -265,7 +267,7 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
       setWaiting(false);
       setSeen(null);
       const { t } = latest.current;
-      setAssistError(describeError(end.error, t, t("characters.assist.generateError")));
+      setAssistError({ text: describeError(end.error, t, t("characters.assist.generateError")) });
     });
   }, [settle, lost]);
 
@@ -281,7 +283,7 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
     } catch (e) {
       if (e instanceof DataError && e.kind === "not_found") return lost();
       setStopping(false);
-      setAssistError(describeError(e, t, t("characters.assist.generateError")));
+      setAssistError({ text: describeError(e, t, t("characters.assist.generateError")) });
     }
   }
 
@@ -365,7 +367,7 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
       if (here.current) watch(id);
     } catch (e) {
       lostStart.current = isUnanswered(e) ? { clientId, brief, told: toldNow } : null;
-      setAssistError(describeError(e, t, t("characters.assist.generateError")));
+      setAssistError({ text: describeError(e, t, t("characters.assist.generateError")) });
       setGenerating(false);
       setSeen(null);
     }
@@ -659,11 +661,7 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
               {assistNote}
             </p>
           )}
-          {assistError && (
-            <p role="alert" className="mt-2 break-words rounded-lg border border-blood/40 bg-blood/10 px-3 py-2 text-sm text-blood">
-              {assistError}
-            </p>
-          )}
+          {assistError && <AssistFailure {...assistError} choice={ais.length > 1} />}
         </div>
 
         {/* At the largest text, the name and the tagline go under the portrait. */}

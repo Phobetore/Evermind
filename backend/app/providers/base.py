@@ -343,6 +343,12 @@ ONLY_THOUGHT = ("The model spent its whole answer thinking and wrote nothing. Ra
                 "reply ceiling, or use a model that does not think as long.")
 
 
+def ended_itself(stop: str | None) -> bool:
+    """Whether an answer ended because its model had nothing more to say, or no server said why:
+    neither for want of room nor by a word of its server's own."""
+    return not stop or stop in _ORDINARY_ENDS
+
+
 def unwritten(answer: Answer, only_thought: str = ONLY_THOUGHT) -> AppError | None:
     """Why an answer has nothing written, when how it ended tells: it reasoned, or ran out of
     room, or its server withheld it and said so. None when it has words, or no clue: each caller
@@ -351,7 +357,7 @@ def unwritten(answer: Answer, only_thought: str = ONLY_THOUGHT) -> AppError | No
         return None
     if answer.thought or answer.stop == STOPPED_FOR_LENGTH:
         return AppError(only_thought, 502, kind=MODEL_ONLY_THOUGHT)
-    if answer.stop and answer.stop not in _ORDINARY_ENDS:
+    if not ended_itself(answer.stop):
         return AppError(f'The model\'s server withheld the answer ("{answer.stop}").', 502,
                         kind=MODEL_WITHHELD, reason=answer.stop)
     return None

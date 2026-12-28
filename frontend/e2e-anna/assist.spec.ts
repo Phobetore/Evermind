@@ -87,6 +87,18 @@ test("a card whose answer breaks in the middle keeps what follows the break, and
   await expect(page.locator("textarea").filter({ hasText: "She leans in" }), "an opening cut at a quote is no opening").toHaveCount(0);
 });
 
+test("an answer in words is quoted as it was written, and says to put the idea another way: there is no other AI to ask", async ({ page }) => {
+  const words = "I would rather not write this one.\n\n**What** about <b>her rival</b>, the harbour master?";
+  await ask(page, 40, words);
+
+  await expect(page.getByRole("alert")).toHaveText(
+    "The AI answered with a message instead of writing the card. This is often a refusal, sometimes just a question. Here is what it wrote:",
+    { timeout: 20_000 });
+  expect(await page.locator("blockquote").evaluate((el) => (el as HTMLElement).innerText)).toBe(words);
+  await expect(page.getByText("Put your idea another way, then press Generate again.", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Still missing/)).toHaveCount(0);
+});
+
 test("entries typed before the card is asked for, or while it is written, are neither written again nor lost", async ({ page }) => {
   await open(page, "/characters/new");
   await scriptModel(page, "stream", [written(120, JSON.stringify({ ...CARD, lore_entries: [

@@ -17,7 +17,13 @@ from pathlib import Path
 CASES = Path(__file__).resolve().parent / "cases"
 
 # (file, fn, name) of a case whose input or expected output changes on purpose: why.
-CHANGED_ON_PURPOSE: dict[tuple[str, str, str], str] = {}
+# "I cannot write that." reads well: it is told as what the model answered, not as unreadable.
+_IN_WORDS = "a model that answers the card assistant in words has its words told"
+CHANGED_ON_PURPOSE: dict[tuple[str, str, str], str] = {
+    ("card_draft.json", "card_job_end", "an answer that is no card"): _IN_WORDS,
+    ("card_draft.json", "card_job_end",
+     "an answer that is no card leaves out of what is missing the fields the person wrote"): _IN_WORDS,
+}
 
 
 def git(*args: str) -> str:

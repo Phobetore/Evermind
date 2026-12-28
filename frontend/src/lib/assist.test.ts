@@ -531,6 +531,11 @@ describe("what is said when a job has ended", () => {
     expect(said({ error })).toBe('errors.modelOnlyThought {"message":"Thought only."}');
   });
 
+  test("an answer in words is said alone: what is missing is the whole card, and its sentence asks for the same press again", () => {
+    const error = { error: "In words.", kind: "model_no_card", said: "I would rather not." };
+    expect(said({ error, missing: ["name", "tagline"] })).toBe('errors.modelNoCard {"message":"In words."}');
+  });
+
   test("a card whose window closed before its end says the fields that were complete are kept", () => {
     const error = { error: "Closed.", kind: "window_closed" };
     expect(said({ error, draft: { name: "Mira" }, missing: ["tagline"] })).toBe(

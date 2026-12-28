@@ -4,7 +4,7 @@
 // a whole reply measured; and where the pen is stopped and how it ends. Arguments in Python's
 // order. Python's `x or y` falls back on 0, "" and null alike, and is kept so.
 
-import { activeContent, autoTitle, continuationSettled, CONTINUE_INSTRUCTION, joinContinuation, trimReply } from "./chat";
+import { activeContent, autoTitle, continuationSettled, CONTINUE_INSTRUCTION, joinContinuation, joinPen, trimReply } from "./chat";
 import type { PromptStats } from "./chat";
 import { isRecord } from "./llmJson";
 import { cutBeforeRepeat, cutRepeat, repeatWords } from "./repeats";
@@ -340,13 +340,17 @@ export const STOPPED_FOR_LENGTH = "length";
 // How a model stops when it has nothing more to say, as the server says it.
 const ORDINARY_ENDS = ["stop", "end_turn", "stop_sequence"];
 
+/** Whether an answer ended because its model had nothing more to say, or no server said why:
+ *  neither for want of room nor by a word of its server's own. */
+export const endedItself = (stop: string | null): boolean => !stop || ORDINARY_ENDS.includes(stop);
+
 /** Why an answer has nothing written, when how it ended tells: it reasoned, or ran out of room,
  *  or its server withheld it and said so, with its word. Null when it has words, or no clue. */
 export function whyUnwritten(text: string, thought: number, stop: string | null): { kind: string; reason?: string } | null {
   // Python's strip, not trim(): the two disagree on what a blank is.
   if (pyStrip(text)) return null;
   if (thought || stop === STOPPED_FOR_LENGTH) return { kind: "model_only_thought" };
-  if (stop && !ORDINARY_ENDS.includes(stop)) return { kind: "model_withheld", reason: stop };
+  if (stop && !endedItself(stop)) return { kind: "model_withheld", reason: stop };
   return null;
 }
 
@@ -395,7 +399,8 @@ export function turnOutcome(
  *  the repeat, with its first time: only what it adds is cut, never what is typed. The names as
  *  `trimReply` takes them, the person's being the one who speaks. */
 export function penStoppedAtRepeat(typed: string, raw: string, charName: string, userName: string): string | null {
-  return stoppedAtRepeat(typed, textAdded(raw, typed, typed !== "", charName, userName))?.kept ?? null;
+  const body = trimReply(raw, charName, userName);
+  return stoppedAtRepeat(typed, typed ? joinPen(typed, body).slice(typed.length) : body)?.kept ?? null;
 }
 
 // A pen stopped for repeating itself that keeps fewer words than this wrote nothing worth putting

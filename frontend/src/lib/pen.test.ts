@@ -24,6 +24,20 @@ describe("the pen", () => {
       .toBe("Je pose la lanterne sur la table et je recule.");
   });
 
+  it("goes on with an action left open as one action, which the model opens again or closes too early", () => {
+    const start = penStart("*Je pose la lanterne sur le quai et", "", null);
+    const whole = "*Je pose la lanterne sur le quai et je regarde la mer.* Déjà ?";
+    for (const text of [
+      "je regarde la mer.* Déjà ?", "*je regarde la mer.* Déjà ?", "* je regarde la mer. Déjà ?",
+      "*Je pose la lanterne sur le quai et* je regarde la mer. Déjà ?",
+    ]) {
+      const { box, suggestion } = written(start, text);
+      expect(box, text).toBe(whole);
+      // What was typed is found again when the pen is pressed again.
+      expect(penStart(box, suggestion, null), text).toEqual(start);
+    }
+  });
+
   it("adds nothing when the model only says again what is typed, and the box stays as it was", () => {
     const start = penStart("Je pose la lanterne sur la table", "", null);
     expect(penned(start, "Je pose la lanterne sur la table")).toBeNull();

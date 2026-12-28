@@ -681,7 +681,7 @@ FUNCTIONS = {f.__name__: f for f in (
     chat_service.unanswered_meta, chat_service.title_given, chat_service.turn_context,
     chat_service.also_answered, chat_service.rewritten_meta, chat_service.continuation_shown,
     chat_service.text_added, chat_service.stopped_at_repeat, repeat_check_chars,
-    ai_call.pen_ceiling, chat_service.pen_stopped_at_repeat, pen_outcome,
+    engine.join_pen, ai_call.pen_ceiling, chat_service.pen_stopped_at_repeat, pen_outcome,
     turns.joins_turn,
     card_text.card_excerpt, card_text.cards_found, card_text.fold,
     holds, message_search.excerpt,

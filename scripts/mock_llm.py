@@ -282,6 +282,12 @@ class Handler(BaseHTTPRequestHandler):
             if "MOCK_STRAY_QUOTE" in json.dumps(payload):
                 opening = '"*The shop is empty, but one map has your name on it.*"'
                 reply = reply.replace(opening, '"*She leans in.* "Closer", she whispers."')
+            # A brief that says MOCK_DECLINES is answered in words, with no card: what a model that
+            # refuses, or that asks something first, does. Marks of HTML and Markdown among them.
+            if "MOCK_DECLINES" in json.dumps(payload):
+                reply = ("I would rather not write this one as it stands.\n\nWhat I can write "
+                         "instead:\n- **a rival** with a grudge of her own;\n- <b>the harbour "
+                         "master</b>, who sees everything.\n\nWhich of the two do you prefer?")
         elif slow_memory and "consolidating" in system:
             # Each group merged into one fact, the first into the line that shows the merge was made.
             reply = json.dumps({"groups": [

@@ -574,6 +574,240 @@
    "expected": true
   },
   {
+   "fn": "join_pen",
+   "name": "the pen's words go after what is typed, a space between",
+   "input": {
+    "typed": "Je pose la lanterne",
+    "text": "et je recule."
+   },
+   "expected": "Je pose la lanterne et je recule."
+  },
+  {
+   "fn": "join_pen",
+   "name": "an action left open is gone on with",
+   "input": {
+    "typed": "*Je pose la lanterne sur le quai et",
+    "text": "je regarde la mer monter.*"
+   },
+   "expected": "*Je pose la lanterne sur le quai et je regarde la mer monter.*"
+  },
+  {
+   "fn": "join_pen",
+   "name": "an action the pen opens again is one action",
+   "input": {
+    "typed": "*Je pose la lanterne sur le quai et",
+    "text": "*je regarde la mer monter.* Déjà ?"
+   },
+   "expected": "*Je pose la lanterne sur le quai et je regarde la mer monter.* Déjà ?"
+  },
+  {
+   "fn": "join_pen",
+   "name": "an action the pen says again and opens again is one action",
+   "input": {
+    "typed": "*Je pose la lanterne sur le quai et",
+    "text": "*Je pose la lanterne sur le quai et *je regarde la mer monter.*"
+   },
+   "expected": "*Je pose la lanterne sur le quai et je regarde la mer monter.*"
+  },
+  {
+   "fn": "join_pen",
+   "name": "an action the pen closes where the words typed end closes after the sentence they begin",
+   "input": {
+    "typed": "*Je pose la lanterne sur le quai et",
+    "text": "* je regarde la mer monter. Déjà ?"
+   },
+   "expected": "*Je pose la lanterne sur le quai et je regarde la mer monter.* Déjà ?"
+  },
+  {
+   "fn": "join_pen",
+   "name": "an action the pen says again and closes there closes after the sentence it begins",
+   "input": {
+    "typed": "*Je pose la lanterne sur le quai et",
+    "text": "*Je pose la lanterne sur le quai et* je regarde la mer monter. Déjà ?"
+   },
+   "expected": "*Je pose la lanterne sur le quai et je regarde la mer monter.* Déjà ?"
+  },
+  {
+   "fn": "join_pen",
+   "name": "an action closed before a comma that goes on closes after its sentence",
+   "input": {
+    "typed": "*Je pose la lanterne sur le quai et",
+    "text": "*, sans un mot, je regarde la mer."
+   },
+   "expected": "*Je pose la lanterne sur le quai et, sans un mot, je regarde la mer.*"
+  },
+  {
+   "fn": "join_pen",
+   "name": "an action closed too early and again further on closes further on",
+   "input": {
+    "typed": "*Je pose la lanterne sur le quai et",
+    "text": "* je regarde la mer. Longtemps.* Déjà ?"
+   },
+   "expected": "*Je pose la lanterne sur le quai et je regarde la mer. Longtemps.* Déjà ?"
+  },
+  {
+   "fn": "join_pen",
+   "name": "an action opened again and never closed closes after its sentence",
+   "input": {
+    "typed": "*Je pose la lanterne sur le quai et",
+    "text": "*je regarde la mer. Déjà ?"
+   },
+   "expected": "*Je pose la lanterne sur le quai et je regarde la mer.* Déjà ?"
+  },
+  {
+   "fn": "join_pen",
+   "name": "a sentence closed with a quote closes the action after it",
+   "input": {
+    "typed": "*Je pose la lanterne sur le quai et",
+    "text": "* je souffle « viens. » Déjà ?"
+   },
+   "expected": "*Je pose la lanterne sur le quai et je souffle « viens. »* Déjà ?"
+  },
+  {
+   "fn": "join_pen",
+   "name": "a sentence with no end closes the action at the end of its line",
+   "input": {
+    "typed": "*Je pose la lanterne sur le quai et",
+    "text": "* je regarde la mer\n\n*Un feu s'allume.*"
+   },
+   "expected": "*Je pose la lanterne sur le quai et je regarde la mer*\n\n*Un feu s'allume.*"
+  },
+  {
+   "fn": "join_pen",
+   "name": "an action the pen closes before a speech closes against the last word typed",
+   "input": {
+    "typed": "*Je pose la lanterne sur le quai",
+    "text": "* \"Déjà ?\""
+   },
+   "expected": "*Je pose la lanterne sur le quai* \"Déjà ?\""
+  },
+  {
+   "fn": "join_pen",
+   "name": "an action the pen closes before a sentence of its own closes against the last word typed",
+   "input": {
+    "typed": "*Je pose la lanterne sur le quai",
+    "text": "* Déjà ?"
+   },
+   "expected": "*Je pose la lanterne sur le quai* Déjà ?"
+  },
+  {
+   "fn": "join_pen",
+   "name": "an action whose sentence was finished closes there, whatever comes after",
+   "input": {
+    "typed": "*Je pose la lanterne.",
+    "text": "* et rien d'autre"
+   },
+   "expected": "*Je pose la lanterne.* et rien d'autre"
+  },
+  {
+   "fn": "join_pen",
+   "name": "an action that ends on a colon closes before what is said",
+   "input": {
+    "typed": "*Je souffle :",
+    "text": "* viens."
+   },
+   "expected": "*Je souffle :* viens."
+  },
+  {
+   "fn": "join_pen",
+   "name": "an action that holds another mark before its sentence ends is left as the pen wrote it",
+   "input": {
+    "typed": "*Je pose la lanterne sur le quai et",
+    "text": "* je regarde *longtemps* la mer."
+   },
+   "expected": "*Je pose la lanterne sur le quai et * je regarde *longtemps* la mer."
+  },
+  {
+   "fn": "join_pen",
+   "name": "an action opened again after a space typed gets no other",
+   "input": {
+    "typed": "*Je pose la lanterne sur le quai et ",
+    "text": "*je regarde la mer.*"
+   },
+   "expected": "*Je pose la lanterne sur le quai et je regarde la mer.*"
+  },
+  {
+   "fn": "join_pen",
+   "name": "an action closed after a space typed is left as the pen wrote it",
+   "input": {
+    "typed": "*Je pose la lanterne sur le quai ",
+    "text": "* \"Déjà ?\""
+   },
+   "expected": "*Je pose la lanterne sur le quai * \"Déjà ?\""
+  },
+  {
+   "fn": "join_pen",
+   "name": "the pen's words go against a mark typed alone",
+   "input": {
+    "typed": "*",
+    "text": "Je souris.* Déjà ?"
+   },
+   "expected": "*Je souris.* Déjà ?"
+  },
+  {
+   "fn": "join_pen",
+   "name": "a mark typed alone is the one the pen opens with",
+   "input": {
+    "typed": "*",
+    "text": "*Je souris.* Déjà ?"
+   },
+   "expected": "*Je souris.* Déjà ?"
+  },
+  {
+   "fn": "join_pen",
+   "name": "an action opened again on the next line is one action",
+   "input": {
+    "typed": "*Je pose la lanterne sur le quai et",
+    "text": "\n*je regarde la mer.*"
+   },
+   "expected": "*Je pose la lanterne sur le quai et\nje regarde la mer.*"
+  },
+  {
+   "fn": "join_pen",
+   "name": "an item of a list on the next line closes no action",
+   "input": {
+    "typed": "*Je pose la lanterne sur le quai et",
+    "text": "\n* je regarde la mer."
+   },
+   "expected": "*Je pose la lanterne sur le quai et\n* je regarde la mer."
+  },
+  {
+   "fn": "join_pen",
+   "name": "a paragraph of its own opens its own action",
+   "input": {
+    "typed": "*Je pose la lanterne sur le quai et",
+    "text": "\n\n*Je regarde la mer.*"
+   },
+   "expected": "*Je pose la lanterne sur le quai et\n\n*Je regarde la mer.*"
+  },
+  {
+   "fn": "join_pen",
+   "name": "words in bold open no action again",
+   "input": {
+    "typed": "*Je pose la lanterne sur le quai et",
+    "text": "**vite**, je recule.*"
+   },
+   "expected": "*Je pose la lanterne sur le quai et **vite**, je recule.*"
+  },
+  {
+   "fn": "join_pen",
+   "name": "an action typed whole leaves the pen's its own",
+   "input": {
+    "typed": "*Je souris.*",
+    "text": "*Je recule.*"
+   },
+   "expected": "*Je souris.* *Je recule.*"
+  },
+  {
+   "fn": "join_pen",
+   "name": "a mark left alone in an earlier paragraph opens nothing",
+   "input": {
+    "typed": "Il pleut*\n\nJe souris.",
+    "text": "*Je recule.*"
+   },
+   "expected": "Il pleut*\n\nJe souris. *Je recule.*"
+  },
+  {
    "fn": "auto_title",
    "name": "the first words of a message",
    "input": {
@@ -5992,6 +6226,17 @@
     "user_name": "Serana"
    },
    "expected": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés."
+  },
+  {
+   "fn": "pen_stopped_at_repeat",
+   "name": "an action typed and closed too early closes after its sentence in what is kept too",
+   "input": {
+    "typed": "*Je pose la lettre sur la table et",
+    "raw": "* je regarde un long moment la pluie contre la vitre. Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés.",
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": " je regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés."
   },
   {
    "fn": "pen_outcome",

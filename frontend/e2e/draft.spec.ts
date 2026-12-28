@@ -125,3 +125,15 @@ test("a suggestion sent as it was and refused is the person's message, which the
   await expect(box, "the refused message was written over").toHaveValue(`${suggestion}
 Another line.`);
 });
+
+test("the pen goes on with an action left open, which stays one action once sent", async ({ page, request }) => {
+  const convo = await conversationWithReply(request);
+  await page.goto(`/#/chat/${convo.id}`);
+  const box = page.locator("textarea").first();
+  await box.fill("*I step closer to the lamp and");
+  // The stand-in model opens an action of its own: "*I take a breath and hold their gaze.* All right."
+  await page.getByTitle(t("chat.input.ghostwriteTitle")).click();
+  await expect(box).toHaveValue(/^\*I step closer to the lamp and I take a breath and hold their gaze\.\* All right\./);
+  await page.locator('button[title="Send"]').click();
+  await expect(page.locator("em").filter({ hasText: /^I step closer to the lamp and I take a breath and hold their gaze\.$/ })).toBeVisible();
+});

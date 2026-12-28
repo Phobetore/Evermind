@@ -72,7 +72,8 @@ export interface AssistState {
   unread: boolean;
   /** Someone stopped the job. */
   stopped: boolean;
-  error: { error: string; kind: string; reason?: string } | null;
+  /** `said`: what the model answered in place of a card, in its own words. */
+  error: { error: string; kind: string; reason?: string; said?: string } | null;
 }
 
 export type LoreEntryInput = Omit<LoreEntry, "id">;

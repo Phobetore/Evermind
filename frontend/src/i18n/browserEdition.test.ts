@@ -25,7 +25,7 @@ const NEVER: Record<string, RegExp> = {
   // `data.connections`: no AI of the person's own, so no page, chip, choice nor ceiling of one. The
   // words of a way back are the ways' page's and Spending's too, with those of a call of no price or free.
   "no AIs of the person's own":
-    /^(ai\.(?!add\.back(ToSettings)?$|free$|priceNone$)|chat\.ai\.|chat\.truncated\.|chat\.tooLong$|chat\.unreplied\.(thoughtFixed|letEvermindRetry)$|settings\.defaultConnectionLabel$|characters\.assist\.connectionSelectTitle$|cards\.startChatModal\.(aiLabel|noConnectionOption|noConnectionWarning)$|ways\.longRoom\.)/,
+    /^(ai\.(?!add\.back(ToSettings)?$|free$|priceNone$)|chat\.ai\.|chat\.truncated\.|chat\.tooLong$|chat\.unreplied\.(thoughtFixed|letEvermindRetry)$|settings\.defaultConnectionLabel$|characters\.assist\.(connectionSelectTitle|otherWayOrAi)$|cards\.startChatModal\.(aiLabel|noConnectionOption|noConnectionWarning)$|ways\.longRoom\.)/,
   // With no AI to say how much it reads, a way says what it rereads, and no more.
   "no reading capacity told":
     /^ways\.(bar\.|card\.(?!title$|askedOnly|askedAll$)|reading\.(?!lineNoSize)|sheet\.row$|chip\.fullAria)/,
