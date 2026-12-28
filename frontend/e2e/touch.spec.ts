@@ -313,6 +313,30 @@ test.describe("on a touch screen", () => {
   });
 
   // The box of tags is several controls, a button in each tag before the line typed in.
+  test("the page scrolled by a finger put down on a slider leaves its value, and a finger along it still moves it", async ({ page }) => {
+    await page.goto("/#/settings");
+    const slider = page.getByRole("slider").first();
+    await slider.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await expect(slider).toHaveValue("100");
+    const finger = await page.context().newCDPSession(page);
+    /** From a place of the slider, by what moves the finger away from it in ten steps. */
+    const drag = async (from: number, dx: number, dy: number) => {
+      const box = (await slider.boundingBox())!;
+      const [x, y] = [box.x + box.width * from, box.y + box.height / 2];
+      await finger.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+      for (let step = 1; step <= 10; step++) {
+        await finger.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + (dx * step) / 10, y: y + (dy * step) / 10 }] });
+      }
+      await finger.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    };
+    const before = (await slider.boundingBox())!.y;
+    await drag(0.8, 0, -160);
+    await expect.poll(async () => (await slider.boundingBox())!.y, "the page did not scroll").toBeLessThan(before - 50);
+    await expect(slider).toHaveValue("100");
+    await drag(0.2, 60, 0);
+    await expect(slider).not.toHaveValue("100");
+  });
+
   test("a touch on the word Tags, or in the empty part of its box, takes no tag away", async ({ page, request }) => {
     const card = await makeCharacter(request, { tags: ["sea", "night"] });
     await page.goto(`/#/characters/${card.id}/edit`);

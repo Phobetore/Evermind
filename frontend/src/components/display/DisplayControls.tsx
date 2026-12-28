@@ -9,6 +9,22 @@ import { useEffect, useId, useRef } from "react";
 const percent = (value: number) => Math.round(value * 100);
 const TEXT_STEP = percent(TEXT_SCALE.step);
 
+/** A slider that a finger can scroll the page from. It moves as soon as the finger is down, and only then does the
+ *  browser see whether that finger scrolls: the value it had is put back when it does. */
+function Slider({ value, onMove, ...input }: { value: number; onMove: (value: number) => void } & Omit<React.ComponentProps<"input">, "type" | "value" | "onChange">) {
+  const before = useRef(value);
+  return (
+    <input
+      {...input}
+      type="range"
+      value={value}
+      onChange={(e) => onMove(Number(e.target.value))}
+      onPointerDown={() => { before.current = value; }}
+      onPointerCancel={() => onMove(before.current)}
+    />
+  );
+}
+
 /** The size of a conversation's text and the picture behind it, as this device shows them: in
  *  Settings, and in the sheet over a conversation, where the strength is the one drawn there. */
 export function DisplayControls(props:
@@ -99,15 +115,14 @@ export function DisplayControls(props:
           >
             A
           </button>
-          <input
+          <Slider
             id={`${ids}-text`}
-            type="range"
             min={percent(TEXT_SCALE.min)}
             max={percent(TEXT_SCALE.max)}
             step={TEXT_STEP}
             value={text}
             aria-valuetext={textValue}
-            onChange={(e) => setDisplay({ text: Number(e.target.value) / 100 })}
+            onMove={(pct) => setDisplay({ text: pct / 100 })}
             className="min-w-0 flex-1 accent-[#e29a3e] pointer-coarse:h-11"
           />
           <button
@@ -168,16 +183,15 @@ export function DisplayControls(props:
           <label htmlFor={`${ids}-strength`} className="text-sm text-parchment-dim">{t("display.strength")}</label>
           <span className="shrink-0 text-sm tabular-nums text-mist">{strengthValue}</span>
         </div>
-        <input
+        <Slider
           ref={strengthSlider}
           id={`${ids}-strength`}
-          type="range"
           min={0}
           max={100}
           value={percent(strength)}
           disabled={shownNothing}
           aria-valuetext={strengthValue}
-          onChange={(e) => setStrength(Number(e.target.value) / 100)}
+          onMove={(pct) => setStrength(pct / 100)}
           // On a touch screen as high as a finger needs, over the words above and below it, which nothing
           // presses: they stay as near as they were.
           className="w-full accent-[#e29a3e] disabled:opacity-40 pointer-coarse:relative pointer-coarse:-my-2.5 pointer-coarse:h-11"
