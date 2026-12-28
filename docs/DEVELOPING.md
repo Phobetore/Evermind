@@ -867,15 +867,15 @@ kept. More of a reply is held back the same way, until what it says again of tha
 
 A reply cut at its ceiling or by the person often stops inside an action (`*She walks to the door
 and`). A model asked for more of it opens the action again, closes it where the reply stopped, or goes
-on with no mark and never closes it. `join_reply` keeps it in one piece, by the pen's rules
-(`join_pen`): it is closed where the model closes it further on, or else after its first sentence.
-Three things are a reply's alone, and the pen is as it was:
-
-- an action gone on with and never closed is closed too;
-- a text that stops before its sentence ends leaves the action open, for another Continue to go on
-  with it;
-- what only looks like an open action is joined as it was: a list's bullets, `***` between two scenes,
-  `3*4`, an action closed a paragraph after it was opened, a speech on a line of its own.
+on with no mark and never closes it. `join_reply` keeps it in one piece, by the rules the pen follows
+for an action typed and left open (`join_pen`): it is closed where the model closes it further on, or
+else after its first sentence, which an ellipsis before a small letter does not end. Gone on with and
+never closed, it is closed only where an action was open: a list's bullets, `***` between two scenes,
+`3*4`, an action closed a paragraph after it was opened or a speech on a line of its own get no mark,
+and a reply that ends on one of them is joined as it was. The two differ where the text stops before
+its sentence ends: the pen's words are a message to send, and the action is closed there; more of a
+reply may be asked for, and it stays open for another Continue to go on with it. And an action opened
+again or closed too early may be closed on a later line in a reply, only on its own in the pen's.
 
 Where an action closes is told by what comes after its sentence, so a page is shown only what no next
 word can change (`reply_so_far`, what every way the text may go on has in common): nothing shown goes
@@ -883,6 +883,7 @@ back. The page draws an open action closed (`closeOpenAction`), so only words ar
 opened again, or closed too early, shows once its first sentence is written. What follows that sentence
 shows at the next asterisk, at the first line that does not begin with a word, or at the end: at once
 when the model closes its action there, and a paragraph later when that paragraph holds no other mark.
+A quote that may close the one a repeat was opened with waits likewise for what follows it.
 What is saved each second is what is shown, and a stop keeps and shows all that had arrived.
 
 ## Replies that repeat
