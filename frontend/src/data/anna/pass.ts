@@ -24,7 +24,7 @@ import * as kv from "./kv";
 import type { ModelRow } from "./learning";
 import {
   changeMemory, factOrder, factsOf, forgottenOf, inForce, memoryDue, newFact, outdate, readMemory, remembered, settleOwed, withMisses,
-  type StoredFact, type StoredMemory, type Texts,
+  type Lease, type StoredFact, type StoredMemory, type Texts,
 } from "./memories";
 import { complete, hostReply, mostWritten, promptTokens, STOPPED_FOR_LENGTH, unwritten, windowLeft, type Limits } from "./model";
 import { readInputs, type TurnInputs } from "./prompt";
@@ -176,6 +176,29 @@ const isPaused = ({ misses = 0 }: StoredMemory) => misses >= MISSES_MOST;
 /** What the conversation tells once they have. */
 const PAUSED: Failed = { error: "The automatic memory stopped after three failures in a row.", kind: "memory_paused", operation: "pass" };
 
+/** The memory once an automatic pass that asked the model failed: one more in a row, and the wait begins again. `body`: why
+ *  it failed, when it is to be told; the one that makes MISSES_MOST says that the automatic memory stopped. */
+function afterMiss(memory: StoredMemory, body: Failed | null): StoredMemory {
+  const now = withMisses({ ...memory, left: MAINTENANCE_EVERY - 1 }, (memory.misses ?? 0) + 1);
+  const told = isPaused(now) ? PAUSED : body;
+  return told ? { ...now, failed: slotsAfter(now.failed, "pass", told) } : now;
+}
+
+/** A lease as it stands once what came of its call is counted. */
+function settledLease(lease: Lease | null): Lease | null {
+  if (!lease?.asked) return lease;
+  const { asked, ...rest } = lease;
+  void asked;
+  return rest;
+}
+
+/** The memory once the automatic pass of a lease that lapsed is counted: its call had left (`asked`) and nothing was written
+ *  after it, as of a page that closed, or whose link was lost, while the model answered. It was paid for and brought nothing,
+ *  which is a failure as any other: uncounted, one would leave after each reply of a person who closes the page early, for as
+ *  long as the story goes on. The lease stays: a page that only slept still writes its answer as it wakes. */
+const afterLost = (memory: StoredMemory): StoredMemory =>
+  (memory.running?.asked ? { ...afterMiss(memory, null), running: settledLease(memory.running) } : memory);
+
 type Hear = Parameters<NonNullable<DataSource["energy"]>["onUpdate"]>[0];
 const hearers = new Set<Hear>();
 
@@ -280,8 +303,8 @@ const mine = (memory: StoredMemory, held: Held) =>
   memory.running !== null && memory.running.page === PAGE && memory.running.since === held.since;
 
 /** Takes the memory for `op`, by a conditional write: a fresh lease of another refuses
- *  (`memory_busy`); one older than it holds was left by a page that died, and is taken over. The
- *  server's time is read before the write, never inside it. */
+ *  (`memory_busy`); one older than it holds was left by a page that died, and is taken over, the pass it
+ *  lost counted. The server's time is read before the write, never inside it. */
 async function take(id: string, op: Operation): Promise<Held> {
   const now = await serverTime();
   const since = serverStamp(now);
@@ -294,14 +317,14 @@ async function take(id: string, op: Operation): Promise<Held> {
       refused = true;
       return undefined;
     }
-    return { memory: { ...memory, running: { since, op, page: PAGE } } };
+    return { memory: { ...afterLost(memory), running: { since, op, page: PAGE } } };
   });
   if (refused) throw busy();
   return { id, op, since, weight: 0, asked: false, took: 0, energy: null };
 }
 
 /** A new date for the lease before a call that carries `bytes`, only while it is still this
- *  page's: written again, twice at most, while it came back too late for the call to end
+ *  page's, which says of an automatic pass that its call leaves: whoever finds it lapsed counts it. Written again, twice at most, while it came back too late for the call to end
  *  under it. Then the pass gives up, as a link that slow cannot hold a lease. */
 async function renew(held: Held, bytes: number): Promise<void> {
   for (let i = 0; i < 3; i++) {
@@ -309,7 +332,8 @@ async function renew(held: Held, bytes: number): Promise<void> {
     let kept = false;
     await changeMemory(held.id, async (memory) => {
       kept = mine(memory, held);
-      return kept ? { memory: { ...memory, running: { since, op: held.op, page: PAGE, ms: leaseFor(bytes) } } } : undefined;
+      const running: Lease = { since, op: held.op, page: PAGE, ms: leaseFor(bytes), ...(held.op === "pass" ? { asked: true } : {}) };
+      return kept ? { memory: { ...memory, running } } : undefined;
     });
     if (!kept) throw busy();
     held.since = since;
@@ -330,10 +354,12 @@ async function lift(held: Held, then: (memory: StoredMemory) => StoredMemory = (
 }
 
 /** Keeps a failure beside the lease, which stays: a call whose answer was lost may still be
- *  running, and paid for, and the lease keeps every other pass away until it lapses. At best. */
+ *  running, and paid for, and the lease keeps every other pass away until it lapses. Counted here, it is
+ *  not counted again then. At best. */
 async function keepWith(held: Held, then: (memory: StoredMemory) => StoredMemory): Promise<void> {
   try {
-    await changeMemory(held.id, async (memory) => (mine(memory, held) ? { memory: then(memory) } : undefined));
+    await changeMemory(held.id, async (memory) =>
+      (mine(memory, held) ? { memory: then({ ...memory, running: settledLease(memory.running) }) } : undefined));
   } catch {
     // Said by the next pass, or by nothing.
   }
@@ -450,9 +476,8 @@ async function underLease<T>(id: string, op: Operation, work: (held: Held) => Pr
       const kept = kind !== undefined && NOT_FAILURES.has(kind) ? null : bodyOf(error, op);
       const missed = op === "pass" && held.asked;
       const failedNow = (memory: StoredMemory): StoredMemory => {
-        const now = missed ? withMisses(memory, (memory.misses ?? 0) + 1) : memory;
-        const body = missed && isPaused(now) ? PAUSED : kept;
-        return body ? { ...now, failed: slotsAfter(now.failed, op, body), ...(op === "pass" ? { left: MAINTENANCE_EVERY - 1 } : {}) } : now;
+        if (missed) return afterMiss(memory, kept);
+        return kept ? { ...memory, failed: slotsAfter(memory.failed, op, kept), ...(op === "pass" ? { left: MAINTENANCE_EVERY - 1 } : {}) } : memory;
       };
       // Busy: the lease is no longer this page's, and nothing is written.
       if (kind === "model_connection_lost") await keepWith(held, failedNow);
@@ -704,19 +729,26 @@ async function passIfDue(id: string, looked: () => void): Promise<void> {
   if (memoryDue(got.story, memory)) memory = (await settleOwed(id, got.story)) ?? memory;
   // A lease of another page still holds: the next reply asks again, and the wait counts nothing.
   const lease = memory.running;
-  if (lease && lease.page !== PAGE && (await fresh(lease.since, lease.ms ?? LEASE_MS))) return;
+  const holds = lease !== null && (await fresh(lease.since, lease.ms ?? LEASE_MS));
+  if (holds && lease.page !== PAGE) return;
+  const lost = !holds && lease?.asked === true;
   if (isPaused(memory)) return;
-  if (memory.left > 0) {
-    // Counted on the fresh value: two pages that finish a reply at once count two.
+  if (memory.left > 0 || lost) {
+    // Counted on the fresh value: two pages that finish a reply at once count two, and one lost pass.
     let waits = false;
     await changeMemory(id, async (now) => {
-      if (now.left <= 0) {
+      const counted = lost && now.running?.since === lease.since && now.running.page === lease.page ? afterLost(now) : now;
+      if (isPaused(counted)) {
+        waits = true;
+        return counted === now ? undefined : { memory: counted };
+      }
+      if (counted.left <= 0) {
         waits = false;
         return undefined;
       }
-      const after = leftAfterReply(now.left);
+      const after = leftAfterReply(counted.left);
       waits = after.waits;
-      return { memory: { ...now, left: after.left } };
+      return { memory: { ...counted, left: after.left } };
     });
     if (waits) return;
   }

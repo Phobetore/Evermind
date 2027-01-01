@@ -41,8 +41,9 @@ export type Line = { text: string; own: string };
 export type Texts = Map<number, string | Line>;
 const lineOf = (value: string | Line): Line => (typeof value === "string" ? { text: value, own: "" } : value);
 /** The mark of a pass or a Condense under way: since when, in the server's time, which operation,
- *  the page that runs it, and how long it holds from `since` (LEASE_MS when absent). */
-export type Lease = { since: string; op: Operation; page: string; ms?: number };
+ *  the page that runs it, and how long it holds from `since` (LEASE_MS when absent). `asked`: an automatic pass
+ *  whose call to the model has left, with nothing known yet of what came of it. */
+export type Lease = { since: string; op: Operation; page: string; ms?: number; asked?: true };
 /** A set of slices: its name and how many there are. */
 export type Sliced = { set: string; count: number };
 /** What one set of slices holds: facts and lines that follow those of the sets before it. */
@@ -162,6 +163,7 @@ function leaseOf(value: unknown): Lease | null {
     since: value.since, op: OPERATIONS.includes(value.op) ? (value.op as Operation) : "pass",
     page: typeof value.page === "string" ? value.page : "",
     ...(Number.isInteger(value.ms) ? { ms: value.ms as number } : {}),
+    ...(value.asked === true ? { asked: true as const } : {}),
   };
 }
 
