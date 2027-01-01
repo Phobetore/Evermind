@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { estimateTokens } from "@/engine/tokens";
+import { replyWith } from "@/lib/energy";
 import type { EnergyAhead, Outlook } from "@/types";
 import type { Catalog } from "./host";
 import { FakeHost, FakeStore, type Call } from "./fake/store";
@@ -51,6 +52,15 @@ const priced = (inputCU: number, outputCU: number, more: object = {}): Catalog =
 });
 
 const words = (tokens: number) => "The tide comes in, and she waits. ".repeat(Math.ceil((tokens / COUNTED) * 3.5 / 34)).slice(0, Math.round((tokens / COUNTED) * 3.5));
+
+/** The same in words that never repeat themselves, as a reply that does is stopped there. */
+let drawn = 0;
+function prose(tokens: number): string {
+  const most = Math.round((tokens / COUNTED) * 3.5);
+  let text = "";
+  while (text.length < most) text += `${((++drawn * 7_919) % 999_983).toString(36)}x${drawn % 9 ? " " : ". "}`;
+  return text.slice(0, most).trim();
+}
 
 /** A script that says what the platform would of a call: its prompt counted, what it wrote, and what both took. */
 function counting(text: string, read: number, wrote = Math.round(estimateTokens(text) * COUNTED)): Script {
@@ -147,7 +157,6 @@ describe("a reply", () => {
   });
 
   test("with a long message typed for it is foreseen near what it takes, on a story that begins as on one that fills what is read", async () => {
-    const { replyWith } = await import("@/lib/energy");
     for (const [way, before, tokens] of [["balanced", 3, 1_000], ["maximum", 25, 1_000], ["balanced", 3, 16_000], ["maximum", 25, 16_000]] as const) {
       const s = await scene();
       await settled(s.data.conversations.update(s.id, { play_style: way } as never));
@@ -162,6 +171,89 @@ describe("a reply", () => {
       expect(said.likely / tookLast(s), name).toBeGreaterThan(0.85);
       expect(said.likely / tookLast(s), name).toBeLessThan(1.15);
       expect(said.most, name).toBeGreaterThan(said.likely);
+    }
+  });
+
+  /** Replies of these lengths, one after the other: how each was foreseen against what it took. */
+  async function foreseen(s: Scene, lengths: readonly number[], counted = COUNTED): Promise<number[]> {
+    const off: number[] = [];
+    for (const wrote of lengths) {
+      s.store.model.answer("run", (ask) => {
+        const long = Math.min(wrote, ask.maxTokens!);
+        const read = Math.round((readBy(ask) * counted));
+        return { pieces: [prose(long)], stop: long < wrote ? "maxTokens" : "endTurn", usage: { prompt: read, completion: long }, credits: taken(read, long) };
+      });
+      const { reply } = await s.ahead();
+      await s.reply();
+      off.push(reply.likely / tookLast(s));
+    }
+    return off;
+  }
+  /** Of a model that wrote twenty replies of this length elsewhere. */
+  const usedTo = (avg: number, more: object = {}) =>
+    ({ token_ratio: COUNTED, token_ratio_n: 20, reply_tokens_avg: { short: { avg, n: 20 }, medium: { avg, n: 20 }, long: { avg, n: 20 } }, ...more });
+
+  test.each<[string, string, readonly number[]]>([
+    ["that grow longer", "maximum", Array.from({ length: 10 }, (_, i) => 60 + 60 * i)],
+    ["far longer than those the model wrote elsewhere", "balanced", Array.from({ length: 8 }, () => 600)],
+    ["each cut at the ceiling of its way", "light", Array.from({ length: 8 }, () => 2_500)],
+    ["long one time in four", "immersive", Array.from({ length: 13 }, (_, i) => (i % 4 === 1 ? 700 : 80))],
+  ])("of a story whose replies are %s is foreseen by them, once the first was counted", async (_, way, lengths) => {
+    const s = await scene();
+    await settled(s.data.conversations.update(s.id, { play_style: way } as never));
+    await learned(s, usedTo(80));
+    const off = await foreseen(s, lengths);
+    // The first of its length surprises any forecast.
+    const fair = off.slice(lengths[1] > 2 * lengths[0] ? 2 : 1);
+    for (const ratio of fair) expect(ratio).toBeGreaterThan(0.85);
+    // And what it was foreseen at stays near.
+    if (new Set(lengths).size === 1) expect(fair.at(-1)!).toBeLessThan(1.1);
+  });
+
+  test("in a story the host counts otherwise than most, as in another language, is foreseen at the count of its last one, and so is all else", async () => {
+    const s = await scene();
+    await s.talk(10);
+    await learned(s, usedTo(80));
+    const [first, ...rest] = await foreseen(s, [80, 80, 80], 1.6);
+    expect(first).toBeLessThan(0.75);
+    for (const ratio of rest) expect(Math.abs(ratio - 1)).toBeLessThan(0.05);
+    // The pen, a pass, a message typed: each of the same story.
+    const { pen, remember, typing } = await s.ahead();
+    expect(Math.abs(typing.ratio / 1.6 - 1)).toBeLessThan(0.03);
+    s.store.model.queue("stream", { pieces: ["I nod."] });
+    await settled(s.data.turns.impersonate(s.id));
+    const { FORECAST_WRITES } = await import("./foreseen");
+    expect(pen.likely).toBeCloseTo(taken(readBy({ window: "", request: s.store.model.streams.at(-1)!.request }) * 1.6, FORECAST_WRITES.pen), 2);
+    s.store.model.queue("complete", { pieces: [FACTS] });
+    await settled(s.data.memories.extract(s.id));
+    expect(remember!.likely).toBeCloseTo(taken(readBy({ window: "", request: s.store.model.completions.at(-1)!.request }) * 1.6, FORECAST_WRITES.pass), 2);
+  });
+
+  const said = (keys: string[], more: object = {}) => ({ keys, content: words(300), enabled: true, ...more });
+  const BOOK = [
+    said(["harbour"]), said(["lamp"], { selective: true, secondary_keys: ["oil"] }), said(["ros"]), said(["old tower"]),
+    said(["far island"], { content: `The harbour master. ${words(200)}` }), said(["asleep"], { enabled: false }),
+  ];
+  test.each<[string, string, boolean]>([
+    ["an entry", "We go down to the Harbour.", true],
+    ["several, of more than the book is given", "The harbour, the old tower, the far island, the lamp and its oil.", true],
+    ["one that calls another", "To the far island!", true],
+    ["one that waits for a second word", "The lamp is out of oil.", true],
+    ["one whose second word is not there", "The lamp is out.", false],
+    ["one only inside another word", "A rose, and a harbourside.", false],
+    ["none", "And then?", false],
+  ])("is foreseen with the entries of the lorebook that the message typed for it calls: %s", async (_, typed, more) => {
+    for (const card_rules of [1, 2]) {
+      const s = await scene({ card: { card_rules, lore_entries: BOOK } });
+      await s.reply();
+      const ahead = await s.ahead();
+      const { likely } = replyWith(ahead, typed);
+      await s.reply("send", typed);
+      expect(Math.abs(likely / tookLast(s) - 1), `on rules ${card_rules}`).toBeLessThan(0.1);
+      if (card_rules === 2) expect(likely > ahead.reply.likely).toBe(more);
+      // Said of the story by now, it is in the prompt already: typed again, it adds nothing.
+      const next = await s.ahead();
+      expect(replyWith(next, typed).likely).toBeCloseTo(next.reply.likely, 9);
     }
   });
 

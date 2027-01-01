@@ -360,17 +360,24 @@ describe("what the host counts teaches the page its model", () => {
     }
   });
 
-  test("a reply cut at its ceiling, and its continuation, teach no average of a length", async () => {
+  test("a reply cut at its ceiling teaches that its length takes as much at least, never less than was known of it; its continuation teaches none", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: ["She began to "], stop: "maxTokens", usage: { prompt: 900, completion: 40 } });
     await send(a, id, "Tell me.");
     await until(() => ended(store, id));
-    expect(await learned(store)).toMatchObject({ usage_seen: 1, reply_tokens_avg: {} });
+    expect(await learned(store)).toMatchObject({ usage_seen: 1, reply_tokens_avg: { medium: { avg: 40, n: 1 } } });
     store.model.queue("run", { pieces: ["walk home."], usage: { prompt: 950, completion: 4 } });
     await a.data.turns.start({ conversation_id: id, mode: "continue" });
     await until(() => ended(store, id));
     expect((await lastOf(a, id)).content).toBe("She began to walk home.");
-    expect((await learned(store)).reply_tokens_avg).toEqual({});
+    expect((await learned(store)).reply_tokens_avg).toEqual({ medium: { avg: 40, n: 1 } });
+    // Cut shorter, as under a way of less room, it says nothing of how long a whole one is; cut longer, it does.
+    for (const [completion, known] of [[30, { avg: 40, n: 1 }], [60, { avg: 50, n: 2 }]] as const) {
+      store.model.queue("run", { pieces: ["And so "], stop: "maxTokens", usage: { prompt: 980, completion } });
+      await send(a, id, "And then?");
+      await until(() => ended(store, id));
+      expect((await learned(store)).reply_tokens_avg).toEqual({ medium: known });
+    }
   });
 
   test("what a reply taught is written before its turn is let go: the next turn reads it", async () => {

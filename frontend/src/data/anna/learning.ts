@@ -244,6 +244,9 @@ export function thoughtThrough(model: ModelRow, room: number): Pick<ModelRow, "r
   return { reply_tokens_avg: { ...replyAverages(model), thinking: { avg: room, n: 1 } } };
 }
 
+/** What the host counts of a prompt for each token the engine estimates, as the model's replies showed on average. */
+export const ratioOf = (model: ModelRow | null): number => (model?.token_ratio_n ? model.token_ratio : null) || 1;
+
 /** What the prompt leaves unused under the window: wider until the model's own count has been
  *  measured, and wider again by what a refusal taught (a share of the window). */
 export function marginFor(model: ModelRow, window: number): number {

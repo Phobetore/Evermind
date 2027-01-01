@@ -19,7 +19,7 @@ import { answeredBy, asCounted, forConversation, recording, type Recording, type
 import { askedNow, limitsNow, priceNow } from "./catalog";
 import { energyOfPrompt, FORECAST_WRITES } from "./foreseen";
 import { age, fresh, serverMs, serverStamp, serverTime } from "./clock";
-import { learnReasons, readLearned, servedBefore, showsThinking } from "./hostModel";
+import { learnReasons, ratioIn, readLearned, servedBefore, showsThinking } from "./hostModel";
 import * as kv from "./kv";
 import type { ModelRow } from "./learning";
 import {
@@ -413,7 +413,8 @@ async function ask(
   const reasoning = reasoningOf(known);
   const { own, left, room, first } = roomsFor(payload, way, model, limits, reasoning !== null);
   if (held.op === "pass") {
-    held.energy = energyOfPrompt(payload, FORECAST_WRITES.pass, first, priceNow(served), known[0], reasoning);
+    const ratio = ratioIn(messages, { model_id: model, model: served }, known[0]);
+    held.energy = energyOfPrompt(payload, FORECAST_WRITES.pass, first, priceNow(served), ratio, reasoning);
     if (held.energy.likely > HEAVY) {
       throw new DataError("This update of the memory would take a lot of Energy: it waits for the person.", { kind: "memory_heavy" });
     }

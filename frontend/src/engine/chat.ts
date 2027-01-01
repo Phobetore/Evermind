@@ -208,7 +208,8 @@ const BUDGET_MARGIN = 200;
 const SYSTEM_SHARE_BEFORE_DROPPING_EXAMPLES = 0.6;
 const MAX_FACTS = 60; // so that a long story cannot crowd out the card
 const FACTS_TOKEN_BUDGET = 700; // floor, used on tiny contexts
-const LORE_SCAN_MESSAGES = 6;
+/** The newest turns whose words call the entries of a lorebook. */
+export const LORE_SCAN_MESSAGES = 6;
 const LORE_TOKEN_BUDGET = 800;
 const NOTE_DEPTH = 4; // CharacterIn's default, for a character that says nothing of it
 

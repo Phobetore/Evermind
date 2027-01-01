@@ -1,7 +1,7 @@
 /** What a call takes of the person's Energy, from what it reads, what a model most often writes for it and the price:
  *  read by what says it ahead (`forecast.ts`) and by the automatic memory, which weighs what it is about to ask. */
 import type { Energy } from "@/types";
-import { asCounted } from "./calls";
+import { roundHalfEven } from "@/engine/ways";
 import type { Price } from "./catalog";
 import { thinkingTaken, type ModelRow } from "./learning";
 import { promptTokens } from "./model";
@@ -28,8 +28,8 @@ const cost = (read: number, written: number, { price_in, price_out }: Price) => 
 export const energyOf = (read: number, written: number, most: number, price: Price): Energy =>
   ({ likely: cost(read, Math.min(written, most), price), most: cost(read, most, price) });
 
-/** The same of a prompt of ours. `served`: what is known of the model that will most likely answer; `reasoning`: of the
- *  one known to reason, whose thinking is written too, null when none is. */
+/** The same of a prompt of ours. `ratio`: what the host counts for each token the engine estimates; `reasoning`: what is known
+ *  of the model that reasons, whose thinking is written too, null when none does. */
 export const energyOfPrompt = (
-  prompt: Parameters<typeof promptTokens>[0], writes: number, most: number, price: Price, served: ModelRow | null, reasoning = served,
-): Energy => energyOf(asCounted(promptTokens(prompt), served), writes + thinkingTaken(reasoning ?? {}), most, price);
+  prompt: Parameters<typeof promptTokens>[0], writes: number, most: number, price: Price, ratio: number, reasoning: ModelRow | null,
+): Energy => energyOf(roundHalfEven(promptTokens(prompt) * ratio), writes + thinkingTaken(reasoning ?? {}), most, price);

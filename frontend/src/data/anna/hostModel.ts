@@ -5,7 +5,7 @@ import { pyLstrip, stripThought } from "@/engine/text";
 import type { Message } from "@/types";
 import type { Asking } from "../types";
 import * as kv from "./kv";
-import type { Earlier, ModelRow } from "./learning";
+import { ratioOf, type Earlier, type ModelRow } from "./learning";
 import { STOPPED_FOR_LENGTH } from "./model";
 import { keys } from "./schema";
 
@@ -69,6 +69,30 @@ export function countedBefore(
     if (isInt(prompt) && isInt(estimate)) found.push([prompt as number, estimate as number]);
   }
   return found.slice(-2);
+}
+
+/** What the host counts of a prompt of this story for each token the engine estimates: as its newest counted reply showed,
+ *  which is of its own language and its own words; else as the replies of its model did on average. */
+export function ratioIn(messages: Parameters<typeof countedBefore>[0], call: Parameters<typeof countedBefore>[1], learned: ModelRow | null): number {
+  const last = countedBefore(messages, call, null).at(-1);
+  if (last && last[0] > 0 && last[1] > 0) return last[0] / last[1];
+  return ratioOf(learned);
+}
+
+/** The newest replies of a story that the host counted for the model asked and the model served, newest first: what each
+ *  `wrote`, its thinking in, and the words of it that are `shown`. */
+export function wroteLately(
+  messages: readonly Pick<Message, "role" | "content" | "meta">[], call: { model_id: string; model: string }, most: number,
+): { wrote: number; shown: string }[] {
+  const found: { wrote: number; shown: string }[] = [];
+  for (let i = messages.length - 1; i >= 0 && found.length < most; i--) {
+    const { role, content, meta } = messages[i];
+    const usage = role === "assistant" ? meta?.usage : null;
+    if (isRecord(usage) && usage.model_id === call.model_id && usage.model === call.model && typeof usage.completion === "number") {
+      found.push({ wrote: usage.completion, shown: content });
+    }
+  }
+  return found;
 }
 
 /** Whether a reply's words show its model reasoned first, as the server reads them. */

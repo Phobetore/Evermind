@@ -1,20 +1,22 @@
 /** What each action will take of the person's Energy, said before it is asked for: the prompt its call will be made of,
  *  built by the same functions, the words a model most often writes for it, and the price the host's list gives. And
  *  what a story's next turn would read, which all of it is worked out beside. Nothing here asks a model for anything. */
+import { LORE_SCAN_MESSAGES } from "@/engine/chat";
 import { outlookWithoutAi } from "@/engine/outlook";
-import { wayFor } from "@/engine/ways";
-import { HEAVY, TYPED } from "@/lib/energy";
-import { estimateOfEntry, REPLY_GUESS, type Reader } from "@/lib/estimate";
-import type { Energy, EnergyAhead, Message, Outlook } from "@/types";
+import { estimateTokens } from "@/engine/tokens";
+import { loreBudget, wayFor } from "@/engine/ways";
+import { HEAVY, loreTaken, TYPED } from "@/lib/energy";
+import { estimateOfEntry, REPLY_GUESS, replyTokensOf, type Reader } from "@/lib/estimate";
+import type { Energy, EnergyAhead, LoreAhead, Message, Outlook } from "@/types";
 import type { DataSource } from "../contract";
 import { cardAsk } from "./assist";
 import { askedNow, forecastPrice, limitsNow, priceNow, quotaOf, type Price } from "./catalog";
 import { energyOf, energyOfPrompt, FORECAST_WRITES } from "./foreseen";
-import { readLearned } from "./hostModel";
-import { marginFor, measuredReplies, thinkingTaken, type ModelRow } from "./learning";
+import { ratioIn, readLearned, wroteLately } from "./hostModel";
+import { marginFor, measuredReplies, ratioOf, thinkingTaken, type ModelRow } from "./learning";
 import { hostReply, type Limits } from "./model";
 import * as pass from "./pass";
-import { learnedFor, penAsk, readInputs, wayOffered, type TurnInputs } from "./prompt";
+import { learnedFor, names, penAsk, readInputs, wayOffered, type TurnInputs } from "./prompt";
 import { PASSAGES_AVAILABLE } from "./ways";
 
 /** What a pass reads beside the turns: its instructions, the summary and the facts of a story that has some. */
@@ -23,18 +25,20 @@ const PASS_READS = 2_900;
  *  are left for the next. */
 const EXCHANGES_A_PASS = pass.MAINTENANCE_EVERY - pass.HOLD_BACK / 2;
 
-/** What is known of the model an action will be served by. */
-type Known = { learned: ModelRow | null; limits: Limits; price: Price };
+/** How many of a story's newest replies its next is foreseen by, when they were longer than its model's most often are: a
+ *  story that has a long one now and then has another, which their average alone would say far under what it takes. */
+const REPLIES_LOOKED_AT = 4;
 
-/** What the host counts of a prompt for each token the engine estimates, as its replies showed. */
-const ratioOf = (learned: ModelRow | null): number => (learned?.token_ratio_n ? learned.token_ratio : null) ?? 1;
+/** What is known of the model an action will be served by, and of the story it is asked in: what the host counts of it for
+ *  each token the engine estimates (`ratio`), and its newest replies (`lately`). */
+type Known = { learned: ModelRow | null; limits: Limits; price: Price; ratio: number; lately: ReturnType<typeof wroteLately> };
 
 /** The host's model as the estimates read an AI, in the one rule every screen of either edition shows a figure by. */
-function readerOf({ learned, limits, price }: Known): Reader {
+function readerOf({ learned, limits, price, ratio }: Known): Reader {
   const model = learned ?? {};
   const { thinking, ...replyTokens } = measuredReplies(model);
   return {
-    window: limits.window, margin: marginFor(model, limits.window), ratio: ratioOf(learned),
+    window: limits.window, margin: marginFor(model, limits.window), ratio,
     reserve: (room) => hostReply(room, learned, limits).connection.max_tokens,
     replyTokens, reasons: model.reasons === 1 ? true : null, thinkingMeasured: thinking !== null, thinkingTokens: thinking,
     // The host says nothing of a cache.
@@ -43,17 +47,50 @@ function readerOf({ learned, limits, price }: Known): Reader {
   };
 }
 
+/** What the next reply of a story writes at a length, its thinking in: as long as its model's most often are, and never less
+ *  than the newest of this very story, whose length its way and its persons set. Past that, a thinking longer than all of
+ *  the replies counted before it is not in their average yet: it is added to the words of one. */
+function replyWrites(reader: Reader, length: keyof typeof REPLY_GUESS, { ratio, lately }: Known): number {
+  const own = reader.replyTokens[length];
+  const thinking = reader.thinkingTokens ?? 0;
+  const shown = lately.length ? Math.max(...lately.map((reply) => estimateTokens(reply.shown) * ratio)) : Math.min(own ?? 0, REPLY_GUESS[length]);
+  const most = own !== null && own < thinking ? thinking + shown : replyTokensOf(reader, length);
+  return Math.max(most, ...lately.map((reply) => reply.wrote));
+}
+
+/** What the outlook says a reply would read, counted as the host counts this story. */
+type Counted = Pick<Outlook["current"], "used_tokens" | "budget" | "parts">;
+
 /** A reply under the story's way, from what the outlook says it would read. */
-function replyAhead(entry: Outlook["current"], known: Known): Energy {
-  const estimate = estimateOfEntry(readerOf(known), entry.way, entry);
+function replyAhead(entry: Outlook["current"], counted: Counted, known: Known): Energy {
+  const reader = readerOf(known);
+  const length = entry.way.reply_length;
+  const replyTokens = { ...reader.replyTokens, [length]: replyWrites(reader, length, known) };
+  const estimate = estimateOfEntry({ ...reader, replyTokens }, entry.way, { ...entry, ...counted });
   const likely = estimate.kind === "amount" ? (estimate.fuller ?? estimate.per100) / 100 : 0;
-  const { most } = energyOf(entry.used_tokens, 0, hostReply(entry.way.reply_room, known.learned, known.limits).sent, known.price);
+  const { most } = energyOf(counted.used_tokens, 0, hostReply(entry.way.reply_room, known.learned, known.limits).sent, known.price);
   return { likely: Math.min(likely, most), most };
 }
 
+/** The least budget the engine gives a prompt, whatever the reply keeps. */
+const LEAST_BUDGET = 512;
+
+/** What tells which entries of the card's lorebook the message typed would call: what the engine reads to tell it, in the
+ *  room it gives them. */
+function loreAhead(inputs: TurnInputs, { way }: Outlook["current"], { learned, limits }: Known): LoreAhead | undefined {
+  const { character, character: { lore_entries: entries } } = inputs;
+  if (!entries.length) return undefined;
+  const { connection } = hostReply(way.reply_room, learned, limits);
+  const budget = Math.max(LEAST_BUDGET, Math.trunc((connection.context_size - connection.max_tokens - connection.margin) / (connection.token_ratio || 1)));
+  const rules = character.card_rules === 2 ? 2 : 1;
+  const own = { entries, rules, budget: rules === 2 ? Math.floor(budget / 4) : loreBudget(way, budget), ...names(inputs) };
+  const recent = inputs.messages.slice(-LORE_SCAN_MESSAGES);
+  return { ...own, recent, held: loreTaken(own, recent) };
+}
+
 /** What a message typed for that reply would add to it. */
-const typingAhead = ({ used_tokens, budget, parts }: Outlook["current"], { learned, price }: Known): EnergyAhead["typing"] => ({
-  price: price.price_in / 1_000_000, ratio: ratioOf(learned), room: Math.max(0, budget - used_tokens), story: parts.history,
+const typingAhead = ({ used_tokens, budget, parts }: Counted, { price, ratio }: Known, lore: LoreAhead | undefined): EnergyAhead["typing"] => ({
+  price: price.price_in / 1_000_000, ratio, room: Math.max(0, budget - used_tokens), story: parts.history, ...(lore ? { lore } : {}),
 });
 
 /** What a pass or a Condense of this prompt takes; null when it would ask nothing. `asked`: what is known of the model
@@ -64,7 +101,7 @@ function passAhead(
   if (prompt === null) return null;
   const reasoning = pass.reasoningOf([known.learned, asked]);
   const { first } = pass.roomsFor(prompt, way, askedNow(), known.limits, reasoning !== null);
-  return energyOfPrompt(prompt, writes, first, known.price, known.learned, reasoning);
+  return energyOfPrompt(prompt, writes, first, known.price, known.ratio, reasoning);
 }
 
 /** The story once one more reply is in it: what the look that follows that reply counts, and leaves unread. */
@@ -87,12 +124,19 @@ function ahead(id: string, inputs: TurnInputs, entry: Outlook["current"], known:
   const setOff = comes ? update(pass.passWindow(next, null, pass.HOLD_BACK)) : null;
   // What the page is told is what it says: a pass leaves only after it.
   pass.sayToCome(id, comes);
+  // The outlook counts as its model's replies did on average, where this story may be counted otherwise.
+  const scale = known.ratio / ratioOf(known.learned);
+  const { card, reminders, history } = entry.parts;
+  const counted = {
+    used_tokens: entry.used_tokens * scale, budget: entry.budget * scale,
+    parts: { card: card * scale, reminders: reminders * scale, history: history * scale },
+  };
   return {
-    reply: replyAhead(entry, known),
-    typing: typingAhead(entry, known),
+    reply: replyAhead(entry, counted, known),
+    typing: typingAhead(counted, known, loreAhead(inputs, entry, known)),
     // One that heavy waits for the person: no reply sets it off.
     memory: setOff !== null && setOff.likely > HEAVY ? null : setOff,
-    pen: energyOfPrompt(pen.payload, FORECAST_WRITES.pen, pen.room, known.price, known.learned),
+    pen: energyOfPrompt(pen.payload, FORECAST_WRITES.pen, pen.room, known.price, known.ratio, known.learned),
     remember: update(inputs.messages),
     condense: passAhead(memory && pass.condensationOf(inputs, memory)?.payload || null, FORECAST_WRITES.condense, way, known, asked),
   };
@@ -116,7 +160,11 @@ export async function outlook(id: string, options?: { only?: "current" }): Promi
     onlyCurrent: options?.only === "current", passages: PASSAGES_AVAILABLE, window: limits.window,
     given: (room) => hostReply(room, learned, limits),
   });
-  const energy = ahead(id, inputs, read.current, { learned, limits, price: priceNow(served) }, await row);
+  const call = { model_id: model, model: served };
+  const known: Known = {
+    learned, limits, price: priceNow(served), ratio: ratioIn(inputs.messages, call, learned), lately: wroteLately(inputs.messages, call, REPLIES_LOOKED_AT),
+  };
+  const energy = ahead(id, inputs, read.current, known, await row);
   return { ...read, current: { ...read.current, energy } };
 }
 
@@ -124,7 +172,7 @@ export async function outlook(id: string, options?: { only?: "current" }): Promi
 async function card({ prompt, kind, existing }: Parameters<NonNullable<DataSource["energy"]>["card"]>[0]): Promise<Energy> {
   const price = await forecastPrice(askedNow());
   const { payload, learned, maxTokens } = await cardAsk({ prompt, kind, existing });
-  return energyOfPrompt(payload, FORECAST_WRITES.card, maxTokens, price, learned);
+  return energyOfPrompt(payload, FORECAST_WRITES.card, maxTokens, price, ratioOf(learned), learned);
 }
 
 /** What an automatic update takes, on a long story under the way offered: for whoever sets the memory, in no story. */

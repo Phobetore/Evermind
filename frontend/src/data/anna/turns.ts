@@ -29,7 +29,7 @@ import { mono } from "./host";
 import { countedBefore, learn, learnReasons, readLearned, servedBefore, thoughtFirst } from "./hostModel";
 import * as kv from "./kv";
 import { outlook } from "./forecast";
-import { countsOf, replyLesson, thoughtThrough, type ModelRow } from "./learning";
+import { countsOf, measuredReplies, replyLesson, thoughtThrough, type ModelRow } from "./learning";
 import {
   askedBounded, cancelRun, closeSession, HOST_WINDOW, NO_USAGE, openSession, promptTokens, replay, runTurn, STOPPED_FOR_LENGTH, stream,
   type ModelEvent, type PlainCall, type Usage,
@@ -594,15 +594,17 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
       const call = { token_ratio: T.ratio, context_size: T.window };
       const told = {
         estimate: T.stats.used_tokens,
-        // One cut at its ceiling, or a continuation, has no length of its own.
-        length: atCeiling || continues ? null : T.replyLength,
+        // A continuation has no length of its own.
+        length: continues ? null : T.replyLength,
         visible: T.raw,
         earlier: countedBefore(T.story, { model_id: T.rec.model, model: served }, T.rec.base.target),
       };
       // Whether the host read the story whole does not hang on what was learned before.
       const { cut } = replyLesson(call, T.learned ?? {}, {}, counts, told);
       if (cut) ending.truncated = { ...cut, version: T.rec.base.index, model_id: T.rec.model, model: served };
-      lessonOf = (current) => replyLesson(call, T.learned ?? {}, current, counts, told).sets;
+      // One cut at its ceiling writes that much at least: it teaches a length longer than was known, never a shorter one.
+      const shorter = (current: ModelRow) => atCeiling && (counts?.[1] ?? 0) < ((measuredReplies(current) as Record<string, number | null>)[T.replyLength] ?? 0);
+      lessonOf = (current) => replyLesson(call, T.learned ?? {}, current, counts, shorter(current) ? { ...told, length: null } : told).sets;
     }
     reply = {
       body, ending, atCeiling, sent: atCeiling ? T.ceiling : null,
