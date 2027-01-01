@@ -23,7 +23,9 @@ const instant = (day: string) => `${day}T12:00:00.000+00:00`;
 /** "November 20", as the page writes a day of this year in English. */
 export function inWords(day: string): string {
   const [y, m, d] = day.split("-").map(Number);
-  return new Intl.DateTimeFormat("en", { day: "numeric", month: "long" }).format(new Date(y, m - 1, d, 12));
+  // With its year when it is not this one: in January, the last thirty days are mostly of the year before.
+  const withYear = y !== new Date().getFullYear();
+  return new Intl.DateTimeFormat("en", { day: "numeric", month: "long", ...(withYear ? { year: "numeric" } : {}) }).format(new Date(y, m - 1, d, 12));
 }
 
 const NO_SOURCES = { reported: 0, computed_read: 0, computed_typed: 0, estimated: 0 };
