@@ -34,7 +34,7 @@ import {
   askedBounded, cancelRun, closeSession, HOST_WINDOW, NO_USAGE, openSession, promptTokens, replay, runTurn, STOPPED_FOR_LENGTH, stream,
   type ModelEvent, type PlainCall, type Usage,
 } from "./model";
-import { lookComing, scheduleIfDue } from "./pass";
+import { isSaidToCome, lookComing, scheduleIfDue } from "./pass";
 import { learnedFor, names, penAsk, readInputs, sessionPrompt, turnPrompt } from "./prompt";
 import { keys } from "./schema";
 import { nowHere } from "./spendStore";
@@ -154,6 +154,9 @@ type Leading = {
   thinking: boolean;
   /** When it began, by the page's monotonic clock; null for one taken over whose root does not say. */
   began: number | null;
+  /** Whether the page had said, as the reply was asked for, that an update of the memory would follow it; null for one taken
+   *  over, which another page asked for: what this one says by its end then stands. */
+  said: boolean | null;
   /** The run it is moving to, from the moment it asks the root for it. */
   nextRun: string | null;
   session: string | null;
@@ -198,7 +201,7 @@ type Leading = {
 const led = (id: string, rec: TurnRecord, known: Partial<Leading> = {}): Leading => ({
   id, rec,
   raw: "", final: false, keep: null, stopped: false, dropped: false, finished: false, done: false, sent: false, sentRun: null,
-  wrote: false, arrived: 0, looked: 0, repeat: null, thinking: false, began: null, nextRun: null,
+  wrote: false, arrived: 0, looked: 0, repeat: null, thinking: false, began: null, said: null, nextRun: null,
   session: null, streamId: null, model: null, ceiling: null, window: HOST_WINDOW, reserve: 0, stats: null, historyLimit: 0, replyLength: "medium",
   story: [], learned: null, ratio: null, who: null, call: null, shown: "", prefix: "", resumed: false, reader: new AbortController(),
   accepted: deferred(), ended: deferred(), failure: null, userMessage: null, readers: new Set(), wake: () => {},
@@ -704,7 +707,8 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   await taught;
   // A whole reply kept: the memory may be due a pass, from the page that wrote it, as the server
   // looks after every whole reply. Said from now, for whoever works out what the next reply will take.
-  const look = end.saved === "whole" && reply !== null && failure === null && !gone && answered ? lookComing(T.id) : null;
+  const comes = T.said ?? isSaidToCome(T.id);
+  const look = end.saved === "whole" && reply !== null && failure === null && !gone && answered ? lookComing(T.id, comes) : null;
   // The end is written: the turn leaves the page, and its release takes its place in the same step.
   const released = releaseUntil(T.id, T.rec.run_id, last, T.sentRun !== T.rec.run_id).then(letGo.settle);
   glances.set(T.id, "due");
@@ -717,7 +721,7 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   T.readers.clear();
   await released;
   endSession(T.session, T.call);
-  if (look) scheduleIfDue(T.id, look);
+  if (look) scheduleIfDue(T.id, comes, look);
 }
 
 /** The reply read as it comes, the run being sent once. `again`: what it may be asked again with,
@@ -1056,7 +1060,7 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
     base: { target: null, at: null, index: 0, answering: null, answering_at: null },
     session: null, run_id: kv.id32(), stream_id: null, model: askedNow(), names: { char: "", user: "" }, cut_at: [],
     partial: "", seconds: 0, thinking: false, placed: mode !== "send", beat: 0, page: PAGE, window: WINDOW(),
-  }, { began: mono() });
+  }, { began: mono(), said: isSaidToCome(id) });
   // In the page before anything is awaited: the same message asked again meanwhile joins it.
   leading.set(id, T);
   /** Over before it was taken: nothing of it was written. */

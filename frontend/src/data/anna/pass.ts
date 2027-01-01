@@ -153,13 +153,20 @@ const learned = new Map<string, number>();
 /** The conversations whose memory this page is working on, and at what. */
 const working = new Map<string, Operation>();
 
+/** Whether the page last said, of each conversation, that its next reply will set an automatic pass off. None leaves that
+ *  it had not said as the reply was asked for: one that became due behind its back, as by what another window did, is said
+ *  by the next line, and leaves with the reply after it. */
+const saidToCome = new Map<string, boolean>();
+export const sayToCome = (id: string, comes: boolean): void => void saidToCome.set(id, comes);
+export const isSaidToCome = (id: string): boolean => saidToCome.get(id) === true;
+
 /** The look this page still has to take at the memory of a conversation, from the end of the whole reply it looks after:
- *  until then, the root of that memory does not count the reply. */
-const looks = new Map<string, object>();
+ *  until then, the root of that memory does not count the reply. `said`: whether it may set a pass off. */
+const looks = new Map<string, { said: boolean }>();
 
 /** Says that this page will look at the memory of a conversation. Gives back what says that it has. */
-export function lookComing(id: string): () => void {
-  const look = {};
+export function lookComing(id: string, said = true): () => void {
+  const look = { said };
   looks.set(id, look);
   return () => {
     if (looks.get(id) === look) looks.delete(id);
@@ -224,18 +231,21 @@ function say(said: Parameters<Hear>[0]): void {
 /** Whether the look after the next whole reply will set an update off: what the page then does, worked out ahead of it,
  *  and what it is about to do after the last one with it. `next`: the story with that reply in it. Where the two could
  *  still go either way, on the side that says more: an update may be said that does not leave, never one that leaves
- *  unsaid. */
+ *  unsaid. So with one another page runs: nothing says whether that page is still there, and the lease of one that is
+ *  gone may lapse before the reply ends. */
 export function setsOff(id: string, messages: readonly Message[], next: readonly Message[], memory: StoredMemory, autoMemory: unknown): boolean {
   const { running } = memory;
   const since = running && running.page !== PAGE ? age(running.since) ?? 0 : Infinity;
   const held = since < (running?.ms ?? LEASE_MS);
-  // One that runs reads what makes one due, and is over by then, or still in the way.
-  if (isPaused(memory) || working.get(id) === "pass" || (held && running?.op === "pass")) return false;
-  const due = (story: readonly Message[], { waits }: { waits: boolean }) => !waits && passDue(story, memory.position, autoMemory);
-  const counted = leftAfterReply(memory.left);
-  if (!looks.has(id)) return due(next, counted);
+  const now = held ? memory : afterLost(memory);
+  // One this page runs reads what makes one due, and is over by then, or still in the way.
+  if (isPaused(now) || working.get(id) === "pass") return false;
+  const due = (story: readonly Message[], { waits }: { waits: boolean }) => !waits && passDue(story, now.position, autoMemory);
+  const counted = leftAfterReply(now.left);
+  const look = looks.get(id);
+  if (!look) return due(next, counted);
   // The one it is about to set off after the last reply runs in its turn.
-  if (!held && !working.has(id) && due(messages, counted)) return false;
+  if (look.said && !held && !working.has(id) && due(messages, counted)) return false;
   return due(next, leftAfterReply(counted.left));
 }
 
@@ -710,12 +720,13 @@ export const consolidate = (id: string): Promise<ConsolidateResult> => condense(
 
 /** After a whole reply written by this page: what the memory owes the story settled, then a pass
  *  when one is due, the newest HOLD_BACK messages left unread. Never throws, and keeps nothing of
- *  a failure the pass itself does not keep. `looked`: says that it has looked (`lookComing`). */
-export function scheduleIfDue(id: string, looked: () => void = lookComing(id)): void {
-  kv.later(() => passIfDue(id, looked).catch(() => undefined).finally(looked));
+ *  a failure the pass itself does not keep. `said`: whether the page had said that this reply would set one off
+ *  (`isSaidToCome`); `looked`: says that it has looked (`lookComing`). */
+export function scheduleIfDue(id: string, said = true, looked: () => void = lookComing(id, said)): void {
+  kv.later(() => passIfDue(id, said, looked).catch(() => undefined).finally(looked));
 }
 
-async function passIfDue(id: string, looked: () => void): Promise<void> {
+async function passIfDue(id: string, said: boolean, looked: () => void): Promise<void> {
   // Another operation of this page runs: the next reply asks again, as the server's does.
   if (working.has(id)) return;
   const [got, read, app] = await Promise.all([
@@ -754,7 +765,7 @@ async function passIfDue(id: string, looked: () => void): Promise<void> {
   }
   // In the same step as the pass is in `working`: one of the two always says what the next reply will find.
   looked();
-  if (passDue(got.messages, memory.position, app?.value.values?.auto_memory)) await remember(id, "pass", HOLD_BACK);
+  if (said && passDue(got.messages, memory.position, app?.value.values?.auto_memory)) await remember(id, "pass", HOLD_BACK);
 }
 
 /** What a conversation says of its memory, from its root: an operation under way while its lease

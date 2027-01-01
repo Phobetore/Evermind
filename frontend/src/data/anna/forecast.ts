@@ -83,8 +83,10 @@ function ahead(id: string, inputs: TurnInputs, entry: Outlook["current"], known:
     passAhead(memory && messages && (pass.extractionOf(inputs, memory, messages)?.payload ?? null), FORECAST_WRITES.pass, way, known, asked);
   const next = withOneMore(inputs);
   const pen = penAsk(inputs, known.learned, known.limits);
-  const setOff = memory !== null && pass.setsOff(id, inputs.messages, next, memory, inputs.auto_memory)
-    ? update(pass.passWindow(next, null, pass.HOLD_BACK)) : null;
+  const comes = memory !== null && pass.setsOff(id, inputs.messages, next, memory, inputs.auto_memory);
+  const setOff = comes ? update(pass.passWindow(next, null, pass.HOLD_BACK)) : null;
+  // What the page is told is what it says: a pass leaves only after it.
+  pass.sayToCome(id, comes);
   return {
     reply: replyAhead(entry, known),
     typing: typingAhead(entry, known),

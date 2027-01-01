@@ -287,21 +287,69 @@ describe("the update of the memory that a reply sets off", () => {
     expect((await unlooked(s)).memory).not.toBeNull();
   });
 
-  test("one whose page went is counted again once its lease has lapsed", async () => {
+  test.each([["before it asked", false], ["once it had asked", true]])("one of another page is counted as soon as it is due, as that page may be gone: %s", async (_, asked) => {
     const s = await scene();
     // This page has asked something of the memory before: it knows the server's time.
     await s.talk(1);
     await settled(s.data.memories.extract(s.id));
-    await s.talk(8);
+    await s.talk(7);
     const other = await openWindow(s.store);
-    s.store.model.answer("run", (ask) => ({ ...counting(words(80), readBy(ask)) }));
     s.store.model.answer("complete", (ask) => ({ ...counting(FACTS, readBy(ask)), firstAfter: 60 * SECOND }));
+    if (!asked) other.host.beforeCall = (call) => (call === "complete" ? new Promise(() => {}) : undefined);
+    await settled(other.data.conversations.outlook(s.id, { only: "current" }));
     await settled(other.data.turns.start({ conversation_id: s.id, mode: "send", content: "And then?" }));
-    await until(() => s.passes() === 2);
+    const lease = () => (s.store.peek(`f/${s.id}`) as { running: { asked?: boolean } | null }).running;
+    await until(() => lease()?.asked === true && (!asked || s.passes() === 2));
+    if (!asked) await settled(new FakeHost(s.store).storage.set({ key: `f/${s.id}`, value: { ...(s.store.peek(`f/${s.id}`) as object), running: { ...lease()!, asked: undefined } } }));
     other.host.halt();
-    expect((await s.ahead()).memory).toBeNull();
-    await vi.advanceTimersByTimeAsync(20 * MINUTE);
     expect((await s.ahead()).memory).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(20 * MINUTE);
+    // Gone before it asked, the next reply sets one off. Gone once it had, it is a failure, and waits as one.
+    expect((await s.ahead()).memory !== null).toBe(!asked);
+    const before = s.passes();
+    await s.reply();
+    await s.quiet();
+    expect(s.passes() > before).toBe(!asked);
+  });
+
+  test.each([20, 90])("whatever became of another page's, none leaves that the line before its reply did not say: a reply every %i s", async (every) => {
+    const s = await scene();
+    await s.talk(7);
+    s.store.model.answer("complete", (ask) => ({ ...counting(FACTS, readBy(ask)), firstAfter: 10 * SECOND }));
+    await s.ahead();
+    await s.reply();
+    await until(() => s.passes() === 1);
+    s.host.halt();
+    await vi.advanceTimersByTimeAsync(30 * SECOND);
+    const { data } = await openWindow(s.store);
+    let said = (await settled(data.conversations.outlook(s.id, { only: "current" }))).current.energy!.memory !== null;
+    const left: boolean[] = [];
+    for (let n = 1; n <= 30; n++) {
+      const before = s.passes();
+      await vi.advanceTimersByTimeAsync(every * SECOND);
+      await settled(data.turns.start({ conversation_id: s.id, mode: "send", content: "And then?" }));
+      await until(async () => !(await data.turns.state(s.id)).running);
+      const { glance } = (await settled(data.turns.state(s.id))) as { glance?: Outlook["current"] | null };
+      await vi.advanceTimersByTimeAsync(2 * SECOND);
+      if (s.passes() > before) left.push(said);
+      said = glance!.energy!.memory !== null;
+    }
+    expect(left.length).toBeGreaterThan(1);
+    expect(left).not.toContain(false);
+  });
+
+  test("one that became due behind the page's back waits for the line to say it, and leaves with the next reply", async () => {
+    const s = await scene();
+    await s.talk(3);
+    expect((await s.ahead()).memory).toBeNull();
+    // Written in another window, which this page has not seen.
+    await s.talk(6);
+    await s.reply();
+    expect((await s.glance()).energy!.memory).not.toBeNull();
+    await s.quiet();
+    expect(s.passes()).toBe(0);
+    await s.reply();
+    await until(() => s.passes() === 1);
   });
 
   test("with the automatic memory off, none is counted", async () => {
@@ -315,7 +363,7 @@ describe("the update of the memory that a reply sets off", () => {
     expect(remember!.likely).toBeGreaterThan(0);
   });
 
-  test("one that runs is not counted again by the next reply, in the page that runs it or in another", async () => {
+  test("one that runs is not counted again by the next reply, in the page that runs it", async () => {
     const s = await scene();
     await s.talk(8);
     s.store.model.answer("complete", (ask) => ({ ...counting(FACTS, readBy(ask)), firstAfter: 30 * SECOND }));
@@ -323,8 +371,6 @@ describe("the update of the memory that a reply sets off", () => {
     await s.reply();
     await until(() => s.passes() === 1);
     expect((await s.ahead()).memory).toBeNull();
-    const other = await openWindow(s.store);
-    expect((await settled(other.data.conversations.outlook(s.id, { only: "current" }))).current.energy!.memory).toBeNull();
   });
 });
 
