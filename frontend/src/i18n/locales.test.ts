@@ -180,9 +180,9 @@ describe("an edition's own wording", () => {
     }
   });
 
-  // What the browser edition alone says: its own variants, and what its storage refuses.
+  // What the browser edition alone says: its own variants, its own block, and what its storage refuses.
   const own = (locale: object) => flatten(locale).filter(([key]) =>
-    key.endsWith(MARK) || /^errors\.(incomplete|valueTooLarge|tooLargeToKeep\..+|storageFull|storageBusy|conflict|schema|unavailable|windowClosed)$/.test(key));
+    key.endsWith(MARK) || key.startsWith("anna.") || /^errors\.(incomplete|valueTooLarge|tooLargeToKeep\..+|storageFull|storageBusy|conflict|schema|unavailable|windowClosed)$/.test(key));
 
   // This edition has no server of its own, no services, no keys and no prices in dollars.
   const elsewhere = {

@@ -9,6 +9,7 @@ import { ChatSidePanel } from "@/components/chat/ChatSidePanel";
 import { ChatStatusRow } from "@/components/chat/ChatStatusRow";
 import { useChatToast } from "@/components/chat/ChatToast";
 import { ConversationTitle } from "@/components/chat/ConversationTitle";
+import { EnergyLine } from "@/components/chat/EnergyLine";
 import { WayChip } from "@/components/chat/WayChip";
 import { WaySheet } from "@/components/chat/WaySheet";
 import { RpText } from "@/components/chat/RpText";
@@ -22,17 +23,21 @@ import { foundSpan } from "@/components/ui/Found";
 import { PageWait } from "@/components/ui/PageWait";
 import { Sheet } from "@/components/ui/Sheet";
 import { DataError, data, type AiSaved, type Asking, type TurnRequest } from "@/data";
+import { useI18n } from "@/i18n/I18nProvider";
 import { useT } from "@/i18n/useT";
 import { answering, sizeTold } from "@/lib/ai";
 import { backdropOf, plateAlpha, useDisplay } from "@/lib/display";
 import { beginSending, type MessageMode } from "@/lib/drafts";
 import { factsSent } from "@/lib/consolidation";
 import { closedWindowSpeaksOf, closeOpenAction, cutAtCeilingOf, describeCut, thoughtUnderCeilingOf, unansweredMarks, whyUnanswered } from "@/lib/cutShort";
+import { energyText } from "@/lib/energy";
+import { replyInAll } from "@/lib/energySaid";
 import { describeError, describeFailure, isUnanswered } from "@/lib/errors";
 import { memoryFailed } from "@/lib/memoryMark";
 import { TITLE_MAX } from "@/lib/oneLineText";
 import { personaPlayed } from "@/lib/persona";
 import { holdSizes, wantSizes } from "@/lib/portraitSizes";
+import { useCounting } from "@/lib/useCounting";
 import { useTurn, waitingLine, type Ended, type LiveText } from "@/lib/useTurn";
 import { hasKeyboard, newId, nothingFocused, smallPortrait } from "@/lib/utils";
 import { clsx } from "clsx";
@@ -66,6 +71,10 @@ type View = Span & { place: Place | null };
 const LIT_MS = 2_500;
 /** What a message shown is given above it: its top in sight, under the story's edge. */
 const ABOVE_FOUND = 16;
+
+/** How many times in a row what the next actions take is read again after a read that failed, and how long after. */
+const COUNTED_AGAIN = 3;
+const COUNTED_AGAIN_AFTER_MS = 3_000;
 
 /** Where the message being read stands against the top of the story: the share of its height above
  *  that top, or, its top below it (the story's start, a message the page was asked to show), how far
@@ -196,7 +205,7 @@ function StreamBubble({ text, base, character, arriving, thinking, since, onGrow
 }
 
 function ChatView({ id }: { id: string }) {
-  const t = useT();
+  const { t, locale } = useI18n();
   const navigate = useNavigate();
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -300,16 +309,31 @@ function ChatView({ id }: { id: string }) {
   // first shown, at each turn's end, and when the AI or the way changes. The last sent counts.
   const [glance, setGlance] = useState<Outlook["current"] | null>(null);
   const glanceAsked = useRef(0);
-  const readGlance = useCallback(() => {
+  const glanceFailed = useRef(0);
+  const readGlance = useCallback(function read() {
     const sent = ++glanceAsked.current;
     data.conversations.outlook(id, { only: "current" }).then(
-      (read) => {
-        if (sent === glanceAsked.current) setGlance(read.current);
+      (got) => {
+        glanceFailed.current = 0;
+        if (sent === glanceAsked.current) setGlance(got.current);
       },
-      // The chip keeps what it said, or the way's name: nothing to tell.
-      () => {},
+      // The chip keeps what it said, or the way's name: nothing to tell. But what each action takes comes with it
+      // where the edition says it, and is said before anything is asked for: it is read again.
+      () => {
+        if (!data.energy || ++glanceFailed.current > COUNTED_AGAIN) return;
+        setTimeout(() => {
+          if (sent === glanceAsked.current) read();
+        }, COUNTED_AGAIN_AFTER_MS);
+      },
     );
   }, [id]);
+  // No read follows a page that has gone.
+  useEffect(() => () => void (glanceAsked.current += 1), []);
+  // What each action of the conversation takes of the person's Energy, in an edition that says it; null until it does.
+  const energy = glance?.energy ?? null;
+  // A reply, whichever button asks for it, as the line under the box says it with nothing typed.
+  const replyCost = energy ? energyText(replyInAll(energy).likely, locale, t) : undefined;
+  const counting = useCounting(conversation === null || energy !== null);
   // The whole of it, every AI and every way, for the two sheets: read as either opens, kept until
   // the next turn ends.
   const [whole, setWhole] = useState<Outlook | null>(null);
@@ -329,6 +353,11 @@ function ChatView({ id }: { id: string }) {
     setWhole(null);
     readGlance();
   }, [readGlance]);
+  /** What the next actions read was changed by hand, here: what each takes, where the edition says it, is worked out
+   *  again. The chip's pair alone moves too little for an edition with nothing else to say of it. */
+  const promptChanged = useCallback(() => {
+    if (data.energy) outlookChanged();
+  }, [outlookChanged]);
   useEffect(() => {
     if (!data.connections) return;
     readAis();
@@ -407,6 +436,7 @@ function ChatView({ id }: { id: string }) {
         );
         if (now) {
           landed(now);
+          promptChanged();
           return false;
         }
       }
@@ -880,6 +910,7 @@ function ChatView({ id }: { id: string }) {
     changesByHand.current += 1;
     setMessages((prev) => prev.map((m) => (m.id === message.id ? updated : m)));
     swiped(message, updated);
+    promptChanged();
   }
 
   /** Other words for the newest reply take back a memory that read it. */
@@ -895,6 +926,7 @@ function ChatView({ id }: { id: string }) {
     const updated = await data.messages.update(message.id, { content, active_index: index });
     changesByHand.current += 1;
     setMessages((prev) => prev.map((m) => (m.id === message.id ? updated : m)));
+    promptChanged();
     if (answered && updated.content !== message.content) {
       toast(t("chat.message.editedAbove"), { label: t("chat.message.redoReply"), run: () => void ask({ mode: "regenerate" }) });
     }
@@ -913,6 +945,7 @@ function ChatView({ id }: { id: string }) {
     memoryTakenBack();
     // Whatever was being reported was about what has just gone.
     forget();
+    promptChanged();
   }
 
   // Each message's branch keeps its id, so that one asked for again after its answer was lost is the one made.
@@ -1267,7 +1300,11 @@ function ChatView({ id }: { id: string }) {
               <button
                 ref={panelButton}
                 autoFocus={panelByHand}
-                onClick={() => showPanel(true)}
+                onClick={() => {
+                  showPanel(true);
+                  // Its facts may have been changed on another device since this page counted them.
+                  promptChanged();
+                }}
                 className={clsx(headerSquare, "relative")}
                 aria-label={t("chat.header.memorySettingsAriaLabel")}
                 // Heard with the button: a button's name is its label alone, and its content is not read.
@@ -1338,6 +1375,8 @@ function ChatView({ id }: { id: string }) {
                   isLast={message.id === last?.id}
                   after={messages.length - 1 - placeOf.get(message.id)!}
                   busy={busy}
+                  counting={counting}
+                  replyCost={message.id === last?.id ? replyCost : undefined}
                   replyRef={message.id === last?.id ? replyButton : undefined}
                   onSwipe={(index) => write(() => swipe(message, index),
                     (now) => swiped(message, now.find((m) => m.id === message.id)))}
@@ -1395,7 +1434,7 @@ function ChatView({ id }: { id: string }) {
                   {!busy && !lost && !refused && liftable && (
                     <button
                       className="btn btn-ghost max-w-full shrink-0 whitespace-normal !py-1.5 text-xs"
-                      disabled={lifting}
+                      disabled={lifting || counting}
                       onClick={() => void liftAndRetry(liftable, retry)}
                     >
                       {lifting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
@@ -1404,7 +1443,7 @@ function ChatView({ id }: { id: string }) {
                   )}
                   {/* Under a ceiling typed by hand that still holds, Retry would fail the same way. */}
                   {!busy && !lost && !refused && !liftable && (
-                    <button className="btn btn-ghost max-w-full shrink-0 whitespace-normal !py-1.5 text-xs" disabled={lifting} onClick={retry}>
+                    <button className="btn btn-ghost max-w-full shrink-0 whitespace-normal !py-1.5 text-xs" disabled={lifting || counting} onClick={retry}>
                       {t(tooLong ? "chat.truncated.button" : "chat.errors.retryButton")}
                     </button>
                   )}
@@ -1416,7 +1455,7 @@ function ChatView({ id }: { id: string }) {
                   className="chat-surface mx-1 my-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-ink-700 px-4 py-3"
                 >
                   <p role="status" className="min-w-0 flex-[1_1_12rem] text-sm text-parchment-dim">{describeFailure(failure, t)}</p>
-                  <button className="btn btn-ghost max-w-full shrink-0 whitespace-normal !py-1.5 text-xs" onClick={retry}>
+                  <button className="btn btn-ghost max-w-full shrink-0 whitespace-normal !py-1.5 text-xs" disabled={counting} onClick={retry}>
                     {t("chat.branchEnd.ask")}
                   </button>
                 </div>
@@ -1459,12 +1498,13 @@ function ChatView({ id }: { id: string }) {
           onStop={stop}
           stopping={stopping}
           busy={busy && !lost}
+          counting={counting}
           characterName={character.name}
           stopRef={stopButton}
           say={toast}
           onPenned={() => setCostUnsaid((n) => n + 1)}
           above={<>{toastNode}{lostLine}</>}
-          status={
+          status={(typed) => (
             // On a touch screen the chips take the place of the keyboard's sentence. It steps aside while
             // the line over the input is said, where there is no room for both and a line of the story.
             <ChatStatusRow keyboardHint={hasKeyboard() ? t("chat.input.hintDefault") : null} hintAside={Boolean(truncatedLine) && hintAside}>
@@ -1479,8 +1519,9 @@ function ChatView({ id }: { id: string }) {
                 capacityTold={answeringAi ? sizeTold(answeringAi) : data.connections !== undefined}
                 onOpen={openWaySheet}
               />
+              {data.energy && <EnergyLine ahead={energy} text={typed} />}
             </ChatStatusRow>
-          }
+          )}
         />
       </div>
 
@@ -1496,6 +1537,9 @@ function ChatView({ id }: { id: string }) {
           storyCuts={storyCuts}
           spent={spent}
           costUnsaid={costUnsaid}
+          energy={data.energy && energy}
+          counting={counting}
+          onPromptChange={promptChanged}
           sentFacts={sentFacts}
           takeFocus={panelByHand}
           onClose={() => showPanel(false)}

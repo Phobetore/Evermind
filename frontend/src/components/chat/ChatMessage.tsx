@@ -30,6 +30,8 @@ export function ChatMessage({
   isLast,
   after,
   busy,
+  counting = false,
+  replyCost,
   replyRef,
   onSwipe,
   onRegenerate,
@@ -51,6 +53,11 @@ export function ChatMessage({
   /** How many messages of the story follow it: what Delete from here takes with it. */
   after: number;
   busy: boolean;
+  /** What a reply takes is still being worked out: nothing here asks for one meanwhile. */
+  counting?: boolean;
+  /** What a reply takes of the person's Energy, where the edition says it: part of the name of each button that asks
+   *  for one. */
+  replyCost?: string;
   /** Its Regenerate button, for the focus to come back to once a reply is written. */
   replyRef?: React.Ref<HTMLButtonElement>;
   /** False when the server did not take the change. */
@@ -112,6 +119,8 @@ export function ChatMessage({
   const avatarSrc = isUser ? persona?.avatar_url : smallPortrait(character);
   const variants = message.variants;
   const canSwipe = !isUser && variants.length > 1;
+  // From the last version the next one is a new reply, where the arrow may ask for it.
+  const pastTheLast = message.active_index === variants.length - 1;
   const interrupted = isCutShort(message);
   // Stopped because it was repeating itself: what came before the repeat is kept, with its first time.
   const stopped = isCutForRepeat(message);
@@ -159,6 +168,7 @@ export function ChatMessage({
     letEvermindRetry: t("chat.unreplied.letEvermindRetry"),
   };
   const offered = cut ? cut.actions.filter((action) => helps[action] !== undefined) : [];
+  const costing = (name: string) => (replyCost ? `${name} · ${replyCost}` : name);
 
   async function help(action: CutAction) {
     // Each but lifting a ceiling asks for a reply.
@@ -286,13 +296,13 @@ export function ChatMessage({
               <div className="flex flex-wrap items-center justify-end gap-0.5 pointer-coarse:gap-0">
                 {/* On a message of the person's, the reply it is waiting for. Never on a greeting: it answers nothing. */}
                 {!message.meta?.greeting && (
-                  <IconButton ref={replyRef} title={t("chat.message.regenerateTitle")} onClick={regenerate}>
+                  <IconButton ref={replyRef} title={costing(t("chat.message.regenerateTitle"))} onClick={regenerate} disabled={counting}>
                     <RefreshCcw className="h-3.5 w-3.5" />
                   </IconButton>
                 )}
                 {/* Not under a reply that repeats itself, or was stopped for it: it is written again. */}
                 {!isUser && !stopped && !repeats && (
-                  <IconButton title={t("chat.message.continueTitle")} onClick={carryOn}>
+                  <IconButton title={costing(t("chat.message.continueTitle"))} onClick={carryOn} disabled={counting}>
                     <StepForward className="h-3.5 w-3.5" />
                   </IconButton>
                 )}
@@ -396,7 +406,7 @@ export function ChatMessage({
                     type="button"
                     // There too, a word wider than the whole button is broken rather than run out of it.
                     className="btn btn-ghost max-w-full whitespace-normal !py-1.5 text-xs @max-[240px]/column:!px-[8px] @max-[240px]/column:[overflow-wrap:anywhere]"
-                    disabled={helping !== null}
+                    disabled={helping !== null || counting}
                     onClick={() => void help(action)}
                   >
                     {helping === action && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
@@ -428,7 +438,7 @@ export function ChatMessage({
             <button
               ref={next}
               className="rounded p-1.5 transition-colors hover:text-parchment disabled:opacity-30 md:p-0.5 pointer-coarse:p-3.5 md:pointer-coarse:p-3.5"
-              disabled={busy || (message.active_index === variants.length - 1 && (!isLast || Boolean(message.meta?.greeting)))}
+              disabled={busy || (pastTheLast && (!isLast || counting || Boolean(message.meta?.greeting)))}
               onClick={() => {
                 if (at() < variants.length - 1) void swipe(at() + 1);
                 // A new reply only from the last version the server holds (the button is disabled
@@ -436,7 +446,7 @@ export function ChatMessage({
                 // answered is on its way to: that press would cost a reply nobody saw coming.
                 else if (asked.current === null) onRegenerate();
               }}
-              aria-label={t("chat.message.nextVariantAriaLabel")}
+              aria-label={pastTheLast ? costing(t("chat.message.nextVariantAriaLabel")) : t("chat.message.nextVariantAriaLabel")}
             >
               <ChevronRight className="h-4 w-4" />
             </button>

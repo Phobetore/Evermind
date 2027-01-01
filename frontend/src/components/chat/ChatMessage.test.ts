@@ -14,10 +14,14 @@ const START = "*Elle pose la lettre sur la table.* Vous voulez savoir ce qui s'e
 // Words that repeat themselves up to a ceiling, as a model that loops writes them.
 const LOOPING = `${START} ${"Elle nous a appelés. Elle nous a aidés. ".repeat(50).trim()}`;
 
-/** A reply as the page draws it: the last one unless `isLast` says otherwise, nothing being written. */
-function drawn(content: string, meta: Record<string, unknown>, isLast = true) {
+/** A reply as the page draws it: the last one unless `isLast` says otherwise, nothing being written. `versions`: of
+ *  which it shows the one of this index. */
+function drawn(
+  content: string, meta: Record<string, unknown>, isLast = true,
+  { versions = [content], shown = 0, ...props }: { versions?: string[]; shown?: number; replyCost?: string; counting?: boolean } = {},
+) {
   const message: Message = {
-    id: "m1", conversation_id: "v1", role: "assistant", content, variants: [content], active_index: 0, position: 2,
+    id: "m1", conversation_id: "v1", role: "assistant", content, variants: versions, active_index: shown, position: 2,
     meta, created_at: "",
   };
   const nothing = async () => true;
@@ -26,7 +30,7 @@ function drawn(content: string, meta: Record<string, unknown>, isLast = true) {
     children: createElement(ConfirmProvider, null, createElement(ChatMessage, {
       message, character, persona: null, isLast, after: isLast ? 0 : 1, busy: false,
       onSwipe: () => {}, onRegenerate: () => {}, onContinue: () => {}, onEdit: nothing, onDeleteFrom: nothing,
-      onBranch: nothing,
+      onBranch: nothing, ...props,
     })),
   })));
 }
@@ -87,4 +91,35 @@ test("a reply stopped for repeating itself in the middle of an action shows it c
   const html = drawn("*Elle nous a appelés", STOPPED);
   expect(html).not.toMatch(/>\*Elle/);
   expect(html).toContain("<em>Elle nous a appelés</em>");
+});
+
+/** The buttons of a message, by their names. */
+const named = (html: string) => new Map([...html.matchAll(/<button[^>]*>/g)].map(([tag]) =>
+  [tag.match(/(?:title|aria-label)="([^"]*)"/)?.[1] ?? "", / disabled=""/.test(tag)] as const));
+
+test("each button that asks for a reply names what it takes, and no other does", () => {
+  const two = { versions: [START, "Another."], replyCost: "0.13 Energy" };
+  const last = named(drawn("Another.", {}, true, { ...two, shown: 1 }));
+  expect([...last.keys()].filter((name) => name.includes("0.13 Energy"))).toEqual([
+    `${say("chat.message.regenerateTitle")} · 0.13 Energy`, `${say("chat.message.continueTitle")} · 0.13 Energy`,
+    `${say("chat.message.nextVariantAriaLabel")} · 0.13 Energy`,
+  ]);
+  // The arrow only shows a version there is already.
+  expect(named(drawn(START, {}, true, two)).has(say("chat.message.nextVariantAriaLabel"))).toBe(true);
+});
+
+test("where no cost is given, each keeps the name it has", () => {
+  const names = [...named(drawn("Another.", {}, true, { versions: [START, "Another."], shown: 1 })).keys()];
+  for (const key of ["regenerateTitle", "continueTitle", "nextVariantAriaLabel"]) expect(names).toContain(say(`chat.message.${key}`));
+  expect(names.join()).not.toContain("·");
+});
+
+test("what asks for a reply waits while what it takes is worked out, and the rest does not", () => {
+  const held = named(drawn(START, AT_CEILING, true, { versions: [START, "Another."], counting: true }));
+  expect(held.get(say("chat.message.regenerateTitle"))).toBe(true);
+  expect(held.get(say("chat.message.continueTitle"))).toBe(true);
+  expect(held.get(say("chat.message.editTitle"))).toBe(false);
+  expect(held.get(say("chat.message.nextVariantAriaLabel"))).toBe(false);
+  expect(drawn(START, AT_CEILING, true, { counting: true })).toMatch(/data-cut-actions[^>]*><button[^>]* disabled=""/);
+  expect(named(drawn("Another.", {}, true, { versions: [START, "Another."], shown: 1, counting: true })).get(say("chat.message.nextVariantAriaLabel"))).toBe(true);
 });

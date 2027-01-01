@@ -9,12 +9,15 @@ import fr from "./locales/fr.json";
 const keysOf = (words: object, prefix = ""): string[] =>
   Object.entries(words).flatMap(([key, value]) => (typeof value === "object" ? keysOf(value, `${prefix}${key}.`) : [`${prefix}${key}`]));
 const LANGUAGES = { en, fr, de, es };
+/** Said by the browser edition alone: its own wording of a common sentence, and the block of what it alone has to say. */
+const isOwn = (key: string) => key.endsWith("@anna") || key.startsWith("anna.");
 
 test("a language file without the browser edition's own wording keeps every other sentence as it is", () => {
   for (const [locale, words] of Object.entries(LANGUAGES)) {
     const all = keysOf(words);
     expect(all.filter((key) => key.endsWith("@anna")).length, locale).toBeGreaterThan(40);
-    expect(keysOf(withoutAnnaWords(words)), locale).toEqual(all.filter((key) => !key.endsWith("@anna")));
+    expect(all.filter((key) => key.startsWith("anna.")).length, locale).toBeGreaterThan(10);
+    expect(keysOf(withoutAnnaWords(words)), locale).toEqual(all.filter((key) => !isOwn(key)));
     expect(withoutAnnaWords(words).spending.title, locale).toBe(words.spending.title);
   }
 });
@@ -33,7 +36,7 @@ function built(anna: boolean, id: string, code: string): string {
 test("the self-hosted build reads its language files without them, and the browser edition's reads them whole", () => {
   const file = "/repo/frontend/src/i18n/locales/fr.json";
   const code = JSON.stringify(fr);
-  expect(keysOf(JSON.parse(built(false, file, code))).some((key) => key.endsWith("@anna"))).toBe(false);
+  expect(keysOf(JSON.parse(built(false, file, code))).some(isOwn)).toBe(false);
   expect(built(true, file, code)).toBe(code);
   // Another file is no language file.
   const other = JSON.stringify({ "said@anna": "kept" });

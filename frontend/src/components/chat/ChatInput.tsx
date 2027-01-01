@@ -66,6 +66,7 @@ export function ChatInput({
   onStop,
   stopping,
   busy,
+  counting = false,
   characterName,
   stopRef,
   say,
@@ -82,6 +83,8 @@ export function ChatInput({
   /** A stop has been asked and the reply has not ended yet. */
   stopping: boolean;
   busy: boolean;
+  /** What a reply and the pen take is still being worked out: neither is asked for meanwhile. */
+  counting?: boolean;
   characterName: string;
   stopRef?: React.Ref<HTMLButtonElement>;
   /** Says something in passing, over the box: a draft come back, the pen failing. */
@@ -90,8 +93,8 @@ export function ChatInput({
   onPenned?: () => void;
   /** Lines the conversation shows over the box, out of the story that scrolls. */
   above?: React.ReactNode;
-  /** The line under the box. */
-  status: React.ReactNode;
+  /** The line under the box, given what is typed in it. */
+  status: (typed: string) => React.ReactNode;
 }) {
   const t = useT();
   // The page is keyed by conversation: the unsent draft is read once, as the input appears.
@@ -242,7 +245,7 @@ export function ChatInput({
 
   async function submit() {
     const content = value.trim();
-    if (!content || busy || sending) return;
+    if (!content || busy || sending || counting) return;
     // The reply about to be asked for reports its own silence, in the conversation: one notice at a time.
     setSilent(false);
     setFolded(false);
@@ -255,7 +258,7 @@ export function ChatInput({
   }
 
   async function ghostwrite() {
-    if (busy || sending || ghostwriting) return;
+    if (busy || sending || ghostwriting || counting) return;
     setGhostwriting(true);
     setAdvice(null);
     setSilent(false);
@@ -339,7 +342,7 @@ export function ChatInput({
               ref.current?.focus();
               void ghostwrite();
             }}
-            disabled={busy || sending || ghostwriting}
+            disabled={busy || sending || ghostwriting || counting}
           >
             <PenLine className="size-[18px] shrink-0" />
             <span className={wording}>{t("chat.input.penLabel")}</span>
@@ -358,7 +361,7 @@ export function ChatInput({
         <button
           className={clsx(square, "@max-[18rem]:hidden")}
           onClick={ghostwrite}
-          disabled={busy || sending || ghostwriting}
+          disabled={busy || sending || ghostwriting || counting}
           title={t("chat.input.ghostwriteTitle")}
         >
           {ghostwriting ? (
@@ -421,7 +424,7 @@ export function ChatInput({
           <button
             className="btn btn-primary size-[44px] min-h-0 shrink-0 !rounded-2xl !p-0 sm:size-[48px] @max-[240px]:ml-auto"
             onClick={submit}
-            disabled={!value.trim() || sending}
+            disabled={!value.trim() || sending || counting}
             title={t("chat.input.sendTitle")}
           >
             {/* Waking on wifi can take a few seconds, and the message waits here for the server. */}
@@ -433,7 +436,7 @@ export function ChatInput({
       <p data-input-hint className="mx-auto mt-1.5 max-w-3xl text-center text-[0.7rem] text-mist-dim empty:hidden">
         {advice}
       </p>
-      {status}
+      {status(value)}
     </div>
   );
 }

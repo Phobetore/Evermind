@@ -7,14 +7,15 @@ import { LoadFailure } from "@/components/ui/LoadFailure";
 import { PlainText } from "@/components/ui/PlainText";
 import { data, DataError } from "@/data";
 import { fold, speakingName } from "@/engine";
-import { useT } from "@/i18n/useT";
+import { useI18n } from "@/i18n/I18nProvider";
 import { describeConsolidation, describeExtraction, inListOrder } from "@/lib/consolidation";
 import { backdropOf, useDisplay } from "@/lib/display";
+import { energyNumber, energyText } from "@/lib/energy";
 import { describeError, describeFailure, isUnanswered } from "@/lib/errors";
 import { nameRead } from "@/lib/persona";
 import { usePlaceholderRoom } from "@/lib/placeholderRoom";
 import { cardText, isolated, smallPortrait } from "@/lib/utils";
-import type { Backdrop, Conversation, Memory, Persona, SpentTotal } from "@/types";
+import type { Backdrop, Conversation, EnergyAhead, Memory, Persona, SpentTotal } from "@/types";
 import { clsx } from "clsx";
 import { BrainCircuit, Image as ImageIcon, Layers, Loader2, Megaphone, Pin, Plus, RotateCcw, SlidersHorizontal, Type, X } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type SetStateAction } from "react";
@@ -42,6 +43,9 @@ export function ChatSidePanel({
   storyCuts = 0,
   spent = null,
   costUnsaid = 0,
+  energy,
+  counting = false,
+  onPromptChange,
   sentFacts = null,
   takeFocus = false,
   onClose,
@@ -70,6 +74,13 @@ export function ChatSidePanel({
   spent?: SpentTotal | null;
   /** Changes at each end of a turn that did not say it: the line is read again. */
   costUnsaid?: number;
+  /** What each action of the conversation takes of the person's Energy; null until it is known, absent from an
+   *  edition that says nothing of it. */
+  energy?: EnergyAhead | null;
+  /** That is still being worked out: nothing here asks a model meanwhile. */
+  counting?: boolean;
+  /** What the next actions read was changed here: the facts, the summary or the directive. */
+  onPromptChange?: () => void;
   /** The facts the last reply was sent with, by their ids; null when it does not say. */
   sentFacts?: readonly string[] | null;
   /** Opened by hand: the focus starts on its close button. */
@@ -81,7 +92,7 @@ export function ChatSidePanel({
   /** Closes the panel and opens the card in short, whose header button a screen under 320px hides. */
   onShowCard: () => void;
 }) {
-  const t = useT();
+  const { t, locale } = useI18n();
   const character = conversation.character!;
   // null unless typing: the box shows what the conversation holds. `over` is what it was typed over.
   const [summaryDraft, setSummaryDraft] = useState<{ text: string; over: string } | null>(null);
@@ -100,6 +111,7 @@ export function ChatSidePanel({
   const setMemories = (change: SetStateAction<Memory[]>) => {
     listed.current++;
     setFacts(change);
+    onPromptChange?.();
   };
   const setForgotten = (change: SetStateAction<Memory[]>) => {
     listed.current++;
@@ -380,6 +392,9 @@ export function ChatSidePanel({
         describeFailure({ kind: failed.kind, message: failed.error, reason: failed.reason, resource: "memory" }, t)
       : null);
 
+  // What asking again for what failed takes, as its button may be far under the line of the other two.
+  const again = energy && (failedCondense ? energy.condense : energy.remember);
+
   const fail = (where: Where, text: string | null) =>
     setErrors((prev) => ({ ...prev, [where]: text ?? undefined }));
 
@@ -395,6 +410,7 @@ export function ChatSidePanel({
         return;
       }
       write({ author_note: value });
+      onPromptChange?.();
     }
     setDirectiveDraft(null);
   }
@@ -626,6 +642,7 @@ export function ChatSidePanel({
       return;
     }
     write({ summary });
+    onPromptChange?.();
     setSummaryDraft(null);
     // An emptied summary keeps nothing of theirs: what stays of their words is said under it.
     setNote(t(summary.trim() ? "chat.panel.summary.saved" : "chat.panel.summary.cleared"));
@@ -942,7 +959,7 @@ export function ChatSidePanel({
             <button
               className="btn btn-ghost !px-2 !py-1 text-xs"
               onClick={consolidateMemory}
-              disabled={condensing || remembering}
+              disabled={condensing || remembering || counting}
               title={t("chat.panel.facts.consolidateTitle")}
             >
               {condensing ? (
@@ -955,7 +972,7 @@ export function ChatSidePanel({
             <button
               className="btn btn-ghost !px-2 !py-1 text-xs"
               onClick={memorizeNow}
-              disabled={remembering || condensing}
+              disabled={remembering || condensing || counting}
               title={t("chat.panel.facts.extractTitle")}
             >
               {remembering ? (
@@ -967,6 +984,16 @@ export function ChatSidePanel({
             </button>
           </div>
         </div>
+        {/* Nothing to read, or too few facts: the button asks nothing of a model, and takes nothing. */}
+        {energy !== undefined && (
+          <p data-cost className="mb-2 text-xs leading-snug text-mist [overflow-wrap:anywhere]">
+            {energy
+              ? t("anna.cost.panel", {
+                  remember: energyNumber(energy.remember?.likely ?? 0, locale), condense: energyNumber(energy.condense?.likely ?? 0, locale),
+                })
+              : t("anna.cost.counting")}
+          </p>
+        )}
         <p className="mb-2 text-xs leading-relaxed text-mist-dim">
           {t("chat.panel.facts.description")}
         </p>
@@ -1271,14 +1298,21 @@ export function ChatSidePanel({
         {memoryError && <p className="mt-1.5 break-words text-xs text-blood">{memoryError}</p>}
         {/* What failed on its own is offered again here, where it is told, not only by Remember above. */}
         {!errors.memory && failed && (
-          <button
-            className="btn btn-ghost mt-1.5 !px-2 !py-1 text-xs"
-            onClick={failedCondense ? consolidateMemory : memorizeNow}
-            disabled={remembering || condensing}
-          >
-            {(failedCondense ? condensing : remembering) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5" />}
-            {t("memoryMark.retry")}
-          </button>
+          <>
+            {energy && (
+              <p data-cost className="mt-1.5 text-xs leading-snug text-mist [overflow-wrap:anywhere]">
+                {t("anna.cost.one", { amount: energyText(again?.likely ?? 0, locale, t) })}
+              </p>
+            )}
+            <button
+              className="btn btn-ghost mt-1.5 !px-2 !py-1 text-xs"
+              onClick={failedCondense ? consolidateMemory : memorizeNow}
+              disabled={remembering || condensing || counting}
+            >
+              {(failedCondense ? condensing : remembering) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5" />}
+              {t("memoryMark.retry")}
+            </button>
+          </>
         )}
         {memoryNote && <p className="mt-1.5 break-words text-xs text-moss">{memoryNote}</p>}
         {/* Under the memory, whose passes are part of it. Never "free" nor "$0": absent then. */}

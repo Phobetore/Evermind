@@ -14,18 +14,20 @@ import { useConfirm } from "@/components/ui/Confirm";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { LoadFailure } from "@/components/ui/LoadFailure";
 import { data, type DataSource } from "@/data";
+import { useI18n } from "@/i18n/I18nProvider";
 import { useT } from "@/i18n/useT";
+import { energyText } from "@/lib/energy";
 import { describeError } from "@/lib/errors";
 import { usePlaceholderRoom } from "@/lib/placeholderRoom";
 import { isNewer, latestRelease, type Release } from "@/lib/releases";
 import { offeredWay } from "@/lib/ways";
-import type { Ai, Installation, Settings, Ways } from "@/types";
+import type { Ai, Energy, Installation, Settings, Ways } from "@/types";
 import { Cable, ChevronRight, Loader2, LogOut, Plus, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 
 export function SettingsPage() {
-  const t = useT();
+  const { t, locale } = useI18n();
   const { status: accessStatus } = useAccess();
   const [ais, setAis] = useState<Ai[] | null>(null);
   // Read with the AIs: each line's estimate weighs the way offered to new conversations. Read in
@@ -52,6 +54,12 @@ export function SettingsPage() {
   }, []);
 
   useEffect(load, [load]);
+
+  // What each update of the automatic memory takes of the person's Energy, in an edition that says it.
+  const [update, setUpdate] = useState<Energy | null>(null);
+  useEffect(() => {
+    data.energy?.update().then(setUpdate, () => {});
+  }, []);
 
   // The page scrolls inside <main>, and the line is at the top of it.
   useEffect(() => {
@@ -208,7 +216,7 @@ export function SettingsPage() {
             <span>
               {t("settings.autoMemoryHint.before")}{" "}
               <em>{t("settings.autoMemoryHint.emphasis")}</em>{" "}
-              {t("settings.autoMemoryHint.after")}
+              {t("settings.autoMemoryHint.after", { amount: update ? energyText(update.likely, locale, t) : "…" })}
             </span>
           </label>
         </section>

@@ -21,8 +21,14 @@ const every = constant("MAINTENANCE_EVERY") - constant("HOLD_BACK") / 2;
 const about = { en: "about every", fr: "environ toutes les", de: "etwa alle", es: "aproximadamente cada" };
 
 describe.each([["en", en], ["fr", fr], ["de", de], ["es", es]] as const)("in %s", (name, locale) => {
-  it("the automatic memory's sentence gives the server's count of replies between two summaries", () => {
-    expect(locale.settings.autoMemoryHint.after).toMatch(new RegExp(`(^|\\s)${about[name]} ${every}\\s`));
-    expect(locale.settings.autoMemoryHint.after).not.toContain("~");
+  // The browser edition's memory keeps to the same cadence, in its own wording.
+  it.each(["after", "after@anna"] as const)("the automatic memory's sentence gives the server's count of replies between two summaries (%s)", (key) => {
+    expect(locale.settings.autoMemoryHint[key]).toMatch(new RegExp(`(^|\\s)${about[name]} ${every}\\s`));
+    expect(locale.settings.autoMemoryHint[key]).not.toContain("~");
+  });
+
+  it("the browser edition's says what each update takes, and the common one nothing of it", () => {
+    expect(locale.settings.autoMemoryHint["after@anna"]).toContain("{amount}");
+    expect(locale.settings.autoMemoryHint.after).not.toContain("{amount}");
   });
 });
