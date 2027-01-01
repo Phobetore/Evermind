@@ -38,6 +38,7 @@ import { TITLE_MAX } from "@/lib/oneLineText";
 import { personaPlayed } from "@/lib/persona";
 import { holdSizes, wantSizes } from "@/lib/portraitSizes";
 import { useCounting } from "@/lib/useCounting";
+import { useEnergyAsk } from "@/lib/useEnergyAsk";
 import { useTurn, waitingLine, type Ended, type LiveText } from "@/lib/useTurn";
 import { hasKeyboard, newId, nothingFocused, smallPortrait } from "@/lib/utils";
 import { clsx } from "clsx";
@@ -334,6 +335,7 @@ function ChatView({ id }: { id: string }) {
   // A reply, whichever button asks for it, as the line under the box says it with nothing typed.
   const replyCost = energy ? energyText(replyInAll(energy).likely, locale, t) : undefined;
   const counting = useCounting(conversation === null || energy !== null);
+  const agreed = useEnergyAsk();
   // The whole of it, every AI and every way, for the two sheets: read as either opens, kept until
   // the next turn ends.
   const [whole, setWhole] = useState<Outlook | null>(null);
@@ -874,6 +876,13 @@ function ChatView({ id }: { id: string }) {
     return () => watch.disconnect();
   }, [storyNode, sentenceNode]);
 
+  /** A reply asked for with no message of the person's: written again, or gone on with. In an edition that says what it
+   *  takes of their Energy, once they agree to it; in the other, at once. */
+  async function askAgain(mode: "regenerate" | "continue") {
+    if (data.energy && !(await agreed(energy && replyInAll(energy)))) return;
+    await ask({ mode });
+  }
+
   /** Settles at the server's answer or at patience's end; either way the page then finds out how things stand. */
   function ask(request: Omit<TurnRequest, "conversation_id">) {
     keepFocus.current = true;
@@ -902,7 +911,7 @@ function ChatView({ id }: { id: string }) {
 
   /** The reply that failed, asked for again: a message that did not go is sent again with Send. */
   function retry() {
-    return ask({ mode: outcome?.mode === "continue" ? "continue" : "regenerate" });
+    return askAgain(outcome?.mode === "continue" ? "continue" : "regenerate");
   }
 
   async function swipe(message: Message, index: number) {
@@ -928,7 +937,7 @@ function ChatView({ id }: { id: string }) {
     setMessages((prev) => prev.map((m) => (m.id === message.id ? updated : m)));
     promptChanged();
     if (answered && updated.content !== message.content) {
-      toast(t("chat.message.editedAbove"), { label: t("chat.message.redoReply"), run: () => void ask({ mode: "regenerate" }) });
+      toast(t("chat.message.editedAbove"), { label: t("chat.message.redoReply"), run: () => void askAgain("regenerate") });
     }
   }
 
@@ -1380,8 +1389,8 @@ function ChatView({ id }: { id: string }) {
                   replyRef={message.id === last?.id ? replyButton : undefined}
                   onSwipe={(index) => write(() => swipe(message, index),
                     (now) => swiped(message, now.find((m) => m.id === message.id)))}
-                  onRegenerate={() => ask({ mode: "regenerate" })}
-                  onContinue={() => ask({ mode: "continue" })}
+                  onRegenerate={() => askAgain("regenerate")}
+                  onContinue={() => askAgain("continue")}
                   onEdit={(content, index) => write(() => edit(message, content, index))}
                   onDeleteFrom={() => write(() => deleteFrom(message), (now) => {
                     if (!now.some((m) => m.id === message.id)) cut();
@@ -1499,6 +1508,7 @@ function ChatView({ id }: { id: string }) {
           stopping={stopping}
           busy={busy && !lost}
           counting={counting}
+          agree={data.energy && ((to, typed) => agreed(energy && (to === "pen" ? energy.pen : replyInAll(energy, typed))))}
           characterName={character.name}
           stopRef={stopButton}
           say={toast}
@@ -1539,6 +1549,7 @@ function ChatView({ id }: { id: string }) {
           costUnsaid={costUnsaid}
           energy={data.energy && energy}
           counting={counting}
+          agree={data.energy && agreed}
           onPromptChange={promptChanged}
           sentFacts={sentFacts}
           takeFocus={panelByHand}

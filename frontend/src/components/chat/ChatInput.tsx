@@ -67,6 +67,7 @@ export function ChatInput({
   stopping,
   busy,
   counting = false,
+  agree,
   characterName,
   stopRef,
   say,
@@ -85,6 +86,9 @@ export function ChatInput({
   busy: boolean;
   /** What a reply and the pen take is still being worked out: neither is asked for meanwhile. */
   counting?: boolean;
+  /** Whether the person agrees to what this takes of their Energy, asked before anything is, with what they typed. Absent,
+   *  nothing is asked. */
+  agree?: (to: "reply" | "pen", typed: string) => Promise<boolean>;
   characterName: string;
   stopRef?: React.Ref<HTMLButtonElement>;
   /** Says something in passing, over the box: a draft come back, the pen failing. */
@@ -246,6 +250,8 @@ export function ChatInput({
   async function submit() {
     const content = value.trim();
     if (!content || busy || sending || counting) return;
+    // After a no, the message is in its box as it was.
+    if (agree && !(await agree("reply", content))) return;
     // The reply about to be asked for reports its own silence, in the conversation: one notice at a time.
     setSilent(false);
     setFolded(false);
@@ -259,6 +265,7 @@ export function ChatInput({
 
   async function ghostwrite() {
     if (busy || sending || ghostwriting || counting) return;
+    if (agree && !(await agree("pen", value))) return;
     setGhostwriting(true);
     setAdvice(null);
     setSilent(false);

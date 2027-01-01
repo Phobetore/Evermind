@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { misfits, t } from "../e2e/fixtures";
-import { answer, conversationWith, makeConversation, open, openPanel, scriptModel, send, slowLink, speaks } from "./fixtures";
+import { answer, conversationWith, listing, makeConversation, open, openPanel, scriptModel, seed, send, slowLink, speaks } from "./fixtures";
 
 /** What each action takes of the person's Energy, said before it can be asked for. The stand-in of the platform lists
  *  our model at what it took on 27 December 2026, unless a test says otherwise. */
@@ -98,6 +98,122 @@ test("the settings say what each update of the automatic memory takes, where it 
     .toContainText(new RegExp(`about every 6 replies\\. Each update takes about ${AMOUNT}\u00a0Energy, announced under the message box`));
 });
 
+/** How many calls the host was sent, of every kind. */
+const asked = (page: Page) => page.evaluate(() => {
+  const { store } = window.evermindFake!;
+  store.pull();
+  return store.model.runs.length + store.model.completions.length + store.model.streams.length;
+});
+/** A list at which any action takes more than the 20 Energy the person is asked about first. */
+const DEAR = { read: 60_000, written: 120_000, left: 983.42 };
+const question = (page: Page) => page.getByRole("alertdialog", { name: /^Use about [\d,]+ Energy\?$/ });
+
+test.describe("an action foreseen over 20 Energy", () => {
+  const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
+  /** A message of the story as `fields` change it. */
+  const withLast = (page: Page, id: string, fields: Record<string, unknown>) => seed(page, async ({ story }, { id, fields }) => {
+    const message = { id: crypto.randomUUID().replace(/-/g, ""), role: "assistant", variants: ["Under the mat."], active_index: 0, meta: {}, created_at: new Date().toISOString().slice(0, 19) + "+00:00", ...fields };
+    await story.append(id, message as never, message.id);
+  }, { id, fields });
+  const talk = async (page: Page, last: Record<string, unknown> | null = {}) => {
+    const convo = await conversationWith(page, ["Where is the key?"]);
+    if (last) await withLast(page, convo.id, last);
+    return convo.id;
+  };
+  const chat = async (page: Page, last?: Record<string, unknown> | null) => {
+    await open(page, `/chat/${await talk(page, last)}`);
+    await expect(line(page)).toContainText("reply");
+  };
+
+  // One gesture a line, each what a person does to ask a model for something.
+  const gestures: [string, (page: Page) => Promise<void>, (page: Page) => Promise<void>][] = [
+    ["a message sent", chat, async (page) => {
+      await page.locator("textarea").first().fill("And the door?");
+      await sendButton(page).click();
+    }],
+    ["a reply written again", chat, (page) => reply(page).getByTitle(/^Regenerate · /).click()],
+    ["a reply gone on with", chat, (page) => reply(page).getByTitle(/^Continue the reply · /).click()],
+    ["the arrow past the last version", (page) => chat(page, { variants: ["Under the mat.", "On the shelf."], active_index: 1 }),
+      (page) => reply(page).getByRole("button", { name: /^Next variant or regenerate · / }).click()],
+    ["a reply that failed asked for again", (page) => chat(page, { role: "user", variants: ["And now?"], meta: { unanswered: { kind: "model_error", message: "" } } }),
+      (page) => button(page, "Retry").click()],
+    ["a reply cut at its length asked for again", (page) => chat(page, { meta: { ceiling: { 0: 1024 }, cut: { 0: { mode: "auto", length: "medium", thought: true } } } }),
+      (page) => page.locator("[data-cut-actions]").getByRole("button").last().click()],
+    ["a reply redone under a message changed", chat, async (page) => {
+      const message = page.locator("[data-message-id]").nth(1);
+      await message.getByTitle("Edit").click();
+      await message.locator("textarea").fill("Where is the other key?");
+      await message.getByRole("button", { name: "Save" }).click();
+      await button(page, "Redo the reply").click();
+    }],
+    ["the pen", chat, (page) => pen(page).click()],
+    ["Remember", chat, async (page) => {
+      await openPanel(page);
+      await button(page, "Remember").click();
+    }],
+    ["Condense", async (page) => {
+      const id = await talk(page);
+      await seed(page, async ({ data, story }, id) => {
+        const { store, change } = window.evermindFake!;
+        for (const facts of [Array.from({ length: 9 }, (_, i) => ({ content: `Fact ${i}.` })), [], []]) {
+          await change(() => store.model.queue("complete", { pieces: [JSON.stringify({ facts, summary: "So far." })] }));
+          await data.memories.extract(id);
+          for (const role of ["user", "assistant"]) {
+            const message = { id: crypto.randomUUID().replace(/-/g, ""), role, variants: ["And then?"], active_index: 0, meta: {}, created_at: new Date().toISOString().slice(0, 19) + "+00:00" };
+            await story.append(id, message as never, message.id);
+          }
+        }
+        await change(() => void store.model.completions.splice(0));
+      }, id);
+      await open(page, `/chat/${id}`);
+    }, async (page) => {
+      await openPanel(page);
+      await button(page, "Condense").click();
+    }],
+    ["a card", (page) => open(page, "/characters/new"), async (page) => {
+      await page.getByPlaceholder(/^Describe the character you want/).fill("A thief of the docks.");
+      await button(page, "Generate the card").click();
+    }],
+  ];
+
+  for (const [name, prepare, press] of gestures) {
+    test(`is asked about first, and a no asks nothing of a model: ${name}`, async ({ page }) => {
+      await listing(page, DEAR);
+      await prepare(page);
+      await press(page);
+      await expect(question(page)).toContainText("You have 983\u00a0Energy left.");
+      expect(await asked(page)).toBe(0);
+      await answer(page, false);
+      // Nothing of the page says that something was asked for, and everything can be again.
+      await expect(page.getByTitle("Stop generation")).toHaveCount(0);
+      await expect(page.locator(".animate-spin")).toHaveCount(0);
+      if (name === "a message sent") {
+        const box = page.locator("textarea").first();
+        await expect(box).toHaveValue("And the door?");
+        await expect(box).toBeEditable();
+        await expect(sendButton(page)).toBeEnabled();
+        await expect(page.locator("[data-message-id]")).toHaveCount(3);
+      }
+      expect(await asked(page)).toBe(0);
+
+      if (name === "a reply redone under a message changed") return; // its offer went with the press
+      // A panel asked from stays open, and a message typed stays in its box.
+      await (name === "Remember" || name === "Condense" ? button(page, name).click() : name === "a message sent" ? sendButton(page).click() : press(page));
+      await answer(page, true);
+      await expect.poll(() => asked(page)).toBe(1);
+    });
+  }
+
+  test("is asked about only where the page said so", async ({ page }) => {
+    // The ordinary prices: nobody is asked anything.
+    await chat(page);
+    await page.locator("textarea").first().fill("And the door?");
+    await sendButton(page).click();
+    await expect.poll(() => asked(page)).toBe(1);
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  });
+});
+
 // The ordinary text of a phone, then the largest it sets, which a page draws from a root twice as large.
 for (const locale of ["en", "fr", "de", "es"] as const) {
   test(`what each action takes is read whole on a phone, in ${locale}`, async ({ page, hasTouch }) => {
@@ -129,6 +245,12 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
     await open(page, "/characters/new");
     await expect(page.locator("[data-cost]")).toContainText(around("anna.cost.one")[0]);
     await holds("a new card", "div:has(> [data-cost])");
+    await listing(page, DEAR);
+    await open(page, `/chat/${(await conversationWith(page, SEVEN)).id}`);
+    await reply(page).getByTitle(new RegExp(`^${say("chat.message.regenerateTitle")} · `)).click();
+    await expect(page.getByRole("alertdialog").getByRole("button", { name: say("anna.heavy.go"), exact: true })).toBeVisible();
+    await holds("the question before a heavy action", "[role=alertdialog]");
+    await page.keyboard.press("Escape");
     await open(page, "/settings");
     const [before] = around("settings.autoMemoryHint.after@anna");
     await expect(page.locator("label", { hasText: before })).not.toContainText("…");

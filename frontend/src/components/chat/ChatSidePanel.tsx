@@ -15,7 +15,7 @@ import { describeError, describeFailure, isUnanswered } from "@/lib/errors";
 import { nameRead } from "@/lib/persona";
 import { usePlaceholderRoom } from "@/lib/placeholderRoom";
 import { cardText, isolated, smallPortrait } from "@/lib/utils";
-import type { Backdrop, Conversation, EnergyAhead, Memory, Persona, SpentTotal } from "@/types";
+import type { Backdrop, Conversation, Energy, EnergyAhead, Memory, Persona, SpentTotal } from "@/types";
 import { clsx } from "clsx";
 import { BrainCircuit, Image as ImageIcon, Layers, Loader2, Megaphone, Pin, Plus, RotateCcw, SlidersHorizontal, Type, X } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type SetStateAction } from "react";
@@ -45,6 +45,7 @@ export function ChatSidePanel({
   costUnsaid = 0,
   energy,
   counting = false,
+  agree,
   onPromptChange,
   sentFacts = null,
   takeFocus = false,
@@ -79,6 +80,8 @@ export function ChatSidePanel({
   energy?: EnergyAhead | null;
   /** That is still being worked out: nothing here asks a model meanwhile. */
   counting?: boolean;
+  /** Whether the person agrees to what this takes of their Energy, asked before anything is. Absent, nothing is asked. */
+  agree?: (energy: Energy | null) => Promise<boolean>;
   /** What the next actions read was changed here: the facts, the summary or the directive. */
   onPromptChange?: () => void;
   /** The facts the last reply was sent with, by their ids; null when it does not say. */
@@ -424,6 +427,7 @@ export function ChatSidePanel({
   }
 
   async function memorizeNow() {
+    if (agree && !(await agree(energy?.remember ?? null))) return;
     asking.current = true;
     setElsewhere(null);
     setMemorizing(true);
@@ -446,6 +450,7 @@ export function ChatSidePanel({
   }
 
   async function consolidateMemory() {
+    if (agree && !(await agree(energy?.condense ?? null))) return;
     asking.current = true;
     setElsewhere(null);
     setConsolidating(true);

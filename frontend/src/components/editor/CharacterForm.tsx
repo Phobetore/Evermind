@@ -25,6 +25,7 @@ import { savePortrait } from "@/lib/portraitSizes";
 import { keptByThePage } from "@/lib/spending";
 import { taking } from "@/lib/taking";
 import { useCounting } from "@/lib/useCounting";
+import { useEnergyAsk } from "@/lib/useEnergyAsk";
 import { describeError, isUnanswered } from "@/lib/errors";
 import { downloadBlob, isolated, newId } from "@/lib/utils";
 import type { Ai, CharacterWithLore, Energy, LoreEntry, NoteRole } from "@/types";
@@ -328,6 +329,7 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
   // then each time the typing pauses. What was said last stays until then.
   const [cost, setCost] = useState<Energy | null>(null);
   const uncosted = useCounting(cost !== null);
+  const agreed = useEnergyAsk();
   const costed = useRef(false);
   useEffect(() => {
     if (!data.energy) return;
@@ -373,6 +375,7 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
 
   async function generate() {
     if (!brief.trim() || generating) return;
+    if (data.energy && !(await agreed(cost))) return;
     setGenerating(true);
     setAssistError(null);
     setAssistNote(null);
