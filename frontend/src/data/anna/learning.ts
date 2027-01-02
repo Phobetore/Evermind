@@ -28,6 +28,10 @@ export type ModelRow = {
   context_read?: number | null;
   context_read_kind?: string | null;
   context_own?: number | null;
+  /** What an update of the memory written by it took, its thinking apart, and the room one that ran out of its own asks for:
+   *  the page's alone, which says ahead what the next takes. */
+  pass_tokens?: unknown;
+  pass_room?: number | null;
 };
 
 export type Earlier = [prompt: number, estimate: number][];
@@ -230,6 +234,23 @@ export function thinkingTaken(model: ModelRow): number {
   if (model.reasons !== 1) return 0;
   if (recordOf(replyAverages(model).thinking).least === true) return Infinity;
   return measuredReplies(model).thinking ?? THINKING_ALLOWANCE;
+}
+
+/** What an update of the memory teaches of its model: how much it `wrote`, or that it filled its room (`filled`) before it
+ *  was done, of which the next takes as much at least. */
+export function passLesson(model: ModelRow, { wrote, filled }: { wrote: number; filled: boolean }): Pick<ModelRow, "pass_tokens"> {
+  if (filled) return { pass_tokens: { avg: wrote, n: 1, last: wrote, least: true } };
+  const before = recordOf(model.pass_tokens);
+  return { pass_tokens: { ...entry(before.least === true ? null : before, wrote), last: wrote } };
+}
+
+/** What an update of the memory most often writes with this model, never less than the last one did; as much as it may be
+ *  sent once one filled its room. Null until one has been counted. */
+export function passWrites(model: ModelRow): number | null {
+  const kept = averageOf(model.pass_tokens);
+  const { last, least } = recordOf(model.pass_tokens);
+  if (kept === null) return null;
+  return least === true ? Infinity : Math.max(kept.avg, typeof last === "number" ? last : 0);
 }
 
 /** What a model that reasons is given on top of the reply for its thinking. */

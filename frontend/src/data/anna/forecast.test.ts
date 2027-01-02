@@ -114,6 +114,9 @@ async function scene({ greeting = "Welcome.", catalog = priced(IN, OUT), wrote =
 }
 type Scene = Awaited<ReturnType<typeof scene>>;
 const learned = (s: Scene, value: object) => settled(new FakeHost(s.store).storage.set({ key: `hm/${DEFAULT_MODEL}`, value }));
+/** What is learned of a model that wrote twenty replies of this length elsewhere. */
+const usedTo = (avg: number) =>
+  ({ token_ratio: COUNTED, token_ratio_n: 20, reply_tokens_avg: { short: { avg, n: 20 }, medium: { avg, n: 20 }, long: { avg, n: 20 } } });
 const tookLast = ({ store: { model } }: Scene) => model.tookOf(model.runs.at(-1)!)!;
 
 describe("a reply", () => {
@@ -216,9 +219,6 @@ describe("a reply", () => {
     }
     return off;
   }
-  /** Of a model that wrote twenty replies of this length elsewhere. */
-  const usedTo = (avg: number, more: object = {}) =>
-    ({ token_ratio: COUNTED, token_ratio_n: 20, reply_tokens_avg: { short: { avg, n: 20 }, medium: { avg, n: 20 }, long: { avg, n: 20 } }, ...more });
 
   test.each<[string, string, readonly number[]]>([
     ["that grow longer", "maximum", Array.from({ length: 10 }, (_, i) => 60 + 60 * i)],
@@ -239,6 +239,7 @@ describe("a reply", () => {
 
   test("in a story the host counts otherwise than most, as in another language, is foreseen at the count of its last one, and so is all else", async () => {
     const s = await scene();
+    await settled(s.data.settings.update({ auto_memory: false } as never));
     await s.talk(10);
     await learned(s, usedTo(80));
     const [first, ...rest] = await foreseen(s, [80, 80, 80], 1.6);
@@ -325,10 +326,11 @@ describe("the update of the memory that a reply sets off", () => {
       said.push(memory !== null);
       left.push(s.passes() > before);
       if (memory) {
-        // The very prompt that then left, its newest messages held back, at the length an update most often has.
+        // The very prompt that then left, its newest messages held back, at the length of one on the platform, then of the last.
         const { request } = s.store.model.completions.at(-1)!;
         const read = readBy({ window: "", request }) * COUNTED;
-        for (const off of [memory.likely / taken(read, 400), memory.most / taken(read, request.maxTokens!)]) {
+        const wrote = s.passes() === 1 ? 400 : Math.round(estimateTokens(FACTS) * COUNTED);
+        for (const off of [memory.likely / taken(read, wrote), memory.most / taken(read, request.maxTokens!)]) {
           expect(Math.abs(off - 1), `the update of reply ${n + 1}`).toBeLessThan(0.02);
         }
       }
@@ -562,11 +564,11 @@ describe("what is asked for by hand", () => {
       const { request } = [...s.store.model.completions, ...s.store.model.streams].at(-1)!;
       return { read: readBy({ window: "", request }), most: request.maxTokens! };
     };
-    const near = (energy: { likely: number; most: number }, writes: number) => {
+    const near = (energy: { likely: number; most: number }, writes: number, again = 0) => {
       const { most, ...prompt } = asked();
       const read = Math.round(prompt.read * 0.9);
       expect(energy.likely).toBeCloseTo(taken(read, writes), 9);
-      expect(energy.most).toBeCloseTo(taken(read, most), 9);
+      expect(energy.most).toBeCloseTo(taken(read, most) + (again ? taken(read, again) : 0), 9);
     };
     s.store.model.queue("stream", { pieces: ["I nod."] });
     await settled(s.data.turns.impersonate(s.id));
@@ -574,11 +576,30 @@ describe("what is asked for by hand", () => {
     s.store.model.streams.length = 0;
     s.store.model.queue("complete", { pieces: [JSON.stringify({ groups: [{ group: 1, facts: ["One."] }] })] });
     await settled(s.data.memories.consolidate(s.id));
-    near(condense!, FORECAST_WRITES.condense);
+    // Asked for by the person, its answer may be asked for a second time, with more room: that is in the most it takes.
+    near(condense!, FORECAST_WRITES.condense, 8_192);
     // The facts just merged are fewer to read.
     const { remember } = await s.ahead();
     await settled(s.data.memories.extract(s.id));
-    near(remember!, FORECAST_WRITES.pass);
+    near(remember!, FORECAST_WRITES.pass, 8_192);
+  });
+
+  test("a Remember that runs out of its room is asked again, and takes no more in all than the most it was said to", async () => {
+    const s = await scene();
+    await s.talk(4);
+    await learned(s, usedTo(80));
+    const { remember } = await s.ahead();
+    let took = 0;
+    s.store.model.answer("complete", (ask) => {
+      const wrote = ask.request!.maxTokens!;
+      const read = Math.round(readBy(ask) * COUNTED);
+      took += taken(read, wrote);
+      return { pieces: ['{"facts": ['], stop: "maxTokens", usage: { prompt: read, completion: wrote }, credits: taken(read, wrote) };
+    });
+    await settled(s.data.memories.extract(s.id)).catch(() => {});
+    expect(s.store.model.completions.map(({ request }) => request.maxTokens)).toEqual([2_048, 8_192]);
+    expect(took / remember!.most).toBeGreaterThan(0.98);
+    expect(took / remember!.most).toBeLessThan(1.02);
   });
 
   test("a card is foreseen by its brief and what is written of it already, and an update as the settings tell of one", async () => {
@@ -597,7 +618,34 @@ describe("what is asked for by hand", () => {
     // A brief being typed, not yet one that could be sent, is foreseen all the same.
     expect((await settled(energy.card({ prompt: "", kind: "scenario", existing: {} }))).likely).toBeGreaterThan(0);
 
-    expect((await settled(energy.update())).likely).toBeCloseTo(taken(2_900 + 6 * (70 + 400), FORECAST_WRITES.pass), 9);
+    // As the replies and the updates of the platform were, until the model's own are counted.
+    expect((await settled(energy.update())).likely).toBeCloseTo(taken(1_100 + 6 * (70 + 80), FORECAST_WRITES.pass), 9);
+    await learned(s, { reply_tokens_avg: { medium: { avg: 300, n: 4 } }, pass_tokens: { avg: 250, n: 3, last: 280 } });
+    expect((await settled(energy.update())).likely).toBeCloseTo(taken(1_100 + 6 * (70 + 300), 280), 9);
+  });
+
+  test("what the settings say of an update is near what those that leave take, before any was counted and after", async () => {
+    const s = await scene();
+    const before = (await settled(s.data.energy!.update())).likely;
+    const took: number[] = [];
+    s.store.model.answer("complete", (ask) => {
+      const script = counting(FACTS, readBy(ask));
+      took.push(script.credits as number);
+      return script;
+    });
+    for (let n = 1; n <= 21; n++) {
+      await s.ahead();
+      await s.reply("send", `And then? ${prose(40)}`);
+      await s.quiet();
+    }
+    expect(took).toHaveLength(3);
+    const after = (await settled(s.data.energy!.update())).likely;
+    for (const said of [before, after]) {
+      for (const one of took) {
+        expect(said / one).toBeGreaterThan(0.85);
+        expect(said / one).toBeLessThan(1.5);
+      }
+    }
   });
 
   test("what is left is what the host said last, asked again past a minute when it is asked for fresh", async () => {

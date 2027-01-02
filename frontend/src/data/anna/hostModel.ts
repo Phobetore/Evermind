@@ -5,7 +5,7 @@ import { pyLstrip, stripThought } from "@/engine/text";
 import type { Message } from "@/types";
 import type { Asking } from "../types";
 import * as kv from "./kv";
-import { ratioOf, thoughtThrough, type Earlier, type ModelRow } from "./learning";
+import { passLesson, ratioOf, thoughtThrough, type Earlier, type ModelRow } from "./learning";
 import { STOPPED_FOR_LENGTH } from "./model";
 import { keys } from "./schema";
 
@@ -34,6 +34,10 @@ export function servedBefore(messages: readonly Pick<Message, "role" | "meta">[]
  *  of the writing that tells the other pages. */
 const shown = new Set<string>();
 
+/** What an update of the memory of this page taught of each model, until it is written: what the next takes is said as soon
+ *  as this one is over. */
+const taught = new Map<string, Partial<ModelRow>>();
+
 /** What was learned of a model; null when nothing was, or it cannot be read now: the turn is then
  *  built as for a model never measured, which only keeps a wider margin. */
 export async function readLearned(name: string, asking?: Asking): Promise<ModelRow | null> {
@@ -44,7 +48,8 @@ export async function readLearned(name: string, asking?: Asking): Promise<ModelR
   } catch {
     // Built as for a model never measured.
   }
-  return shown.has(name) ? { ...kept, reasons: 1 } : kept;
+  const more = { ...taught.get(name), ...(shown.has(name) ? { reasons: 1 } : {}) };
+  return Object.keys(more).length ? { ...kept, ...more } : kept;
 }
 
 /** The last two whole replies of the story the host counted for the model asked and the model
@@ -97,6 +102,23 @@ export function wroteLately(
 
 /** Whether a reply's words show its model reasoned first, as the server reads them. */
 export const thoughtFirst = (raw: string) => pyLstrip(raw).startsWith("<think>");
+
+/** What an update of the memory taught, of the model served and of the one `asked`, as `learnReasons` does: how much it
+ *  `wrote`, whether that `filled` its room, and the `room` the next needs, if more. */
+export function learnPass(served: string | null, asked: string, took: { wrote: number | null; filled: boolean; room: number | null }): void {
+  const { wrote, filled, room } = took;
+  for (const name of new Set([served || asked, asked])) {
+    const change = (current: ModelRow): Partial<ModelRow> => ({
+      ...(wrote === null ? {} : passLesson(current, { wrote, filled })), ...(room === null ? {} : { pass_room: room }),
+    });
+    void learn(name, (current) => {
+      const now = change(current);
+      taught.set(name, now);
+      return now;
+    }).then(() => taught.delete(name));
+    if (!taught.has(name)) taught.set(name, change({}));
+  }
+}
 
 /** What a turn taught of the model served, written in its root by one conditional update, so that
  *  two replies ending together both count. At best: a reply is never held for it. `change` gets

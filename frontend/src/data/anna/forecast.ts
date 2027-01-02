@@ -6,7 +6,7 @@ import { outlookWithoutAi } from "@/engine/outlook";
 import { estimateTokens } from "@/engine/tokens";
 import { loreBudget, wayFor } from "@/engine/ways";
 import { HEAVY, loreTaken, TYPED } from "@/lib/energy";
-import { estimateOfEntry, REPLY_GUESS, replyTokensOf, type Reader } from "@/lib/estimate";
+import { estimateOfEntry, lengthGuessed, REPLY_GUESS, replyTokensOf, type Reader } from "@/lib/estimate";
 import type { Energy, EnergyAhead, LoreAhead, Message, Outlook } from "@/types";
 import type { DataSource } from "../contract";
 import { cardAsk } from "./assist";
@@ -19,8 +19,12 @@ import * as pass from "./pass";
 import { learnedFor, names, penAsk, readInputs, wayOffered, type TurnInputs } from "./prompt";
 import { PASSAGES_AVAILABLE } from "./ways";
 
-/** What a pass reads beside the turns: its instructions, the summary and the facts of a story that has some. */
-const PASS_READS = 2_900;
+/** What a pass reads beside the turns, as the host counts it: its instructions, and the summary and the facts of a story that
+ *  has a few. */
+const PASS_READS = 1_100;
+/** What a reply of a medium length took on the platform, 60 to 100 tokens of them, for a model whose own were never counted:
+ *  a pass reads them, and nobody is promised their length. */
+const REPLY_MEASURED = 80;
 /** Replies between two automatic updates, and so the exchanges each reads: the newest messages, half of them replies,
  *  are left for the next. */
 const EXCHANGES_A_PASS = pass.MAINTENANCE_EVERY - pass.HOLD_BACK / 2;
@@ -94,17 +98,6 @@ const typingAhead = ({ used_tokens, budget, parts }: Counted, { price, ratio }: 
   price: price.price_in / 1_000_000, ratio, room: Math.max(0, budget - used_tokens), story: parts.history, ...(lore ? { lore } : {}),
 });
 
-/** What a pass or a Condense of this prompt takes; null when it would ask nothing. `asked`: what is known of the model
- *  asked for, which may not be the one last served: either known to reason gives the pass room for it. */
-function passAhead(
-  prompt: Parameters<typeof pass.roomsFor>[0] | null, writes: number, way: Parameters<typeof pass.roomsFor>[1], known: Known, asked: ModelRow | null,
-): Energy | null {
-  if (prompt === null) return null;
-  const reasoning = pass.reasoningOf([known.learned, asked]);
-  const { first } = pass.roomsFor(prompt, way, askedNow(), known.limits, reasoning !== null);
-  return energyOfPrompt(prompt, writes, first, known.price, known.ratio, reasoning);
-}
-
 /** The story once one more reply is in it: what the look that follows that reply counts, and leaves unread. */
 function withOneMore({ messages, story }: Pick<TurnInputs, "messages" | "story">): Message[] {
   const roles = messages.at(-1)?.role === "user" ? ["assistant"] as const : ["user", "assistant"] as const;
@@ -113,16 +106,23 @@ function withOneMore({ messages, story }: Pick<TurnInputs, "messages" | "story">
   }))];
 }
 
-/** Everything a person may ask of a conversation next, and the update of its memory that its next reply will set off. */
+/** Everything a person may ask of a conversation next, and the update of its memory that its next reply will set off. `asked`:
+ *  what is known of the model asked for, which may not be the one last served: either known to reason, or to need more room,
+ *  gives the pass room for it. */
 function ahead(id: string, inputs: TurnInputs, entry: Outlook["current"], known: Known, asked: ModelRow | null): EnergyAhead {
   const way = wayFor(inputs.conversation, inputs.settings);
   const { memory } = inputs;
-  const update = (messages: Message[] | null) =>
-    passAhead(memory && messages && (pass.extractionOf(inputs, memory, messages)?.payload ?? null), FORECAST_WRITES.pass, way, known, asked);
+  const to: pass.Asked = { model: askedNow(), limits: known.limits, rows: [known.learned, asked], ratio: known.ratio };
+  /** Null when it would ask nothing. */
+  const update = (messages: Message[], byHand: boolean): Energy | null => {
+    const built = memory && pass.extractionWithin(inputs, memory, messages, way, to);
+    return built && pass.passEnergy(built.payload, pass.writesOf(to.rows), way, to, known.price, byHand);
+  };
+  const merging = memory && pass.condensationOf(inputs, memory);
   const next = withOneMore(inputs);
   const pen = penAsk(inputs, known.learned, known.limits);
   const comes = memory !== null && pass.setsOff(id, inputs.messages, next, memory, inputs.auto_memory);
-  const setOff = comes ? update(pass.passWindow(next, null, pass.HOLD_BACK)) : null;
+  const setOff = comes ? update(pass.passWindow(next, null, pass.HOLD_BACK), false) : null;
   // What the page is told is what it says: a pass leaves only after it.
   pass.sayToCome(id, comes);
   // The outlook counts as its model's replies did on average, where this story may be counted otherwise.
@@ -138,8 +138,8 @@ function ahead(id: string, inputs: TurnInputs, entry: Outlook["current"], known:
     // One that heavy waits for the person: no reply sets it off.
     memory: setOff !== null && setOff.likely > HEAVY ? null : setOff,
     pen: energyOfPrompt(pen.payload, FORECAST_WRITES.pen, pen.room, known.price, known.ratio, known.learned),
-    remember: update(inputs.messages),
-    condense: passAhead(memory && pass.condensationOf(inputs, memory)?.payload || null, FORECAST_WRITES.condense, way, known, asked),
+    remember: update(inputs.messages, true),
+    condense: merging && pass.passEnergy(merging.payload, FORECAST_WRITES.condense, way, to, known.price, true),
   };
 }
 
@@ -176,14 +176,20 @@ async function card({ prompt, kind, existing }: Parameters<NonNullable<DataSourc
   return energyOfPrompt(payload, FORECAST_WRITES.card, maxTokens, price, ratioOf(learned), learned);
 }
 
-/** What an automatic update takes, on a long story under the way offered: for whoever sets the memory, in no story. */
+/** What an automatic update takes under the way offered: for whoever sets the memory, in no story. Of replies and updates as
+ *  long as those of the model were, or as they were on the platform until it has some. */
 async function update(): Promise<Energy> {
   const price = await forecastPrice(askedNow());
   const model = askedNow();
   const [way, learned] = await Promise.all([wayOffered(), readLearned(model)]);
-  const read = PASS_READS + EXCHANGES_A_PASS * (TYPED + REPLY_GUESS[way.reply_length]);
-  const { first } = pass.roomsFor({ system: "", messages: [] }, way, model, limitsNow(model), learned?.reasons === 1);
-  return energyOf(read, FORECAST_WRITES.pass + thinkingTaken(learned ?? {}), first, price);
+  const limits = limitsNow(model);
+  const reader = readerOf({ learned, limits, price, ratio: ratioOf(learned), lately: [] });
+  const length = way.reply_length;
+  const reply = lengthGuessed(reader) ? (REPLY_MEASURED * REPLY_GUESS[length]) / REPLY_GUESS.medium
+    // What a pass reads of it is its words, without the thinking before them.
+    : Math.max(REPLY_MEASURED, replyTokensOf(reader, length) - (reader.thinkingTokens ?? 0));
+  const { first } = pass.roomsFor({ system: "", messages: [] }, way, { model, limits, rows: [learned] });
+  return energyOf(PASS_READS + EXCHANGES_A_PASS * (TYPED + reply), pass.writesOf([learned]) + thinkingTaken(learned ?? {}), first, price);
 }
 
 export const energy: NonNullable<DataSource["energy"]> = {

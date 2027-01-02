@@ -1,6 +1,7 @@
 /** The memory keeping itself, as the server's memory service does: the cadence of the automatic
  *  pass, what a pass reads, the room it is asked with and the second ask with more, and what a
- *  failure says. Each rule is the server's, held to the same cases. */
+ *  failure says. Each rule is the server's, held to the same cases, but for what spares the person's Energy: a pass reads
+ *  no more at once than any prompt here, and one nobody asked for is not asked twice. */
 import { parseLlmJson } from "@/engine/llmJson";
 import {
   factLabels, movableFacts, planConsolidation, planMemoryChanges, summaryAfter, unreadableFacts, type ConsolidationPlan, type MemoryPlan,
@@ -16,17 +17,17 @@ import type { DataSource } from "../contract";
 import { DataError } from "../errors";
 import type { ConsolidateResult, ExtractResult } from "../types";
 import { answeredBy, asCounted, forConversation, recording, type Recording, type Who } from "./calls";
-import { limitsNow, modelToAsk, priceNow } from "./catalog";
+import { limitsNow, modelToAsk, priceNow, type Price } from "./catalog";
 import { energyOfPrompt, FORECAST_WRITES } from "./foreseen";
 import { age, fresh, serverMs, serverStamp, serverTime } from "./clock";
-import { learnReasons, ratioIn, readLearned, servedBefore, showsThinking } from "./hostModel";
+import { learnPass, learnReasons, ratioIn, readLearned, servedBefore, showsThinking } from "./hostModel";
 import * as kv from "./kv";
-import type { ModelRow } from "./learning";
+import { passWrites, type ModelRow } from "./learning";
 import {
   changeMemory, factOrder, factsOf, forgottenOf, inForce, memoryDue, newFact, outdate, readMemory, remembered, settleOwed, withMisses,
   type Lease, type StoredFact, type StoredMemory, type Texts,
 } from "./memories";
-import { complete, hostReply, mostWritten, promptTokens, STOPPED_FOR_LENGTH, unwritten, windowLeft, type Limits } from "./model";
+import { complete, CONTEXT_MARGIN, hostReply, mostWritten, promptTokens, STOPPED_FOR_LENGTH, unwritten, windowLeft, type Limits } from "./model";
 import { readInputs, type TurnInputs } from "./prompt";
 import { keys } from "./schema";
 import * as story from "./story";
@@ -145,9 +146,9 @@ const TOKEN_BYTES = 4;
  *  memory the write after it may carry. */
 export const leaseFor = (bytes: number): number => LEASE_MS + Math.ceil((bytes * 1000) / UPLOAD_FLOOR);
 
-/** The room a second ask read with, by model: where the next pass starts, so that a model that
- *  needs more room pays one call, not two. Kept in this page, lost at its reload, as the server
- *  loses it at its restart. */
+/** The room an answer that ran out of its own asks for, by model: where the next pass starts, so that a model that
+ *  needs more room pays one call, not two. Kept in this page, and of the memory's own passes with what is learned of the
+ *  model, for the pages opened since (`pass_room`). */
 const learned = new Map<string, number>();
 
 /** The conversations whose memory this page is working on, and at what. */
@@ -300,8 +301,9 @@ function slotsAfter(slots: Slots | null, operation: Operation, body: Failed | nu
   return out.pass || out.consolidate ? out : null;
 }
 
-/** `model`: the one the host served, when it said. `call`: the line of the ask it came from. */
-type Answer = { text: string; thought: number; stop: string | null; model: string | null; call: Recording };
+/** `model`: the one the host served, when it said. `wrote`: what it wrote, its thinking apart, as the host counted it; null when
+ *  it did not. `call`: the line of the ask it came from. */
+type Answer = { text: string; thought: number; stop: string | null; model: string | null; wrote: number | null; call: Recording };
 
 /** The lease this page holds, as it last wrote it, and the bytes of the memory it read: what the
  *  write at its end may carry, a new set of slices with them. `asked`: whether a call of it left for the
@@ -384,43 +386,71 @@ const ownRoom = ({ reply_room }: Way, limits: Limits): number =>
 /** Of what is known of the models a pass may be answered by, that of the one known to reason; null when none is. */
 export const reasoningOf = (rows: readonly (ModelRow | null)[]): ModelRow | null => rows.find((row) => row?.reasons === 1) ?? null;
 
+/** What a pass is asked of: the model, what it may be sent, what is known of the one served last and of this one (`rows`),
+ *  and what the host counts of this story for each token the engine estimates. */
+export type Asked = { model: string; limits: Limits; rows: readonly (ModelRow | null)[]; ratio: number };
+
 /** The ceilings of a pass of this prompt: its own (`own`), what the window leaves beside the prompt, never past what a
- *  plain call of this model may write (`left`), the room an earlier answer showed it needs (`room`), and the one it is
- *  asked with first. A model known to reason (`thinks`) is sent at once the room a second ask would give it, where the
- *  server sends it no ceiling: its thinking would fill the first one's, and every page opened since would pay for that
- *  lost answer again. */
+ *  plain call of this model may write (`left`), the room an earlier answer showed it needs (`room`), in this page or as
+ *  another kept it, and the one it is asked with first. A model known to reason is sent at once the room a second ask would
+ *  give it, where the server sends it no ceiling: its thinking would fill the first one's, and every page opened since would
+ *  pay for that lost answer again. */
 export function roomsFor(
-  payload: Parameters<typeof promptTokens>[0], way: Way, model: string, limits: Limits, thinks: boolean,
+  payload: Parameters<typeof promptTokens>[0], way: Way, { model, limits, rows }: Omit<Asked, "ratio">,
 ): { own: number; left: number; room: number; first: number } {
   const own = ownRoom(way, limits);
   const left = Math.min(windowLeft(payload, limits.window), mostWritten(limits));
-  const room = Math.max(learned.get(model) ?? 0, thinks ? MORE_ROOM_TOKENS : 0);
+  const room = Math.max(learned.get(model) ?? 0, ...rows.map((row) => row?.pass_room ?? 0), reasoningOf(rows) === null ? 0 : MORE_ROOM_TOKENS);
   return { own, left, room, first: firstAsk(own, room, left) };
 }
 
+/** What a pass over this prompt is foreseen to take. `again`: one the person asks for, whose answer is asked for a second time
+ *  when it runs out of its room, which is in what it may take at most. */
+export function passEnergy(
+  payload: Parameters<typeof promptTokens>[0], writes: number, way: Way, asked: Asked, price: Price, again: boolean,
+): Energy {
+  const { own, left, room, first } = roomsFor(payload, way, asked);
+  const energy = energyOfPrompt(payload, writes, first, price, asked.ratio, reasoningOf(asked.rows));
+  const { second } = secondAsk(own, room, left, STOPPED_FOR_LENGTH, 0, true, false);
+  if (!again || second === null) return energy;
+  return { likely: energy.likely, most: energy.most + energyOfPrompt(payload, 0, second, price, asked.ratio, null).most };
+}
+
+/** What a pass most often writes: as its model's were counted, else as one was on the platform. */
+export const writesOf = (rows: Asked["rows"]): number => {
+  const counted = rows.map((row) => passWrites(row ?? {})).filter((wrote) => wrote !== null);
+  return counted.length ? Math.max(...counted) : FORECAST_WRITES.pass;
+};
+
+/** Whom a pass of this story is asked of, whose replies name the model served last, and its price. Refused when there is no
+ *  model to ask. */
+async function askedOf(messages: readonly Message[]): Promise<Asked & { price: Price }> {
+  const model = modelToAsk();
+  const served = servedBefore(messages, model);
+  const rows = await Promise.all([...new Set([served, model])].map((name) => readLearned(name)));
+  return { model, limits: limitsNow(model), rows, ratio: ratioIn(messages, { model_id: model, model: served }, rows[0]), price: priceNow(served) };
+}
+
 /** The model's answer to a pass, asked again once, with more room, if it ran out of it: the
- *  server's `_ask`. An automatic one foreseen to take more than HEAVY asks nothing: it waits for the person. The lease is renewed before each call. A call whose answer was lost throws
- *  `model_connection_lost`, its lease to be kept. `messages`: the story, whose replies name the model served.
+ *  server's `_ask`. An automatic one is not: it was said to take what one ask does, and the room it lacked is kept for the
+ *  next, which says it. Nor is one foreseen to take more than HEAVY asked at all: it waits for the person. The lease is
+ *  renewed before each call. A call whose answer was lost throws
+ *  `model_connection_lost`, its lease to be kept.
  *  An answer that does not read is of no use to anyone, whatever is asked after it. */
 async function ask(
   held: Held, payload: { system: string; messages: { role: string; content: string }[] }, way: Way,
-  reads: (text: string) => boolean, messages: readonly Message[], who: Who,
+  reads: (text: string) => boolean, to: Asked & { price: Price }, who: Who,
 ): Promise<Answer> {
-  const model = modelToAsk();
-  const limits = limitsNow(model);
-  const served = servedBefore(messages, model);
-  const known = await Promise.all([...new Set([served, model])].map((name) => readLearned(name)));
-  const reasoning = reasoningOf(known);
-  const { own, left, room, first } = roomsFor(payload, way, model, limits, reasoning !== null);
+  const { model, limits, rows } = to;
+  const { own, left, room, first } = roomsFor(payload, way, to);
   if (held.op === "pass") {
-    const ratio = ratioIn(messages, { model_id: model, model: served }, known[0]);
-    held.energy = energyOfPrompt(payload, FORECAST_WRITES.pass, first, priceNow(served), ratio, reasoning);
+    held.energy = passEnergy(payload, writesOf(rows), way, to, to.price, false);
     if (held.energy.likely > HEAVY) {
       throw new DataError("This update of the memory would take a lot of Energy: it waits for the person.", { kind: "memory_heavy" });
     }
   }
   const turns = payload.messages.map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content }) as const);
-  const tokens_in = asCounted(promptTokens(payload), known[0]);
+  const tokens_in = asCounted(promptTokens(payload), rows[0]);
   let attempt = 0;
   const took = (credits: number | null) => (held.took = held.took === null || credits === null ? null : held.took + credits);
   const call = async (maxTokens: number): Promise<Answer> => {
@@ -436,13 +466,22 @@ async function ask(
       throw error;
     });
     took(answer.usage.credits);
-    return { text: answer.text, thought: answer.usage.reasoning ?? 0, stop: answer.stop, model: answer.model, call: line };
+    const { output, reasoning } = answer.usage;
+    // None counted is none told, as its text is there.
+    const wrote = Math.max(0, (output ?? 0) - (reasoning ?? 0)) || null;
+    return { text: answer.text, thought: reasoning ?? 0, stop: answer.stop, model: answer.model, wrote, call: line };
   };
   // An answer that shows its model reasons says so whether or not it reads, as soon as it is there:
   // the next ceiling leaves room for it, a turn's as a pass's.
   const asked = async (maxTokens: number): Promise<Answer> => {
     const answer = await call(maxTokens);
     if (showsThinking(answer.text, answer.thought, answer.stop)) learnReasons(answer.model, model);
+    const good = reads(answer.text);
+    // Had there been all the room a plain call may have: what the next needs, whatever this prompt left of it.
+    const { second: more } = secondAsk(maxTokens, 0, mostWritten(limits), answer.stop, answer.thought, pyStrip(answer.text) !== "", good);
+    if (more !== null) learned.set(model, more);
+    const filled = !good && answer.stop === STOPPED_FOR_LENGTH;
+    if (held.op !== "consolidate" && (good || filled)) learnPass(answer.model, model, { wrote: answer.wrote, filled, room: more });
     return answer;
   };
   let answer: Answer;
@@ -455,7 +494,7 @@ async function ask(
     answer = await asked(own);
   }
   const { second } = secondAsk(own, room, left, answer.stop, answer.thought, pyStrip(answer.text) !== "", reads(answer.text));
-  if (second === null) return answer;
+  if (second === null || held.op === "pass") return answer;
   let again: Answer;
   try {
     again = await asked(second);
@@ -464,7 +503,6 @@ async function ask(
     if (kindOf(error) !== "model_connection_lost" && kindOf(error) !== "memory_busy" && kindOf(error) !== "network") return answer;
     throw error;
   }
-  if (reads(again.text)) learned.set(model, second);
   return again;
 }
 
@@ -485,7 +523,8 @@ async function underLease<T>(id: string, op: Operation, work: (held: Held) => Pr
     if (held) {
       const kind = kindOf(error);
       const kept = kind !== undefined && NOT_FAILURES.has(kind) ? null : bodyOf(error, op);
-      const missed = op === "pass" && held.asked;
+      // One refused for its price took nothing: it waits as any, and the memory goes on once there is Energy for it.
+      const missed = op === "pass" && held.asked && kind !== "model_no_credit";
       const failedNow = (memory: StoredMemory): StoredMemory => {
         if (missed) return afterMiss(memory, kept);
         return kept ? { ...memory, failed: slotsAfter(memory.failed, op, kept), ...(op === "pass" ? { left: MAINTENANCE_EVERY - 1 } : {}) } : memory;
@@ -514,6 +553,31 @@ export function extractionOf(inputs: Pick<TurnInputs, "character" | "persona">, 
   return built && { ...built, existing };
 }
 
+/** The same, of no more turns than the window we count holds beside the answer: the oldest of them, as the next pass reads on
+ *  from there, and no turn is passed over. However much the memory alone takes, a quarter of the window is theirs: one that
+ *  knows much would read a turn at a time, each time with all it knows. And never fewer than one, however long. */
+export function extractionWithin(inputs: Parameters<typeof extractionOf>[0], read: StoredMemory, window: Message[], way: Way, asked: Asked) {
+  const whole = extractionOf(inputs, read, window);
+  if (whole === null) return null;
+  const { limits, ratio } = asked;
+  const { own, room } = roomsFor({ system: "", messages: [] }, way, asked);
+  const most = Math.floor((limits.window - CONTEXT_MARGIN - Math.min(Math.max(own, room), mostWritten(limits))) / Math.max(1, ratio));
+  if (promptTokens(whole.payload) <= most) return whole;
+  const first = (turns: number) => extractionOf(inputs, read, whole.turns.slice(0, turns));
+  // What the person says out of the story is no turn to read alone.
+  let least = 1;
+  while (first(least) === null) least++;
+  const held = Math.max(most, promptTokens(first(least)!.payload) + Math.floor(limits.window / 4));
+  if (promptTokens(whole.payload) <= held) return whole;
+  let [low, high] = [least, whole.turns.length];
+  while (high - low > 1) {
+    const middle = (low + high) >> 1;
+    if (promptTokens(first(middle)!.payload) <= held) low = middle;
+    else high = middle;
+  }
+  return first(low)!;
+}
+
 /** What a Condense is asked, of the memory as it was read: the model's facts of each older pass, by the pass that wrote
  *  them; null when they are too few to be worth it. */
 export function condensationOf(inputs: Pick<TurnInputs, "character" | "persona">, read: StoredMemory) {
@@ -527,7 +591,8 @@ export function condensationOf(inputs: Pick<TurnInputs, "character" | "persona">
  *  and what it says written, the lease lifted in that same write. The story is read after the
  *  lease, never before: every change the memory took into account is then in what it reads. The
  *  engine reads the newest MAX_TURNS_PER_RUN of the turns it has not read, as the server's does: a
- *  memory taken back far behind its story reads its end, and what lies before is not read again.
+ *  memory taken back far behind its story reads its end, and what lies before is not read again. Of these, those the window
+ *  holds (`extractionWithin`): the rest is the next pass's.
  *  Whether the lease is still this page's is told by the renewal before each call and by the
  *  write at the end, not by the memory read here. */
 async function remember(id: string, op: "pass" | "extract", holdBack: number): Promise<ExtractResult> {
@@ -540,8 +605,11 @@ async function remember(id: string, op: "pass" | "extract", holdBack: number): P
     const seen = inputs.story.edit_n ?? 0;
     const turn = await turnRoot.read(id);
     const writing = turn?.root.turn?.base.target ?? null;
-    const built = extractionOf(inputs, read, passWindow(inputs.messages, writing, holdBack));
-    if (built === null) {
+    const window = passWindow(inputs.messages, writing, holdBack);
+    const way = wayFor(inputs.conversation, inputs.settings);
+    const to = extractionOf(inputs, read, window) && await askedOf(inputs.messages);
+    const built = to && extractionWithin(inputs, read, window, way, to);
+    if (to === null || built === null) {
       await lift(held);
       return { facts_added: [], facts_corrected: [], summary: read.summary, memories: factsOf(id, read) };
     }
@@ -549,12 +617,11 @@ async function remember(id: string, op: "pass" | "extract", holdBack: number): P
     const top = built.turns[built.turns.length - 1].position;
     // The labels the prompt gave: a fact added by hand meanwhile would move them in a new list.
     const labels = factLabels(existing);
-    const way = wayFor(inputs.conversation, inputs.settings);
     const reads = (text: string) => {
       const parsed = parseLlmJson(text);
       return parsed !== null && !unreadableFacts(parsed);
     };
-    const answer = await ask(held, built.payload, way, reads, inputs.messages, forConversation("memory", inputs));
+    const answer = await ask(held, built.payload, way, reads, to, forConversation("memory", inputs));
     const parsed = parseLlmJson(answer.text);
     if (parsed === null) throw unreadable(answer, "Unreadable memory response (JSON expected).");
     // Kept, it would count its turns as read with nothing taken from them: the next pass reads them.
@@ -673,7 +740,7 @@ async function condense(id: string): Promise<ConsolidateResult> {
     const { payload, groups, sent } = built;
     const merge = (text: string) => planConsolidation(parseLlmJson(text), groups);
     const way = wayFor(inputs.conversation, inputs.settings);
-    const answer = await ask(held, payload, way, (text) => merge(text) !== null, inputs.messages, forConversation("consolidation", inputs));
+    const answer = await ask(held, payload, way, (text) => merge(text) !== null, await askedOf(inputs.messages), forConversation("consolidation", inputs));
     const merged = merge(answer.text);
     if (merged === null) throw unreadable(answer, "Unreadable consolidation — try again.");
 
