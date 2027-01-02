@@ -872,7 +872,7 @@ async function keepSession(
   T: Leading, session: string | null, more: Pick<Parameters<typeof root.beat>[2], "run_id" | "stream_id" | "capped"> = {},
 ): Promise<"kept" | "lost" | "ended" | "gone" | "full" | { failed: unknown }> {
   let error: unknown = null;
-  const asked = { ...nowHere(), attempt: T.rec.asked ? T.rec.asked.attempt + 1 : 0, tokens_in: asCounted(T.stats!.used_tokens, T.learned) };
+  const asked = { ...nowHere(), attempt: T.rec.asked ? T.rec.asked.attempt + 1 : 0, tokens_in: asCounted(T.stats!.used_tokens, T.learned), ceiling: T.ceiling! };
   for (let i = 0; i < 3; i++) {
     try {
       const change = { session, base: T.rec.base, names: T.rec.names, cut_at: T.rec.cut_at, asked, ...more };
@@ -995,7 +995,7 @@ async function takeBack(id: string, seen: TurnRecord, stopped: boolean, began: n
         { continuing: rec.mode === "continue" },
       );
       Object.assign(T, {
-        ceiling: prompt.sent, highest: highestCeiling(limits), window: limits.window, reserve: prompt.reserve, stats: prompt.payload.stats,
+        ceiling: rec.asked?.ceiling ?? prompt.sent, highest: highestCeiling(limits), window: limits.window, reserve: prompt.reserve, stats: prompt.payload.stats,
         historyLimit: prompt.way.history_limit, replyLength: prompt.way.reply_length,
         story: inputs.messages, learned, ratio: prompt.ratio,
       });

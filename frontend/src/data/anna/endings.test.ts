@@ -619,6 +619,24 @@ describe("what the host counts teaches the page its model", () => {
     expect(store.model.runs.slice(sent).map((run) => run.maxTokens)).toEqual([1024, ROOM_TO_THINK]);
   });
 
+  test("a reply taken over that only thought is judged by the room it was sent, whatever its model was learned to take since", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: [], stop: "maxTokens", reasons: true, firstAfter: 30 * SECOND });
+    await send(a, id, "Hello.");
+    await until(() => store.model.runs.length === 1);
+    await vi.advanceTimersByTimeAsync(3 * SECOND);
+    a.host.halt();
+    // Another story of hers, meanwhile.
+    await server(store).set({ key: `hm/${DEFAULT_MODEL}`, value: { reasons: 1, reply_tokens_avg: { thinking: { avg: 6_000, n: 5 } } } });
+    await vi.advanceTimersByTimeAsync(2 * MINUTE);
+    const b = await windowOn(store);
+    await until(async () => !(await b.data.turns.state(id)).running);
+    expect(store.model.runs.map((run) => run.maxTokens)).toEqual([1024]);
+    // The next has far more room: it may well write.
+    expect((await over(b, id)).outcome).toMatchObject({ kind: "model_only_thought" });
+    expect(((await learned(store)).reply_tokens_avg as { thinking: object }).thinking).toMatchObject({ avg: 6_000, n: 5 });
+  });
+
   test.each<[string, "send" | "regenerate" | "continue", "stopped" | "failed" | "repeated", string[]]>([
     ["stopped by the person", "send", "stopped", []],
     ["failed midway", "send", "failed", []],

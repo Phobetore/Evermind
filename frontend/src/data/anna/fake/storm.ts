@@ -267,9 +267,9 @@ export type Watch = {
   paid: Map<string, number>;
   /** Automatic passes whose page was gone, or had lost the storage, before it wrote what came of them. */
   lost: number;
-  /** Of each run, whether the window that asked for it had said that an automatic pass would follow; null for one taken over,
-   *  which another window asked for. */
-  comes: Map<string, boolean | null>;
+  /** Of each run a page asked for, by both, whether its window had said that an automatic pass would follow. None for one it
+   *  took over, which another window asked for. */
+  comes: Map<string, boolean>;
   /** The whole replies after which a pass would have left, had its memory not stopped. */
   stopped: number;
   /** When each run was first named by its root, in the count of calls. */
@@ -407,14 +407,12 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
     const was = before?.turn ?? null;
     const last = (value as { last?: { kind?: string } | null } | undefined)?.last;
     const conv = key.slice(2);
-    if (turn && !watch.comes.has(turn.run_id)) {
-      // Its second ask goes by what was said before the first.
-      watch.comes.set(turn.run_id, was && was.page === turn.page && watch.comes.has(was.run_id) ? watch.comes.get(was.run_id)! : w.asking.get(conv) ?? false);
-    } else if (turn && was && turn.page !== was.page) watch.comes.set(turn.run_id, null);
-    // One taken over goes by what this window said by its end, which a line read since may have changed.
-    if (was && !turn && was.page === w.page) {
-      w.wrote.set(conv, [...(w.wrote.get(conv) ?? []), { at: now, said: watch.comes.get(was.run_id) ?? w.said.has(conv) }]);
-    }
+    // Its second ask goes by what was said before the first.
+    const earlier = was ? watch.comes.get(`${w.page}|${was.run_id}`) : undefined;
+    if (turn && turn.run_id !== was?.run_id) watch.comes.set(`${turn.page}|${turn.run_id}`, earlier ?? w.asking.get(conv) ?? false);
+    // Let go by this page, be it after another took it over for a moment. One this page took over goes by what it said by
+    // its end, which a line read since may have changed.
+    if (was && !turn) w.wrote.set(conv, [...(w.wrote.get(conv) ?? []), { at: now, said: earlier ?? w.said.has(conv) }]);
     const over = was && !turn && last ? store.model.runs.find((r) => r.run_id === was.run_id) : undefined;
     const memory = `f/${key.slice(2)}`;
     if (was && !turn && !last && (watch.misses.get(memory) ?? 0) >= MISSES_MOST) {
