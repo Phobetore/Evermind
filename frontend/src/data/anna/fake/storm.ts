@@ -23,7 +23,7 @@ import { holder } from "@/engine/messageSearch";
 import { consolidationGroups, MIN_FACTS_TO_CONSOLIDATE } from "@/engine/payloads";
 import { cutRepeat } from "@/engine/repeats";
 import { BUILT_IN, stylesOf } from "@/engine/ways";
-import type { Spending, TurnEvent } from "@/types";
+import type { Outlook, Spending, TurnEvent } from "@/types";
 import type { DataSource } from "../../contract";
 import type { CharacterInput, Cut, LoreEntryInput, OriginalCard } from "../../types";
 import { CLOCK_JUMP_MS, CLOCK_RTT_MAX_MS } from "../clock";
@@ -71,6 +71,8 @@ const LOST = 1 / 40;
 const HALT = 1 / 60;
 /** At each step, the chance that a window writing a reply is closed or reloaded on the spot... */
 const TURN_HALT = 1 / 500;
+/** ...that one whose automatic pass is at its model is, as a person leaves soon after a reply... */
+const PASS_HALT = 1 / 40;
 /** ...that a phone locks and sleeps, and that a device's clock is set again. */
 const SLEEP = 1 / 700;
 const CLOCK_SET = 1 / 700;
@@ -214,6 +216,11 @@ type Win = Modules & {
   sleptAt: number | null;
   /** The calls to a model on their way, by their mark: when each left, oldest first. */
   left: Map<string, { at: number }[]>;
+  /** What this window last said of each conversation: whether its next reply would set an automatic pass off; the same as
+   *  the reply it asks for was asked for; and, of each reply it wrote, when it let it go and which of the two it goes by. */
+  said: Map<string, boolean>;
+  asking: Map<string, boolean>;
+  wrote: Map<string, { at: number; said: boolean }[]>;
   /** Hooks an operation sets for a while, around each call. */
   before: ((call: Call, key: string) => void | Promise<void>) | null;
   after: ((call: Call, key: string) => void) | null;
@@ -245,16 +252,24 @@ export type Watch = {
   takeovers: number;
   /** The marks each story held when a turn was taken, by its run: what its prompt may carry. */
   heldAtStart: Map<string, Set<string>>;
-  /** Each lease of a memory as it was taken, by its key: when, and the marks its story held. */
-  leases: Map<string, { at: number; marks: Set<string> }[]>;
+  /** Each lease of a memory as it was taken, by its key: when, by which page, and the marks its story held. */
+  leases: Map<string, { at: number; page: unknown; marks: Set<string> }[]>;
   /** The page whose lease each memory holds now, or null. */
   leased: Map<string, unknown>;
-  /** What each memory's root said last: the operation it is held for, whether a pass's failure is kept, and what is left
-   *  of its wait. */
-  memories: Map<string, { op: unknown; failed: boolean; left: number }>;
+  /** What each memory's root said last: the operation it is held for, since when, and whether its call had left, whether a
+   *  pass's failure is kept, what is left of its wait, and how far it read. */
+  memories: Map<string, MemoryAt>;
   /** How many automatic passes in a row asked the model and failed, by their memory's key, counted from what their
    *  roots showed of them and never read from the count they keep. */
   misses: Map<string, number>;
+  /** How many of them were paid for since the memory last went further, whatever its root says of them, but for those whose
+   *  answer a person's change made useless. */
+  paid: Map<string, number>;
+  /** Automatic passes whose page was gone, or had lost the storage, before it wrote what came of them. */
+  lost: number;
+  /** Of each run, whether the window that asked for it had said that an automatic pass would follow; null for one taken over,
+   *  which another window asked for. */
+  comes: Map<string, boolean | null>;
   /** The whole replies after which a pass would have left, had its memory not stopped. */
   stopped: number;
   /** When each run was first named by its root, in the count of calls. */
@@ -368,10 +383,16 @@ function booksOf(store: FakeStore): Books {
   return known;
 }
 
+type MemoryAt = { op: unknown; since: unknown; asked: boolean; failed: boolean; left: number; position: number };
+
 /** What a memory's root says now of its passes. */
-function memoryAt(store: FakeStore, key: string): { op: unknown; failed: boolean; left: number } {
-  const { running, failed, left } = (store.peek(key) ?? {}) as { running?: { op?: unknown } | null; failed?: { pass?: unknown } | null; left?: number };
-  return { op: running?.op ?? null, failed: failed?.pass !== undefined, left: left ?? 0 };
+function memoryAt(store: FakeStore, key: string): MemoryAt {
+  const { running, failed, left, position } = (store.peek(key) ?? {}) as {
+    running?: { op?: unknown; since?: unknown; asked?: unknown } | null; failed?: { pass?: unknown } | null; left?: number; position?: number;
+  };
+  return {
+    op: running?.op ?? null, since: running?.since, asked: running?.asked === true, failed: failed?.pass !== undefined, left: left ?? 0, position: position ?? 0,
+  };
 }
 
 /** What a call that landed says of the invariants, read in the storage at that moment. */
@@ -385,6 +406,15 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
     const before = watch.roots.get(key);
     const was = before?.turn ?? null;
     const last = (value as { last?: { kind?: string } | null } | undefined)?.last;
+    const conv = key.slice(2);
+    if (turn && !watch.comes.has(turn.run_id)) {
+      // Its second ask goes by what was said before the first.
+      watch.comes.set(turn.run_id, was && was.page === turn.page && watch.comes.has(was.run_id) ? watch.comes.get(was.run_id)! : w.asking.get(conv) ?? false);
+    } else if (turn && was && turn.page !== was.page) watch.comes.set(turn.run_id, null);
+    // One taken over goes by what this window said by its end, which a line read since may have changed.
+    if (was && !turn && was.page === w.page) {
+      w.wrote.set(conv, [...(w.wrote.get(conv) ?? []), { at: now, said: watch.comes.get(was.run_id) ?? w.said.has(conv) }]);
+    }
     const over = was && !turn && last ? store.model.runs.find((r) => r.run_id === was.run_id) : undefined;
     const memory = `f/${key.slice(2)}`;
     if (was && !turn && !last && (watch.misses.get(memory) ?? 0) >= MISSES_MOST) {
@@ -437,14 +467,19 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
     const held = watch.leased.get(key) ?? null;
     // Renewed by its own page before each call, it is the same pass, which began when it was taken.
     if (typeof since === "string" && held !== lease!.page) {
-      watch.leases.set(key, [...leases, { at: now, marks: storyMarks(store, key.slice(2)) }]);
+      watch.leases.set(key, [...leases, { at: now, page: lease!.page, marks: storyMarks(store, key.slice(2)) }]);
     }
     watch.leased.set(key, typeof since === "string" ? lease!.page : null);
     const [was, is] = [watch.memories.get(key), memoryAt(store, key)];
     watch.memories.set(key, is);
+    // Of a pass whose call had left, and which nobody wrote of until its lease lapsed: counted as the mark of that call goes.
+    const lost = was?.op === "pass" && was.asked && is.op === "pass" && is.since === was.since && !is.asked;
+    if (lost) watch.lost++;
     // A failure starts its wait again; a success lets the lease go with no failure kept.
-    if (was?.op === "pass" && is.left === MAINTENANCE_EVERY - 1 && was.left !== is.left) watch.misses.set(key, (watch.misses.get(key) ?? 0) + 1);
+    if (lost || (was?.op === "pass" && is.left === MAINTENANCE_EVERY - 1 && was.left !== is.left)) watch.misses.set(key, (watch.misses.get(key) ?? 0) + 1);
     else if ((was?.op === "pass" || was?.op === "extract") && is.op === null && !is.failed) watch.misses.delete(key);
+    if (is.position > (was?.position ?? 0) || (was?.op === "extract" && is.op === null && !is.failed)) watch.paid.delete(key);
+    else if (was?.op === "pass" && is.op === null && is.left === was.left) watch.paid.set(key, Math.max(0, (watch.paid.get(key) ?? 0) - 1));
     return;
   }
   // T4, in each prompt: the memory it carries tells only of words its story held when the turn or
@@ -515,6 +550,15 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
     if (lease?.op === "pass" && (watch.misses.get(key) ?? 0) >= MISSES_MOST) {
       watch.violations.push(`T14 an automatic pass of ${key.slice(2, 8)} left after ${watch.misses.get(key)} failures in a row (${w.name})`);
     }
+    if (lease?.op === "pass") {
+      // T15: none leaves that the line before its reply had not said.
+      const taken = (watch.leases.get(key) ?? []).filter((l) => l.page === w.page).at(-1)?.at ?? now;
+      const reply = (w.wrote.get(key.slice(2)) ?? []).filter((r) => r.at <= taken).at(-1);
+      if (!reply?.said) watch.violations.push(`T15 an automatic pass of ${key.slice(2, 8)} left that ${w.name} had not said${reply ? "" : ", after no reply of its own"}`);
+      // T16: nor does one leave once as many as may fail were paid for, and took the memory no further.
+      if ((watch.paid.get(key) ?? 0) >= MISSES_MOST) watch.violations.push(`T16 an automatic pass of ${key.slice(2, 8)} left after ${watch.paid.get(key)} that brought nothing (${w.name})`);
+      if (store.model.completions.at(-1)?.mark === key && store.model.completions.at(-1)?.at === now) watch.paid.set(key, (watch.paid.get(key) ?? 0) + 1);
+    }
     if (memory && (!lease || !(now - since < (lease.ms ?? LEASE_MS)))) {
       watch.violations.push(`T7 a pass of ${key.slice(2, 8)} reached the model ${lease ? `under a lease ${Math.round((now - since) / SECOND)} s old` : "with no lease"} (${w.name})`);
     }
@@ -545,7 +589,19 @@ async function windowOn(
   const w: Win = {
     name, data, host, kv, story, sweep, schema, memories, turnRoot, clock, spendStore, spentHere, page: turnRoot.PAGE, device: host.id,
     calls: 0, haltAt: 0, halted: false, writer, troubles: 0, full: null, leafMs: device.leafMs, fast: device.link === null, link: Promise.resolve(),
-    sleeping: false, frozen: false, sleptAt: null, left: new Map(), before: null, after: null,
+    sleeping: false, frozen: false, sleptAt: null, left: new Map(), said: new Map(), asking: new Map(), wrote: new Map(), before: null, after: null,
+  };
+  // What its page is told of the next reply, each time it is, and what it had been told as it asks for one.
+  const { conversations, turns } = data;
+  const [outlook, state, start] = [conversations.outlook, turns.state, turns.start];
+  const heard = (id: string, current: Outlook["current"] | null | undefined) => {
+    if (current?.energy) w.said.set(id, current.energy.memory !== null);
+  };
+  conversations.outlook = (id, ...rest) => outlook(id, ...rest).then((read) => (heard(id, read.current), read));
+  turns.state = (id, ...rest) => state(id, ...rest).then((now) => (heard(id, now.running ? null : now.glance), now));
+  turns.start = (request) => {
+    w.asking.set(request.conversation_id, w.said.get(request.conversation_id) ?? false);
+    return start(request);
   };
   host.beforeCall = async (call, key) => {
     w.calls++;
@@ -930,6 +986,8 @@ export type Checked = {
   noMore: number;
   /** Whole replies after which a pass would have left, had its memory not stopped. */
   stopped: number;
+  /** Automatic passes lost with their page, and counted as failures by another. */
+  lost: number;
   /** Calls asked of the model that stands in for ours, which the host's list no longer holds. */
   standIn: number;
   /** What the replies did: runs sent, turns taken over, passes of the memory paid. */
@@ -988,7 +1046,7 @@ export async function storm(
   const faults: string[] = [];
   const watch: Watch = {
     seq: 0, roots: new Map(), replies: new Map(), sessions: new Map(), cancels: new Map(), held: new Set(),
-    knows, thought: 0, noMore: 0, violations: [], dead: new Set(), takeovers: 0, heldAtStart: new Map(), leases: new Map(), leased: new Map(), memories: new Map(), misses: new Map(), stopped: 0, claimedAt: new Map(), belowRead: [], owners: new Map(), trace: options.trace,
+    knows, thought: 0, noMore: 0, violations: [], dead: new Set(), takeovers: 0, heldAtStart: new Map(), leases: new Map(), leased: new Map(), memories: new Map(), misses: new Map(), paid: new Map(), lost: 0, comes: new Map(), stopped: 0, claimedAt: new Map(), belowRead: [], owners: new Map(), trace: options.trace,
   };
   /** Passes landed and operations settled, in the order they happened. */
   let events = 0;
@@ -1060,6 +1118,14 @@ export async function storm(
         const failed = { pass: { error: "Stopped.", kind: "memory_paused", operation: "pass" as const }, last: "pass" as const };
         await drive(first.memories.changeMemory(conv.id, async (now) => ({ memory: { ...now, failed, left: 1, misses: MISSES_MOST } })));
         watch.misses.set(`f/${conv.id}`, MISSES_MOST);
+      }
+      // One seed in five more, with one fewer, and one that its page left at its model a while ago: counted, it is the last.
+      if (seed % 5 === 3 && c === 0) {
+        const since = first.clock.serverStamp(await drive(first.clock.serverTime()) - 2 * LEASE_MS);
+        const running = { since, op: "pass" as const, page: "gone", ms: LEASE_MS, asked: true as const };
+        await drive(first.memories.changeMemory(conv.id, async (now) => ({ memory: { ...now, running, misses: MISSES_MOST - 1 } })));
+        watch.misses.set(`f/${conv.id}`, MISSES_MOST - 1);
+        watch.paid.set(`f/${conv.id}`, MISSES_MOST);
       }
     }
     await rest();
@@ -1539,6 +1605,8 @@ export async function storm(
             if (other) await Promise.race([startOp(other, { kind: "cut", args: { conv } }), pause(2 * MINUTE)]);
           };
         }
+        // The page had read what the reply would take, but one time in ten, when that read failed.
+        if (asks() < 0.9) await data.conversations.outlook(a.conv, { only: "current" }).catch(() => {});
         try {
           const out = await data.turns.start({ conversation_id: a.conv, mode: rec.kind, ...(request ?? {}) });
           if (out.user_message) rec.msgs = [out.user_message.id];
@@ -1876,6 +1944,11 @@ export async function storm(
     if (rng() < TURN_HALT) {
       const leading = new Set([...watch.roots.values()].flatMap((r) => (r.turn ? [r.turn.page] : [])));
       const slot = pick(slots.filter((s) => leading.has(s.w.page) && !s.w.sleeping));
+      if (slot) await halt(slot);
+    }
+    if (asks() < PASS_HALT) {
+      const paying = new Set([...watch.memories].flatMap(([key, { op, asked }]) => (op === "pass" && asked ? [watch.leased.get(key)] : [])));
+      const slot = slots.find((s) => paying.has(s.w.page) && !s.w.sleeping);
       if (slot) await halt(slot);
     }
     if (rng() < SLEEP) {
@@ -2612,7 +2685,7 @@ export async function check(result: Result): Promise<Checked> {
   return {
     dear: model.runs.filter(isDear).length, thought: result.watch.thought, noMore: result.watch.noMore,
     standIn: model.runs.filter((run) => run.model !== DEFAULT_MODEL).length,
-    repeated, echoed, named, acted, stopped: result.watch.stopped, echoesShown: result.echoesShown, owed: result.owed, runs: model.runs.length, takeovers: result.watch.takeovers,
+    repeated, echoed, named, acted, stopped: result.watch.stopped, lost: result.watch.lost, echoesShown: result.echoesShown, owed: result.owed, runs: model.runs.length, takeovers: result.watch.takeovers,
     passes: model.completions.filter((c) => c.mark?.startsWith("f/")).length, spending,
   };
 }
