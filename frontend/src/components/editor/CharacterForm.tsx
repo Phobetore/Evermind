@@ -26,6 +26,7 @@ import { keptByThePage } from "@/lib/spending";
 import { taking } from "@/lib/taking";
 import { useCounting } from "@/lib/useCounting";
 import { useEnergyAsk } from "@/lib/useEnergyAsk";
+import { useHolding } from "@/lib/useHolding";
 import { describeError, isUnanswered } from "@/lib/errors";
 import { downloadBlob, isolated, newId } from "@/lib/utils";
 import type { Ai, CharacterWithLore, Energy, LoreEntry, NoteRole } from "@/types";
@@ -327,7 +328,11 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
 
   // What a card asked for now takes of the person's Energy, in an edition that says it: worked out as the form opens,
   // then each time the typing pauses. What was said last stays until then.
-  const [cost, setCost] = useState<Energy | null>(null);
+  const [costSaid, setCost] = useState<Energy | null>(null);
+  // So for a few minutes only after a card was written, whose model has just read the most of this one: worked out again then.
+  const [recosted, setRecosted] = useState(0);
+  const { over, holds } = useHolding(costSaid, useCallback(() => setRecosted((n) => n + 1), []));
+  const cost = over ? null : costSaid;
   const uncosted = useCounting(cost !== null);
   const agreed = useEnergyAsk();
   const costed = useRef(false);
@@ -348,7 +353,7 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
       old = true;
       clearTimeout(asked);
     };
-  }, [brief, draft, loreEntries, loreDraft]);
+  }, [brief, draft, loreEntries, loreDraft, recosted]);
 
   const copy = KIND_COPY[draft.kind];
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
@@ -375,7 +380,7 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
 
   async function generate() {
     if (!brief.trim() || generating) return;
-    if (data.energy && !(await agreed(cost))) return;
+    if (data.energy && !(holds() && (await agreed(cost)) && holds())) return;
     setGenerating(true);
     setAssistError(null);
     setAssistNote(null);

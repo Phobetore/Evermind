@@ -31,7 +31,7 @@ import { beginSending, type MessageMode } from "@/lib/drafts";
 import { factsSent } from "@/lib/consolidation";
 import { closedWindowSpeaksOf, closeOpenAction, cutAtCeilingOf, describeCut, thoughtUnderCeilingOf, unansweredMarks, whyUnanswered } from "@/lib/cutShort";
 import { energyText } from "@/lib/energy";
-import { replyInAll, updateSaid, type MemoryUpdate } from "@/lib/energySaid";
+import { redoInAll, replyInAll, updateSaid, type MemoryUpdate } from "@/lib/energySaid";
 import { describeError, describeFailure, isUnanswered } from "@/lib/errors";
 import { memoryFailed } from "@/lib/memoryMark";
 import { TITLE_MAX } from "@/lib/oneLineText";
@@ -40,10 +40,11 @@ import { holdSizes, wantSizes } from "@/lib/portraitSizes";
 import { useCounting } from "@/lib/useCounting";
 import { useEnergyAsk } from "@/lib/useEnergyAsk";
 import { useEnergyLeft, useReadAfterRefusal } from "@/lib/useEnergyLeft";
+import { useHolding } from "@/lib/useHolding";
 import { useTurn, waitingLine, type Ended, type LiveText } from "@/lib/useTurn";
 import { hasKeyboard, newId, nothingFocused, smallPortrait } from "@/lib/utils";
 import { clsx } from "clsx";
-import type { Ai, Character, Conversation, Message, Outlook, Persona, SpentTotal, TurnFailure } from "@/types";
+import type { Ai, Character, Conversation, Energy, Message, Outlook, Persona, SpentTotal, TurnFailure } from "@/types";
 import { ArrowLeft, Loader2, SlidersHorizontal } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
@@ -333,13 +334,17 @@ function ChatView({ id }: { id: string }) {
   }, [id]);
   // No read follows a page that has gone.
   useEffect(() => () => void (glanceAsked.current += 1), []);
+  // What is said of it may be so for a few minutes only: past them it is worked out again, and nothing is asked for on it.
+  const { over, holds } = useHolding(glance?.energy ?? null, readGlance);
   // What each action of the conversation takes of the person's Energy, in an edition that says it; null until it does.
-  const energy = glance?.energy ?? null;
-  // A reply, whichever button asks for it, as the line under the box says it with nothing typed.
+  const energy = over ? null : glance?.energy ?? null;
+  // A reply, as the line under the box says it with nothing typed; and the last one written again.
   const replyCost = energy ? energyText(replyInAll(energy).likely, locale, t) : undefined;
+  const redoCost = energy ? energyText(redoInAll(energy).likely, locale, t) : undefined;
   const { left, read: readLeft, took } = useEnergyLeft(energy?.reply.likely);
   const counting = useCounting(conversation === null || energy !== null);
-  const agreed = useEnergyAsk();
+  const asksFirst = useEnergyAsk();
+  const agreed = useCallback(async (its: Energy | null) => holds() && (await asksFirst(its)) && holds(), [asksFirst, holds]);
   // The whole of it, every AI and every way, for the two sheets: read as either opens, kept until
   // the next turn ends.
   const [whole, setWhole] = useState<Outlook | null>(null);
@@ -918,7 +923,7 @@ function ChatView({ id }: { id: string }) {
   /** A reply asked for with no message of the person's: written again, or gone on with. In an edition that says what it
    *  takes of their Energy, once they agree to it; in the other, at once. */
   async function askAgain(mode: "regenerate" | "continue") {
-    if (data.energy && !(await agreed(energy && replyInAll(energy)))) return;
+    if (data.energy && !(await agreed(energy && (mode === "regenerate" ? redoInAll : replyInAll)(energy)))) return;
     await ask({ mode });
   }
 
@@ -1432,6 +1437,7 @@ function ChatView({ id }: { id: string }) {
                   busy={underWay}
                   counting={counting}
                   replyCost={message.id === last?.id ? replyCost : undefined}
+                  redoCost={message.id === last?.id ? redoCost : undefined}
                   replyRef={message.id === last?.id ? replyButton : undefined}
                   onSwipe={(index) => write(() => swipe(message, index),
                     (now) => swiped(message, now.find((m) => m.id === message.id)))}

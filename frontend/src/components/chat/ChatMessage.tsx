@@ -32,6 +32,7 @@ export function ChatMessage({
   busy,
   counting = false,
   replyCost,
+  redoCost = replyCost,
   replyRef,
   onSwipe,
   onRegenerate,
@@ -56,8 +57,9 @@ export function ChatMessage({
   /** What a reply takes is still being worked out: nothing here asks for one meanwhile. */
   counting?: boolean;
   /** What a reply takes of the person's Energy, where the edition says it: part of the name of each button that asks
-   *  for one. */
+   *  for one; and the last one written again (`redoCost`), where that is not as much. */
   replyCost?: string;
+  redoCost?: string;
   /** Its Regenerate button, for the focus to come back to once a reply is written. */
   replyRef?: React.Ref<HTMLButtonElement>;
   /** False when the server did not take the change. */
@@ -168,7 +170,7 @@ export function ChatMessage({
     letEvermindRetry: t("chat.unreplied.letEvermindRetry"),
   };
   const offered = cut ? cut.actions.filter((action) => helps[action] !== undefined) : [];
-  const costing = (name: string) => (replyCost ? `${name} · ${replyCost}` : name);
+  const costing = (name: string, cost = replyCost) => (cost ? `${name} · ${cost}` : name);
 
   async function help(action: CutAction) {
     // Each but lifting a ceiling asks for a reply.
@@ -296,7 +298,7 @@ export function ChatMessage({
               <div className="flex flex-wrap items-center justify-end gap-0.5 pointer-coarse:gap-0">
                 {/* On a message of the person's, the reply it is waiting for. Never on a greeting: it answers nothing. */}
                 {!message.meta?.greeting && (
-                  <IconButton ref={replyRef} title={costing(t("chat.message.regenerateTitle"))} onClick={regenerate} disabled={counting}>
+                  <IconButton ref={replyRef} title={costing(t("chat.message.regenerateTitle"), redoCost)} onClick={regenerate} disabled={counting}>
                     <RefreshCcw className="h-3.5 w-3.5" />
                   </IconButton>
                 )}
@@ -446,7 +448,7 @@ export function ChatMessage({
                 // answered is on its way to: that press would cost a reply nobody saw coming.
                 else if (asked.current === null) onRegenerate();
               }}
-              aria-label={pastTheLast ? costing(t("chat.message.nextVariantAriaLabel")) : t("chat.message.nextVariantAriaLabel")}
+              aria-label={pastTheLast ? costing(t("chat.message.nextVariantAriaLabel"), redoCost) : t("chat.message.nextVariantAriaLabel")}
             >
               <ChevronRight className="h-4 w-4" />
             </button>
