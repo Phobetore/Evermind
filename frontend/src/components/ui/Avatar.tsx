@@ -46,8 +46,8 @@ export function Avatar({
   className?: string;
   rounded?: string;
   loading?: "lazy" | "eager";
-  decoding?: "async" | "auto";
-  onLoad?: () => void;
+  decoding?: "async" | "sync" | "auto";
+  onLoad?: (picture: HTMLImageElement) => void;
   /** The name when left out; "" where the name is already said beside the picture. */
   alt?: string;
   /** The picture from sm up, where `src` would be drawn larger than it was made. */
@@ -60,8 +60,9 @@ export function Avatar({
         alt={alt ?? name}
         loading={loading}
         decoding={decoding}
-        onLoad={onLoad}
-        className={clsx("object-cover", rounded, className)}
+        onLoad={onLoad && ((event) => onLoad(event.currentTarget))}
+        // What does not fit of a tall picture goes mostly from its foot: faces sit high in a portrait.
+        className={clsx("object-cover object-[50%_20%]", rounded, className)}
         draggable={false}
       />
     );

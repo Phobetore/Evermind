@@ -91,11 +91,13 @@ export function openBox(conversationId: string, box: Box): () => void {
   };
 }
 
-/** The server has it: it leaves the head of the box open for its conversation now, or of the draft, once. */
+/** The server has it: it leaves the head of the box open for its conversation now, or of the draft, once. Forgotten
+ *  last: a page gone between the two finds both again, and forgets both once it reads the story; the other way, it would
+ *  find a draft that nothing tells was sent. A device store that writes later writes at once what is forgotten of a
+ *  message, with all that changed before it. */
 export function arrived(conversationId: string, clientId: string): boolean {
   const message = loadSending(conversationId);
   if (message?.clientId !== clientId) return false;
-  forgetSending(conversationId, clientId);
   const box = boxes.get(conversationId);
   const rest = box ? without(box.read(), message.text) : null;
   if (box && rest !== null) {
@@ -105,6 +107,7 @@ export function arrived(conversationId: string, clientId: string): boolean {
     const inDraft = without(loadDraft(conversationId), message.text);
     if (inDraft !== null) saveDraft(conversationId, inDraft);
   }
+  forgetSending(conversationId, clientId);
   return true;
 }
 

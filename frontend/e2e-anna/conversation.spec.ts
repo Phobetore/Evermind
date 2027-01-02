@@ -178,6 +178,28 @@ test("deleting a conversation says what goes with it, its messages and the facts
   await expect.poll(() => storedUnder(page, `c/${convo.id}`)).toEqual([]);
 });
 
+test("a message sent is not in its box again after a reload, however soon", async ({ page }) => {
+  test.setTimeout(120_000);
+  const box = page.locator("textarea").first();
+  for (const wait of [100, 300, 500, 700, 900]) {
+    const convo = await makeConversation(page);
+    await scriptModel(page, "run", [{ pieces: Array.from({ length: 20 }, (_, n) => `word${n} `), every: 50 }]);
+    await open(page, `/chat/${convo.id}`);
+    await box.fill("Is there bread?");
+    // Long enough for what is typed to be kept: what is lost otherwise is the draft, not the sending.
+    await page.waitForTimeout(1_000);
+    await page.getByTitle("Send", { exact: true }).click();
+    await page.waitForTimeout(wait);
+    await page.reload();
+    await expect(page.locator("[data-message-id]")).toHaveCount(3, { timeout: 15_000 });
+    await expect(page.locator("[data-message-id]").last()).toContainText("word19");
+    await expect(box, `reloaded ${wait} ms after Send`).toHaveValue("");
+    await page.reload();
+    await expect(page.locator("[data-message-id]")).toHaveCount(3);
+    await expect(box, `reloaded ${wait} ms after Send, then again`).toHaveValue("");
+  }
+});
+
 test("a draft typed is back after a reload", async ({ page }) => {
   const convo = await makeConversation(page);
   await open(page, `/chat/${convo.id}`);

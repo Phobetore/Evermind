@@ -4,7 +4,7 @@ import { answer, makeCard, makeConversation, open, picture, seed, storedKeys } f
 /** Cards kept by the edition itself: their portraits, their place in the list, and what goes
  *  with them. */
 
-test("a card made with a portrait is there after a reload, small in the list and whole on its page", async ({ page }) => {
+test("a card made with a portrait is there after a reload, whole in the list and on its page", async ({ page }) => {
   await open(page, "/characters/new");
   await page.getByLabel("Name", { exact: true }).fill("Portrayed");
   await page.locator('input[type="file"]').setInputFiles({
@@ -17,11 +17,9 @@ test("a card made with a portrait is there after a reload, small in the list and
   await page.reload();
   await open(page, "/");
   const tile = page.locator(`a[href$="/characters/${id}"]`).locator("img");
-  await expect(tile).toBeVisible();
-  const small = await tile.evaluate((img: HTMLImageElement) => ({ src: img.currentSrc, height: img.naturalHeight }));
-  expect(small.src).toMatch(/^data:image\//);
-  expect(small.src.length, "the list draws the thumbnail").toBeLessThanOrEqual(12_000);
-  expect(small.height).toBeLessThanOrEqual(160);
+  await expect(tile.first()).toBeVisible();
+  // Its small copy first (portraits.spec.ts), then as it was kept.
+  await expect.poll(() => tile.last().evaluate((img: HTMLImageElement) => img.naturalHeight)).toBe(768);
 
   await open(page, `/characters/${id}`);
   const portrait = page.getByRole("img", { name: "Portrayed" }).first();
@@ -41,9 +39,10 @@ test("the starter library installs a card with its portrait", async ({ page }) =
   await library.getByRole("button", { name: /close/i }).first().click();
 
   const tile = page.locator("a.card-tile").first();
-  await expect(tile.locator("img")).toBeVisible();
-  expect(await tile.locator("img").evaluate((img: HTMLImageElement) => img.currentSrc)).toMatch(/^data:image\//);
-  expect(await tile.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  const drawn = tile.locator("img").last();
+  await expect(drawn).toBeVisible();
+  expect(await drawn.evaluate((img: HTMLImageElement) => img.currentSrc)).toMatch(/^data:image\//);
+  expect(await drawn.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
 });
 
 test("deleting asks in a dialog of the interface", async ({ page }) => {

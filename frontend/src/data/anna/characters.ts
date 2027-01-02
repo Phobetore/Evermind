@@ -758,6 +758,7 @@ async function tiles(): Promise<CharacterTile[]> {
     return {
       id: shown.id, kind: shown.kind, name: shown.name, nickname: shown.nickname, tagline: shown.tagline,
       tags: shown.tags, excerpt, avatar_url: shown.avatar_url, avatar_thumb_url: shown.avatar_thumb_url,
+      portrait: value.avatar?.media ?? null,
       is_favorite: shown.is_favorite, card_rules: shown.card_rules, created_at: shown.created_at,
       updated_at: shown.updated_at,
     };
@@ -765,6 +766,11 @@ async function tiles(): Promise<CharacterTile[]> {
   keepExcerpts(made);
   return out;
 }
+
+/** The whole portrait a tile names, by the image's own name, which no other image ever has. Read in passing, as an
+ *  export reads: what the page asks for goes first, and no more of them are on the wire at once than leave a reply
+ *  being written its room. */
+const portrait = async (name: string): Promise<string | null> => (isId(name) ? wholeImage(name, { passing: new Map() }) : null);
 
 /** The ids of the cards whose name, tagline or description holds the text in one piece, or that
  *  have a tag it begins, in the order of the list, by the server's rule (`cardsFound`). The roots
@@ -1044,6 +1050,7 @@ export function finishDeleting(id: string): Promise<void> {
 export const characters: DataSource["characters"] = {
   list,
   tiles,
+  portrait,
   search,
   get,
   create,

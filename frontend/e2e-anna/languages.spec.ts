@@ -216,3 +216,61 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
     await holds("the deletion of a conversation", [say("spending.forgetTick")], "[role=alertdialog]");
   });
 }
+
+/** How many words each line of this text holds, as it is drawn. */
+const lineWords = (page: Page, selector: string) => page.locator(selector).first().evaluate((el) => {
+  const tops: number[] = [];
+  const text = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let node = text.nextNode(); node; node = text.nextNode()) {
+    for (const word of node.textContent!.matchAll(/\S+/g)) {
+      const range = document.createRange();
+      range.setStart(node, word.index);
+      range.setEnd(node, word.index + word[0].length);
+      tops.push(Math.round(range.getBoundingClientRect().top));
+    }
+  }
+  const lines = new Map<number, number>();
+  for (const top of tops) lines.set(top, (lines.get(top) ?? 0) + 1);
+  return [...lines.values()];
+});
+
+for (const locale of ["en", "fr", "de", "es"] as const) {
+  test(`the sentence under the home page's title leaves no word alone on its last line, in ${locale}`, async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop", "the widths are set here");
+    await speaks(page, locale);
+    await open(page, "/");
+    await expect(page.getByText(t("home.hero.subtitle@anna", undefined, locale))).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [320, 360, 390, 430, 768, 1024, 1280, 1664]) {
+      await page.setViewportSize({ width, height: 820 });
+      const lines = await lineWords(page, "main header p");
+      expect.soft(lines.at(-1), `${lines.join(" + ")} words, at ${width}px`).toBeGreaterThan(1);
+    }
+  });
+
+  test(`what a fact says of its message keeps its number beside its word, in ${locale}`, async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop", "the widths are set here");
+    await speaks(page, locale);
+    const convo = await conversationWith(page, Array.from({ length: 12 }, (_, n) => `Line ${n}.`));
+    // Facts one letter longer each, so that a line ends at every place of what follows one of them.
+    const sentence = "At noon the tide comes in over the causeway and she waits for the ferry by the door";
+    const facts = Array.from({ length: 48 }, (_, n) => ({ content: sentence.slice(0, 34 + n).trim() + ".", turn: 10 }));
+    await seed(page, async ({ data }, { id, facts }) => {
+      const { store, change } = window.evermindFake!;
+      await change(() => store.model.queue("complete", { pieces: [JSON.stringify({ facts, summary: "So far." })] }));
+      await data.memories.extract(id);
+    }, { id: convo.id, facts });
+    await open(page, `/chat/${convo.id}`);
+    const badges = page.locator("[data-fact] [id$='-turn']");
+    const opener = page.getByRole("button", { name: t("chat.header.memorySettingsAriaLabel", undefined, locale) });
+    for (const width of [1280, 390, 320]) {
+      await page.setViewportSize({ width, height: 820 });
+      // Beside the story on a computer, over it on a phone.
+      if (await opener.isVisible()) await opener.click();
+      await expect(badges.first()).toBeVisible();
+      const rows = await badges.evaluateAll((all) => all.map((badge) => ({ said: badge.parentElement!.textContent, lines: badge.getClientRects().length })));
+      expect(rows.length, "facts with a badge").toBeGreaterThan(30);
+      expect.soft(rows.filter((row) => row.lines !== 1), `at ${width}px`).toEqual([]);
+    }
+  });
+}

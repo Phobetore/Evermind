@@ -48,6 +48,9 @@ export interface CharacterTile extends Pick<Character,
   | "is_favorite" | "card_rules" | "created_at" | "updated_at"> {
   /** The first real sentence of the description, "" when it has none (engine/excerpt.ts). */
   excerpt: string;
+  /** Where the two addresses above are a small copy, drawn at once: the name of the whole portrait, which
+   *  `characters.portrait` reads. Another portrait has another name; null without one. */
+  portrait?: string | null;
 }
 
 export interface Persona {

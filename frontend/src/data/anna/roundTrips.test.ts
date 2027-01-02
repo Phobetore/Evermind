@@ -93,3 +93,35 @@ test("the end of a turn is told after five calls in a row, what its next reply t
   const { inARow } = await timed(() => data.turns.state(id));
   expect(inARow).toBeCloseTo(5, 0);
 });
+
+// What is drawn at once is in what those calls bring: a small copy of each portrait. The whole ones are read after, each
+// by a call that nothing waits for.
+test("the start page has its cards after three calls in a row, the opening of the store the first, and a whole portrait is one more, read apart", async () => {
+  const store = new FakeStore();
+  const made = await openWindow(store);
+  for (const name of ["Ana", "Bo", "Cy"]) {
+    const card = await settled(made.data.characters.create({ name, description: "A baker." } as never));
+    const media = card.id.replace(/./g, (digit) => "fedcba9876543210"[parseInt(digit, 16)]);
+    const host = made.host.storage;
+    const root = await settled(host.get({ key: `char/${card.id}` }));
+    await settled(host.set({ key: `media/${media}`, value: { type: "image/webp", data: "AAAA" } }));
+    await settled(host.set({ key: `char/${card.id}`, value: { ...(root.value as object), avatar: { media, thumb: "data:image/webp;base64,AA" } } }));
+  }
+  const page = await openWindow(store);
+  const asked: string[] = [];
+  page.host.beforeCall = async (call: Call, key: string) => {
+    asked.push(`${call} ${key.split("/")[0]}`);
+    await new Promise((resolve) => setTimeout(resolve, CALL));
+  };
+  let from = Date.now();
+  const tiles = await settled(page.data.characters.tiles());
+  const drawn = (Date.now() - from) / CALL;
+  expect(tiles.map((tile) => tile.avatar_url).filter(Boolean)).toHaveLength(3);
+  expect(asked.filter((call) => call.endsWith("media"))).toEqual([]);
+  expect(drawn).toBeCloseTo(3, 0);
+  asked.length = 0;
+  from = Date.now();
+  await settled(page.data.characters.portrait!(tiles.find((tile) => tile.portrait)!.portrait!));
+  expect(asked).toEqual(["get media"]);
+  expect((Date.now() - from) / CALL).toBeCloseTo(1, 0);
+});

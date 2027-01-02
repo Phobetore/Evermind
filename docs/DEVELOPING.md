@@ -1485,7 +1485,12 @@ portrait's smaller copies (`GRID_WIDTH` 480 and `BACKDROP_WIDTH` 960, `lib/portr
 made by the browser and sent to `POST /api/characters/{id}/avatar/sizes` with the name of the
 portrait they were made from: the server checks them and keeps them, and answers 409
 `portrait_changed` when that portrait was replaced meanwhile. A new portrait has no copies until a
-page sends some. The excerpt of a description (the card's text when it has no tagline) is written
+page sends some. The browser edition keeps one small copy of a portrait, 160 px at most, in the
+card's own root, and lists the cards with it: the start page draws it at once, then reads the whole
+portraits (`characters.portrait` of the data source, `lib/wholePortraits.ts`) of the cards on the
+screen and of those within half a screen of it, two at a time, the nearest first, each once a page.
+They are read in passing, behind all that the page asks for, and one that cannot be read leaves the
+small copy where it is. The excerpt of a description (the card's text when it has no tagline) is written
 twice, in `backend/app/services/card_text.py` and `frontend/src/engine/excerpt.ts`, and the
 recorded cases in `backend/tests/cases/card_excerpt.json` hold both to the same answers. A change
 to its rule raises `EXCERPT_RULE` in both files, to the same number: the stored excerpts are then

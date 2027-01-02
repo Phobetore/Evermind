@@ -152,7 +152,8 @@ export function HomePage() {
         <h1 className="font-display text-3xl font-semibold tracking-tight max-sm:text-[length:min(1.875rem,15vw)] max-sm:[overflow-wrap:anywhere] sm:text-4xl lg:text-[2.75rem]">
           {t("home.hero.title")}<span className="text-ember-400">.</span>
         </h1>
-        <p className="mt-2 max-w-xl text-mist">{t("home.hero.subtitle")}</p>
+        {/* Its lines as even as they can be: never a word alone on the last. */}
+        <p className="mt-2 max-w-xl text-balance text-mist">{t("home.hero.subtitle")}</p>
       </header>
 
       {/* One wrapping row where there is room; below sm, three: tabs, search, then the actions. */}

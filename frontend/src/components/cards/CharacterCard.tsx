@@ -1,14 +1,13 @@
 import type { CharacterTile } from "@/types";
 import { clsx } from "clsx";
 import { BookOpenText, MessageCircle, Star } from "lucide-react";
-import { useId, useMemo } from "react";
+import { useId, useMemo, useRef } from "react";
 import { Link, useNavigate } from "react-router";
+import { CardPortrait } from "@/components/cards/CardPortrait";
 import { otherTags, SHOWN_FIRST } from "@/components/cards/CardTags";
-import { Avatar } from "@/components/ui/Avatar";
 import { Tag, TagText } from "@/components/ui/Tag";
 import { speakingName } from "@/engine";
 import { useT } from "@/i18n/useT";
-import { wantSizes } from "@/lib/portraitSizes";
 import { firstCodePoints, previewMacros } from "@/lib/utils";
 
 // From sm up the tile keeps the three tags it always showed.
@@ -26,6 +25,7 @@ export function CharacterCard({
 }) {
   const navigate = useNavigate();
   const t = useT();
+  const box = useRef<HTMLAnchorElement>(null);
   const isScenario = character.kind === "scenario";
   const titleId = useId();
   const textId = useId();
@@ -46,6 +46,7 @@ export function CharacterCard({
 
   return (
     <Link
+      ref={box}
       to={`/characters/${character.id}`}
       // Named by its title alone: the picture is left unnamed, or a screen reader would say the name twice.
       aria-labelledby={titleId}
@@ -53,20 +54,9 @@ export function CharacterCard({
       className="card-tile group relative flex aspect-[2/3] flex-col justify-end overflow-hidden rounded-2xl border border-ink-700 bg-ink-850 shadow-card transition-all duration-300 hover:-translate-y-1.5 hover:border-ember-600/50 hover:shadow-lift sm:aspect-[3/4]"
     >
       <div className="absolute inset-0">
-        {/* On a phone the copy made for the grid; from sm up the whole picture, which the copy of
-            480 pixels would be drawn larger than. A card with no copy yet asks for them once its
-            picture is shown, on any screen: a computer makes the ones a phone will use. */}
-        <Avatar
-          name={character.name}
-          src={character.avatar_thumb_url ?? character.avatar_url}
-          wideSrc={character.avatar_thumb_url ? (character.avatar_url ?? undefined) : undefined}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          onLoad={character.avatar_thumb_url ? undefined : () => wantSizes(character)}
-          rounded="rounded-none"
-          className="h-full w-full text-7xl transition-transform duration-500 group-hover:scale-[1.04]"
-        />
+        <div className="relative h-full w-full transition-transform duration-500 group-hover:scale-[1.04]">
+          <CardPortrait character={character} box={box} />
+        </div>
         <div className="card-shade absolute inset-0 bg-gradient-to-t from-ink-950 via-ink-950/45 to-transparent" />
       </div>
 

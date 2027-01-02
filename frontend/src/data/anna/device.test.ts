@@ -62,6 +62,78 @@ test("a message on its way written then removed at once leaves nothing behind", 
   expect(device.get(`${SENDING}c1`)).toBeNull();
 });
 
+/** A window that writes messages, and what the root holds after each of its writes. */
+async function writerOn(store: FakeStore) {
+  vi.doMock("@/data/edition", () => import("./index"));
+  const { device, host } = await windowOn(store);
+  await device.ready;
+  const drafts = await import("@/lib/drafts");
+  const held: Record<string, string>[] = [];
+  host.afterCall = async (call, key) => {
+    if (call === "set" && key === "dev/all") held.push(await kept(store));
+  };
+  return { device, drafts, held };
+}
+
+/** A box as the page has one. */
+function boxOf(typed: string) {
+  const box = { shown: typed, read: () => box.shown, write: (text: string) => void (box.shown = text) };
+  return box;
+}
+
+// Written apart, the draft's own write would leave 800 ms after the other: a page reloaded in between would find in its
+// box a message its story holds already, with nothing left to tell that it was sent.
+test.each([
+  ["in the box open on it", "Hello.", true, null],
+  ["with more typed under it", "Hello.\nAnd then?", true, "And then?"],
+  ["with no box open", "Hello.", false, null],
+  ["with more in the draft and no box open", "Hello.\nAnd then?", false, "And then?"],
+] as const)("a message that arrived leaves the root with its draft, in one write: %s", async (_how, typed, open, rest) => {
+  const store = new FakeStore();
+  const { device, drafts, held } = await writerOn(store);
+  drafts.saveDraft("c1", "Hello.");
+  await later(1_000);
+  const id = drafts.beginSending("c1", "Hello.", "say");
+  await later(0);
+  expect(await kept(store)).toMatchObject({ [`${DRAFT}c1`]: "Hello.", [`${SENDING}c1`]: expect.any(String) });
+  const box = boxOf(typed);
+  if (open) drafts.openBox("c1", box);
+  if (typed !== "Hello.") drafts.saveDraft("c1", typed);
+  held.length = 0;
+  expect(drafts.arrived("c1", id)).toBe(true);
+  await later(0);
+  const left = rest === null ? {} : { [`${DRAFT}c1`]: rest };
+  expect(held).toEqual([left]);
+  await later(5_000);
+  expect(await kept(store)).toEqual(left);
+  expect(device.get(`${DRAFT}c1`)).toBe(rest);
+  if (open) expect(box.shown).toBe(rest ?? "");
+});
+
+test("a message that arrives while it is still being written down leaves with its draft, in the write after", async () => {
+  const store = new FakeStore();
+  const { drafts, held } = await writerOn(store);
+  drafts.saveDraft("c1", "Hello.");
+  const id = drafts.beginSending("c1", "Hello.", "say");
+  expect(drafts.arrived("c1", id)).toBe(true);
+  await later(0);
+  expect(held).toEqual([{ [`${DRAFT}c1`]: "Hello.", [`${SENDING}c1`]: expect.any(String) }, {}]);
+});
+
+test("a page gone before its message's arrival is written finds both again, and both go once the story is read", async () => {
+  const store = new FakeStore();
+  const first = await writerOn(store);
+  first.drafts.saveDraft("c1", "Hello.");
+  const id = first.drafts.beginSending("c1", "Hello.", "say");
+  await later(1_000);
+
+  const next = await writerOn(store);
+  expect(next.drafts.loadDraft("c1")).toBe("Hello.");
+  expect(next.drafts.settleSending("c1", [{ meta: { client_id: id } }])).toBe(true);
+  await later(0);
+  expect(next.held).toEqual([{}]);
+});
+
 test("a draft typed is read back at once, and written once the typing stops", async () => {
   const store = new FakeStore();
   const { device, calls } = await windowOn(store);
