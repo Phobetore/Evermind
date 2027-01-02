@@ -40,7 +40,10 @@ test("only host.ts speaks to the platform, only model.ts to its models, and only
   const code = sources().filter((path) => !path.endsWith(".test.ts") && !path.startsWith("data/anna/fake/"));
   const naming = (pattern: RegExp, allowed: string[]) =>
     code.filter((path) => !allowed.includes(path)).filter((path) => pattern.test(read(path)));
-  expect(naming(/\banna\./, ["data/anna/host.ts"])).toEqual([]);
+  // Not in quotes, where it is the name of a sentence this edition alone says (`t("anna.slow")`).
+  const platform = /(?<!")\banna\./;
+  expect(["anna.storage.get(a)", "await anna.llm", "(anna.agent)"].every((call) => platform.test(call))).toBe(true);
+  expect(naming(platform, ["data/anna/host.ts"])).toEqual([]);
   expect(naming(/\b(agent|llm)\./, ["data/anna/host.ts", "data/anna/model.ts", "data/anna/catalog.ts"])).toEqual([]);
   expect(naming(/\bllm\.catalog\b/, ["data/anna/host.ts", "data/anna/catalog.ts"])).toEqual([]);
   expect(read("data/anna/catalog.ts").match(/\b(agent|llm)\.\w+/g)).toEqual(["llm.catalog"]);
