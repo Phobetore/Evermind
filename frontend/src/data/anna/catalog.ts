@@ -169,10 +169,11 @@ const whole = (listed: Listed | null): Price | null =>
 export const priceNow = (model: string): Price =>
   whole(inList(model)) ?? whole(inList(askedNow())) ?? { price_in: FALLBACK.price_in, price_out: FALLBACK.price_out };
 
-/** The same, for a page that may have no list yet: it is waited for, never past FORECAST_WAIT_MS. */
-export async function forecastPrice(model: string): Promise<Price> {
+/** The same, for a page that may have no list yet: it is waited for, never past FORECAST_WAIT_MS, and not at all where
+ *  nobody is to be held up for it (`waits`). */
+export async function forecastPrice(model: string, waits = true): Promise<Price> {
   const coming = list();
-  if (last === null) {
+  if (last === null && waits) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([coming, new Promise((resolve) => (timer = setTimeout(resolve, FORECAST_WAIT_MS)))]);
     clearTimeout(timer);

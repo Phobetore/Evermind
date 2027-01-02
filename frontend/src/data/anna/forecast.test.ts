@@ -311,6 +311,48 @@ describe("a reply", () => {
   });
 });
 
+describe("the host's list", () => {
+  /** How long a call takes, in the page's own time. */
+  async function timed<T>(work: Promise<T>): Promise<{ took: number; value: T }> {
+    const at = Date.now();
+    const value = await settled(work);
+    return { took: Date.now() - at, value };
+  }
+  /** A reply, its end heard as the page hears it, over calls that take their time. */
+  async function heard(s: Scene): Promise<void> {
+    let ended = false;
+    await settled(s.data.turns.start({ conversation_id: s.id, mode: "send", content: "And then?" }));
+    void s.data.turns.follow(s.id, (event) => void (ended ||= "end" in event));
+    await until(() => ended);
+  }
+  const slowly = (s: Scene, list: () => Promise<void> | undefined) => {
+    s.host.beforeCall = (call) => (call === "catalog" ? list() : new Promise((resolve) => setTimeout(resolve, 50)));
+  };
+
+  test("never comes: the page opening waits for it two seconds, and the end of a reply not at all", async () => {
+    const s = await scene();
+    slowly(s, () => new Promise(() => {}));
+    expect((await timed(s.data.conversations.outlook(s.id))).took).toBeGreaterThanOrEqual(2 * SECOND);
+    await heard(s);
+    const { took, value } = await timed(s.data.turns.state(s.id));
+    expect(took).toBeLessThan(0.5 * SECOND);
+    const { glance } = value as { glance?: Outlook["current"] };
+    // Said all the same, at the price kept for our model.
+    expect(glance!.energy!.reply.likely).toBeCloseTo(taken(glance!.used_tokens, 80), 3);
+  });
+
+  test("comes while the page works out what it says, without our model: the one to be asked for is the one it says it of", async () => {
+    const { models } = priced(200, 900, { modelName: "maker/next" });
+    const s = await scene({ catalog: { models } });
+    await settled(new FakeHost(s.store).storage.set({ key: "hm/maker/next", value: { reasons: 1 } }));
+    slowly(s, () => new Promise((resolve) => setTimeout(resolve, SECOND)));
+    const { used_tokens, energy } = await s.current();
+    expect(energy!.reply.likely).toBeCloseTo((used_tokens * 200 + (400 + 3_072) * 900) / 1e6, 6);
+    await heard(s);
+    expect(s.store.model.runs.at(-1)!.maxTokens).toBe(1_024 + 3_072);
+  });
+});
+
 describe("the update of the memory that a reply sets off", () => {
   test("the reply that will set off an update counts it, and no other does", async () => {
     const s = await scene();

@@ -148,17 +148,23 @@ function ahead(id: string, inputs: TurnInputs, entry: Outlook["current"], known:
  *  model, so there is no other AI to count; what its replies taught is counted as the turn counts
  *  it. Its story as a turn reads it (`readInputs`). With it, what each action would take: of what was read
  *  for it, and of the host's list, asked for beside it by a page that has none. */
-export async function outlook(id: string, options?: { only?: "current" }): Promise<Outlook> {
+export const outlook = (id: string, options?: { only?: "current" }): Promise<Outlook> => outlookOf(id, options?.only === "current", true);
+
+/** The conversation's own entry of it, as soon as its story is read: a list that does not come holds up nobody whose reply has
+ *  just ended, and who may write the next. */
+export const glanceAt = async (id: string): Promise<Outlook["current"]> => (await outlookOf(id, true, false)).current;
+
+async function outlookOf(id: string, onlyCurrent: boolean, waits: boolean): Promise<Outlook> {
   const guessed = askedNow();
   const guess = readLearned(guessed);
-  const [inputs] = await Promise.all([readInputs(id), forecastPrice(guessed)]);
+  const [inputs] = await Promise.all([readInputs(id), forecastPrice(guessed, waits)]);
   // That list may have come meanwhile, and name another.
   const model = askedNow();
   const row = model === guessed ? guess : readLearned(model);
   const { served, learned } = await learnedFor(inputs.messages, model, row);
   const limits = limitsNow(model);
   const read: Outlook = outlookWithoutAi(inputs, inputs.conversation, {
-    onlyCurrent: options?.only === "current", passages: PASSAGES_AVAILABLE, window: limits.window,
+    onlyCurrent, passages: PASSAGES_AVAILABLE, window: limits.window,
     given: (room) => hostReply(room, learned, limits),
   });
   const call = { model_id: model, model: served };

@@ -28,7 +28,7 @@ import { age, fresh, serverMs } from "./clock";
 import { mono } from "./host";
 import { countedBefore, learn, learnReasons, readLearned, servedBefore, thoughtFirst } from "./hostModel";
 import * as kv from "./kv";
-import { outlook } from "./forecast";
+import { glanceAt } from "./forecast";
 import { countsOf, measuredReplies, replyLesson, thoughtThrough, type ModelRow } from "./learning";
 import {
   askedBounded, cancelRun, closeSession, highestCeiling, HOST_WINDOW, NO_USAGE, openSession, promptTokens, replay, runTurn, STOPPED_FOR_LENGTH, stream,
@@ -1370,8 +1370,8 @@ async function state(id: string, asking?: Asking): Promise<TurnState> {
     glances.delete(id);
     return got;
   }
-  // Side by side, as each may wait for the host's list of models. A glance that fails is read by the page itself.
-  const [glance, spent] = await Promise.all([outlook(id, { only: "current" }).then((read) => read.current, () => null), spentOf(id)]);
+  // Side by side. A glance that fails is read by the page itself.
+  const [glance, spent] = await Promise.all([glanceAt(id).catch(() => null), spentOf(id)]);
   if (glances.get(id) === "due") glances.set(id, { revision: got.revision, glance });
   return { ...got, glance, ...spent };
 }
