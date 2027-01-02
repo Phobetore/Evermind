@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { misfits, t } from "../e2e/fixtures";
+import { damageColour, misfits, t } from "../e2e/fixtures";
+import { CATALOG } from "./keys";
 import { answer, changeStore, conversationWith, listing, makeConversation, open, openPanel, scriptModel, seed, send, slowLink, speaks, stored } from "./fixtures";
 
 /** What each action takes of the person's Energy, said before it can be asked for. The stand-in of the platform lists
@@ -326,6 +327,138 @@ test.describe("the automatic memory", () => {
   });
 });
 
+/** A message of the person's whose reply the host refused for want of Energy, at the end of this story. */
+const unanswered = (page: Page, id: string) => seed(page, async ({ story }, id) => {
+  const message = { id: crypto.randomUUID().replace(/-/g, ""), role: "user", variants: ["And now?"], active_index: 0, meta: { unanswered: { kind: "model_no_credit", message: "" } }, created_at: new Date().toISOString().slice(0, 19) + "+00:00" };
+  await story.append(id, message as never, message.id);
+}, id);
+
+test.describe("what is left of the person's Energy", () => {
+  const note = (page: Page) => page.locator("[data-energy-note]");
+  const SHORT = new RegExp(`^You have 0\\.05\u00a0Energy left: too little for a reply \\(${AMOUNT}\u00a0Energy\\)\\.$`);
+  const refused = { pieces: [], fail: { code: "quota_exceeded", after: -1 } };
+  const lighter = (page: Page) => page.getByRole("button", { name: "A lighter way to play" });
+  /** What the host says is left from now on, to the page open now as to those opened after it. */
+  const leaves = async (page: Page, left: number) => {
+    await listing(page, { left });
+    await page.evaluate((key) => window.evermindFake!.change(() => {
+      window.evermindFake!.store.model.setCatalog(JSON.parse(localStorage.getItem(key)!));
+    }), CATALOG);
+  };
+
+  test("a reply refused for want of it says what is left, what a reply takes and what to do, and still does after a reload", async ({ page }) => {
+    await listing(page, { left: 0.05 });
+    await scriptModel(page, "run", [refused]);
+    const convo = await makeConversation(page);
+    await open(page, `/chat/${convo.id}`);
+    await page.locator("textarea").first().fill("Is there bread?");
+    await sendButton(page).click();
+    for (let round = 0; round < 2; round++) {
+      await expect(page.getByRole("alert")).toHaveText(
+        "You do not have enough Energy left for this. Nothing is lost: your Energy renews every month in Anna, and you can try again then.");
+      await expect(note(page)).toHaveText(SHORT);
+      await expect(page.getByRole("button", { name: "Retry", exact: true })).toBeEnabled();
+      await lighter(page).click();
+      const sheet = page.getByRole("dialog", { name: "Way to play" });
+      await expect(sheet.getByRole("listitem")).toHaveCount(4);
+      await page.keyboard.press("Escape");
+      await page.reload();
+    }
+  });
+
+  test("a balance under a reply is said before one is asked for, and stops nothing", async ({ page }) => {
+    await listing(page, { left: 0.05 });
+    await scriptModel(page, "run", [{ pieces: ["There is."] }]);
+    const convo = await makeConversation(page);
+    await open(page, `/chat/${convo.id}`);
+    await expect(note(page)).toHaveText(SHORT);
+    await expect(note(page)).toHaveCSS("color", await damageColour(page));
+    await send(page, "Is there bread?", 3);
+    await expect(reply(page)).toContainText("There is.");
+  });
+
+  test("the lighter way is not offered to the lightest, and is once it was made heavier", async ({ page }) => {
+    await listing(page, { left: 0.05 });
+    const convo = await conversationWith(page, ["Is there bread?"]);
+    const light = (overrides: object | null) => seed(page, async ({ data }, { id, overrides }) => {
+      await data.conversations.update(id, { play_style: "light", play_overrides: overrides } as never);
+    }, { id: convo.id, overrides });
+    await unanswered(page, convo.id);
+    await light(null);
+    await open(page, `/chat/${convo.id}`);
+    await expect(page.getByRole("alert")).toBeVisible();
+    await expect(page.locator("[data-way-chip]")).toHaveText("Light");
+    await expect(lighter(page)).toHaveCount(0);
+    await light({ reply_length: "long" });
+    await open(page, `/chat/${convo.id}`);
+    await expect(lighter(page)).toBeVisible();
+  });
+
+  test("a balance the host does not say draws nothing", async ({ page }) => {
+    await listing(page, { left: null });
+    await scriptModel(page, "run", [refused]);
+    const convo = await makeConversation(page);
+    await open(page, `/chat/${convo.id}`);
+    await expect(line(page)).toContainText("reply");
+    await page.locator("textarea").first().fill("Is there bread?");
+    await sendButton(page).click();
+    await expect(page.getByRole("alert")).toBeVisible();
+    await expect(note(page)).toHaveCount(0);
+  });
+
+  test("a balance renewed is seen without a reload, once the page is come back to", async ({ page }) => {
+    await page.clock.install();
+    await listing(page, { left: 0.05 });
+    const convo = await makeConversation(page);
+    await open(page, `/chat/${convo.id}`);
+    await expect(note(page)).toHaveText(SHORT);
+    await leaves(page, 250);
+    await page.clock.fastForward(61_000);
+    await expect(note(page)).toHaveText(SHORT);
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect(note(page)).toHaveCount(0);
+  });
+
+  test("a refusal the balance said nothing of is looked into, once the host may be asked again", async ({ page }) => {
+    await page.clock.install();
+    await listing(page, { left: 250 });
+    await scriptModel(page, "run", [refused]);
+    const convo = await makeConversation(page);
+    await open(page, `/chat/${convo.id}`);
+    await expect(line(page)).toContainText("reply");
+    await leaves(page, 0.05);
+    await page.locator("textarea").first().fill("Is there bread?");
+    await sendButton(page).click();
+    await expect(page.getByRole("alert")).toBeVisible();
+    expect(await note(page).count()).toBe(0);
+    await page.clock.fastForward(61_000);
+    await expect(note(page)).toHaveText(SHORT);
+  });
+
+  test("it is read again at a turn's end while it pays for few replies, and not while it pays for many", async ({ page }) => {
+    await page.clock.install();
+    await listing(page, { left: 250 });
+    const convo = await makeConversation(page);
+    await open(page, `/chat/${convo.id}`);
+    await expect(line(page)).toContainText("reply");
+    await leaves(page, 0.05);
+    await page.clock.fastForward(61_000);
+    await send(page, "Is there bread?", 3);
+    await expect(line(page)).toContainText("reply");
+    expect(await note(page).count()).toBe(0);
+
+    // Of an opening that reads one, which pays for a few replies still.
+    await leaves(page, 1.2);
+    await page.reload();
+    await expect(line(page)).toContainText("reply");
+    expect(await note(page).count()).toBe(0);
+    await leaves(page, 0.05);
+    await page.clock.fastForward(61_000);
+    await send(page, "And water?", 5);
+    await expect(note(page)).toHaveText(SHORT);
+  });
+});
+
 /** The area a finger is given around an icon, wider than the icon's own button, which is drawn whole. */
 const FINGER = / wide in [12]\d$/;
 
@@ -384,6 +517,16 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
       await expect(page.locator("aside:has(textarea) [data-cost]")).toHaveCount(2);
       await holds(`a memory ${kind}`, "aside:has(textarea) div:has(> [data-cost])");
     }
+
+    // A reply refused for want of Energy, and what is left.
+    await listing(page, { left: 0.05 });
+    const short = await conversationWith(page, ["Is there bread?"]);
+    await unanswered(page, short.id);
+    await open(page, `/chat/${short.id}`);
+    await expect(page.locator("[data-energy-note]")).toContainText(around("anna.short")[1]);
+    await holds("anna.short", "[data-status-row]");
+    await expect(page.getByRole("button", { name: say("anna.lighter") })).toBeVisible();
+    await holds("the banner of a reply refused", ".chat-banner");
 
     await listing(page, DEAR);
     await open(page, `/chat/${(await conversationWith(page, SEVEN)).id}`);

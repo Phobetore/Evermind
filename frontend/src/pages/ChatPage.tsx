@@ -39,6 +39,7 @@ import { personaPlayed } from "@/lib/persona";
 import { holdSizes, wantSizes } from "@/lib/portraitSizes";
 import { useCounting } from "@/lib/useCounting";
 import { useEnergyAsk } from "@/lib/useEnergyAsk";
+import { useEnergyLeft, useReadAfterRefusal } from "@/lib/useEnergyLeft";
 import { useTurn, waitingLine, type Ended, type LiveText } from "@/lib/useTurn";
 import { hasKeyboard, newId, nothingFocused, smallPortrait } from "@/lib/utils";
 import { clsx } from "clsx";
@@ -336,6 +337,7 @@ function ChatView({ id }: { id: string }) {
   const energy = glance?.energy ?? null;
   // A reply, whichever button asks for it, as the line under the box says it with nothing typed.
   const replyCost = energy ? energyText(replyInAll(energy).likely, locale, t) : undefined;
+  const { left, read: readLeft, took } = useEnergyLeft(energy?.reply.likely);
   const counting = useCounting(conversation === null || energy !== null);
   const agreed = useEnergyAsk();
   // The whole of it, every AI and every way, for the two sheets: read as either opens, kept until
@@ -570,10 +572,13 @@ function ChatView({ id }: { id: string }) {
       setWhole(null);
       setGlance(ended.glance);
     } else outlookChanged();
+    // What the next one takes is about what this one took.
+    const reply = ended.glance?.energy?.reply.likely;
+    if (reply !== undefined) took(reply, reply);
     if (!rewriting.current) return;
     rewriting.current = false;
     setStoryCuts((n) => n + 1);
-  }, [outlookChanged]);
+  }, [outlookChanged, took]);
 
   const turn = useTurn(id, read, add, settled);
   // The facts the last reply went with, for the panel to mark.
@@ -938,6 +943,9 @@ function ChatView({ id }: { id: string }) {
     ? null
     : (endSaid ?? (unanswered === true ? null : unanswered));
 
+  const spentOut = data.energy !== undefined && failure?.kind === "model_no_credit";
+  useReadAfterRefusal(spentOut, readLeft);
+
   /** The reply that failed, asked for again: a message that did not go is sent again with Send. */
   function retry() {
     return askAgain(outcome?.mode === "continue" ? "continue" : "regenerate");
@@ -1186,6 +1194,7 @@ function ChatView({ id }: { id: string }) {
           : unanswered === true
             ? t("chat.errors.noReply")
             : null;
+  const adjusted = Object.keys(conversation.play_overrides ?? {}).length > 0;
   const shown = backdropOf(conversation, character, display);
   // The plate under the text, only where a picture is drawn: with none, nothing changes.
   const veiled = shown.src !== null && shown.strength > 0;
@@ -1465,13 +1474,14 @@ function ChatView({ id }: { id: string }) {
                 </div>
               )}
 
-              {/* The sentence takes the width; the button goes under it when both do not fit side by side. */}
+              {/* The sentence takes the width; the button goes under it when both do not fit side by side. Its sides are layout,
+                  not text: in pixels at most, they leave its words the room they need at the largest text. */}
               {problem && atEnd && (
                 <div className="chat-banner mx-1 my-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-blood/40 px-4 py-3">
                   <p role="alert" className="min-w-0 flex-[1_1_12rem] text-sm text-blood">{problem}</p>
                   {!busy && !lost && !refused && liftable && (
                     <button
-                      className="btn btn-ghost max-w-full shrink-0 whitespace-normal !py-1.5 text-xs"
+                      className="btn btn-ghost max-w-full shrink-0 whitespace-normal !px-[min(1.1rem,17.6px)] !py-1.5 text-xs"
                       disabled={lifting || counting}
                       onClick={() => void liftAndRetry(liftable, retry)}
                     >
@@ -1479,9 +1489,15 @@ function ChatView({ id }: { id: string }) {
                       {t("chat.unreplied.letEvermindRetry")}
                     </button>
                   )}
+                  {/* What can be done until the person has more. Not where nothing is lighter. */}
+                  {spentOut && !lost && !refused && !(conversation.play_style === "light" && !adjusted) && (
+                    <button className="btn btn-ghost max-w-full shrink-0 whitespace-normal !px-[min(1.1rem,17.6px)] !py-1.5 text-xs" onClick={openWaySheet}>
+                      {t("anna.lighter")}
+                    </button>
+                  )}
                   {/* Under a ceiling typed by hand that still holds, Retry would fail the same way. */}
                   {!busy && !lost && !refused && !liftable && (
-                    <button className="btn btn-ghost max-w-full shrink-0 whitespace-normal !py-1.5 text-xs" disabled={lifting || counting} onClick={retry}>
+                    <button className="btn btn-ghost max-w-full shrink-0 whitespace-normal !px-[min(1.1rem,17.6px)] !py-1.5 text-xs" disabled={lifting || counting} onClick={retry}>
                       {t(tooLong ? "chat.truncated.button" : "chat.errors.retryButton")}
                     </button>
                   )}
@@ -1559,7 +1575,7 @@ function ChatView({ id }: { id: string }) {
                 capacityTold={answeringAi ? sizeTold(answeringAi) : data.connections !== undefined}
                 onOpen={openWaySheet}
               />
-              {data.energy && <EnergyLine ahead={energy} text={typed} update={update} />}
+              {data.energy && <EnergyLine ahead={energy} text={typed} update={update} left={left} />}
             </ChatStatusRow>
           )}
         />

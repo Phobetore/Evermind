@@ -16,10 +16,10 @@ const withMemory: EnergyAhead = { ...ahead, memory: { likely: 0.18, most: 0.5 } 
 function both(props: Partial<ComponentProps<typeof EnergyLine>>, locale: "en" | "fr" = "en") {
   const html = renderToString(createElement(I18nProvider, {
     initialLocale: locale,
-    children: createElement(EnergyLine, { ahead, text: "", update: null, ...props }),
+    children: createElement(EnergyLine, { ahead, text: "", update: null, left: null, ...props }),
   }));
   const part = (name: string) => html.match(new RegExp(`<p[^>]*${name}[^>]*>(.*?)</p>`, "s"))?.[1].replace(/<!-- -->/g, "") ?? null;
-  return { note: part("data-energy-note"), line: part("data-energy-line") };
+  return { note: part("data-energy-note"), line: part("data-energy-line"), blood: html.includes("text-blood") };
 }
 const said = (...args: Parameters<typeof both>) => both(...args).line;
 
@@ -42,7 +42,21 @@ test("an update of the memory is said as it runs and once it is done, and what t
   expect(both({}).note).toBeNull();
   for (const ahead of [null, withMemory]) {
     const line = said({ ahead });
-    expect(both({ ahead, update: { amount: 0.175, over: false } })).toEqual({ note: `Updating the memory: about 0.18${NBSP}Energy…`, line });
-    expect(both({ ahead, update: { amount: 0.2, over: true } })).toEqual({ note: `Memory updated: 0.20${NBSP}Energy`, line });
+    expect(both({ ahead, update: { amount: 0.175, over: false } })).toEqual({ note: `Updating the memory: about 0.18${NBSP}Energy…`, line, blood: false });
+    expect(both({ ahead, update: { amount: 0.2, over: true } })).toEqual({ note: `Memory updated: 0.20${NBSP}Energy`, line, blood: false });
   }
+});
+
+test("a balance that does not cover the most a reply may take is said in red, with that most, and one that does says nothing", () => {
+  expect(both({ left: 0.2 })).toEqual({
+    note: `You have 0.20${NBSP}Energy left: too little for a reply (0.30${NBSP}Energy).`, line: said({}), blood: true,
+  });
+  expect(both({ left: 0.3 }).note).toBeNull();
+  expect(both({ left: null }).note).toBeNull();
+  expect(both({ left: 0, ahead: null }).note).toBeNull();
+  // What is typed counts there too; an update of the memory, which a low balance only puts off, does not.
+  expect(both({ left: 0.35, text: "word ".repeat(1_000) }).note).toContain("too little");
+  expect(both({ left: 0.35, ahead: withMemory }).note).toBeNull();
+  // An update under way, which is over in a moment, is said before it.
+  expect(both({ left: 0.1, update: { amount: 0.2, over: false } })).toMatchObject({ note: expect.stringContaining("Updating"), blood: false });
 });
