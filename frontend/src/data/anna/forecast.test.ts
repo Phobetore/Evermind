@@ -268,6 +268,22 @@ describe("a reply", () => {
     expect(ratioIn(counted(1_300, 2_000), call, { token_ratio: 0.65, token_ratio_n: 4 })).toBe(0.65);
   });
 
+  test("after the quill, whose answer the host counts a token of thinking in though there is none, takes no more than before", async () => {
+    const s = await scene();
+    await settled(s.data.settings.update({ auto_memory: false } as never));
+    await s.talk(4);
+    await vi.advanceTimersByTimeAsync(10 * MINUTE);
+    const before = await s.ahead();
+    s.store.model.answer("stream", (ask) => counting("I nod.", readBy(ask)));
+    await settled(s.data.turns.impersonate(s.id));
+    await vi.advanceTimersByTimeAsync(10 * MINUTE);
+    const after = await s.ahead();
+    for (const each of ["reply", "pen", "remember"] as const) {
+      expect(after[each]!.likely / before[each]!.likely, each).toBeGreaterThan(0.95);
+      expect(after[each]!.likely / before[each]!.likely, each).toBeLessThan(1.05);
+    }
+  });
+
   test("in a story the host counts otherwise than most, as in another language, is foreseen at the count of its last one, and so is all else", async () => {
     const s = await scene();
     await settled(s.data.settings.update({ auto_memory: false } as never));

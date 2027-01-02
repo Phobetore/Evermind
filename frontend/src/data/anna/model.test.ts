@@ -925,10 +925,10 @@ describe("where the host gives no session", () => {
 
 describe("a plain call to a model", () => {
   test("a completion's text is well formed, with its end and its counts", async () => {
-    store.model.queue("complete", { pieces: ["ok \ude00 ", "fine"], stop: "maxTokens", usage: { prompt: 5, completion: 7, reasoning: 3 }, model: "m" });
+    store.model.queue("complete", { pieces: ["ok \ude00 ", "fine"], stop: "maxTokens", usage: { prompt: 5, completion: 37, reasoning: 30 }, model: "m" });
     const answer = complete({ ...ASKED, system: "s", messages: [{ role: "user", content: "Hi." }], mark: "f/c1" });
     await vi.advanceTimersByTimeAsync(MINUTE);
-    expect(await answer).toEqual({ text: "ok � fine", stop: "length", usage: { input: 5, output: 7, reasoning: 3, cached: null, credits: null, said: expect.anything() }, model: "m" });
+    expect(await answer).toEqual({ text: "ok � fine", stop: "length", usage: { input: 5, output: 37, reasoning: 30, cached: null, credits: null, said: expect.anything() }, model: "m" });
     expect(store.model.completions[0]).toMatchObject({ mark: "f/c1" });
     expect(store.model.completions[0].request).toMatchObject({ modelPreferences: { hints: [{ name: DEFAULT_MODEL }] }, thinking: THINKING_OFF });
   });
@@ -957,7 +957,17 @@ describe("a plain call to a model", () => {
     const got = await readAll(stream({ ...ASKED, system: "s", messages: [{ role: "user", content: "Hi." }], mark: null }, new AbortController().signal));
     expect(textOf(got)).toBe("\u{1F600} yes");
     for (const e of got) if (e.type === "delta") expect(wellFormed(e.text)).toBe(e.text);
-    expect(last(got)).toEqual({ type: "done", stop: "end_turn", usage: { input: 1, output: 2, reasoning: null, cached: null, credits: null, said: expect.anything() }, model: DEFAULT_MODEL });
+    expect(last(got)).toEqual({ type: "done", stop: "end_turn", usage: { input: 1, output: 2, reasoning: 0, cached: null, credits: null, said: expect.anything() }, model: DEFAULT_MODEL });
+  });
+
+  test.each([[1, 0], [15, 0], [16, 16]])("%i tokens counted for its thinking are %i of it: the host counts some of a model that was kept from it", async (said, thought) => {
+    store.model.queue("stream", { pieces: ["Yes."], usage: { prompt: 1, completion: 20, reasoning: said } });
+    const got = await readAll(stream({ ...ASKED, system: "s", messages: [{ role: "user", content: "Hi." }], mark: null }, new AbortController().signal));
+    expect(last(got)).toMatchObject({ usage: { reasoning: thought, said: { reasoningTokens: said } } });
+    store.model.queue("complete", { pieces: ["Yes."], usage: { prompt: 1, completion: 20, reasoning: said } });
+    const answer = complete({ ...ASKED, system: "s", messages: [{ role: "user", content: "Hi." }], mark: null });
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect((await answer).usage.reasoning).toBe(thought);
   });
 
   test("a call asks for the model it is given", async () => {
@@ -1157,8 +1167,10 @@ describe("what a session's turn took", () => {
   });
 
   test("comes with what the host said of its count, as it came, and with what it thought", async () => {
-    const { usage: got } = await endOf({ pieces: ["Hi."], usage: { ...usage, reasoning: 12 }, credits: 0.0188 });
-    expect(got).toMatchObject({ reasoning: 12, said: { total_prompt_tokens: 230, total_quota_consumed: 0.0188, total_reasoning_tokens: 12 } });
+    const { usage: got } = await endOf({ pieces: ["Hi."], usage: { ...usage, reasoning: 20 }, credits: 0.0188 });
+    expect(got).toMatchObject({ reasoning: 20, said: { total_prompt_tokens: 230, total_quota_consumed: 0.0188, total_reasoning_tokens: 20 } });
+    // Too little of it to be a thought.
+    expect((await endOf({ pieces: ["Hi."], usage: { ...usage, reasoning: 1 }, credits: 0.0188 })).usage).toMatchObject({ reasoning: 0, said: { total_reasoning_tokens: 1 } });
     // An older platform's says less, and nothing of it is taken for Energy.
     const said = { total_prompt_tokens: 230, total_completion_tokens: 30, total_estimated_cost: 0.0123 };
     expect((await endOf({ pieces: ["Hi."] })).usage).toEqual({ input: 230, output: 30, reasoning: null, cached: null, credits: null, said });

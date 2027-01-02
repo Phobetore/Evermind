@@ -250,6 +250,15 @@ const hint = (model: string) => ({ hints: [{ name: model }] });
 /** A count the host or a server says: a whole number, 0 or more. */
 export const count = (value: unknown) => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null);
 
+/** Under this many tokens, a model thought of nothing: the host counts one of a model it kept from thinking, for the mark
+ *  that closes its thinking. Taken for a thought, it would have every action foreseen with the thinking of a model that does. */
+const THOUGHT_LEAST = 16;
+/** What the host counts of a model's thinking, none where there is too little of it to be one. */
+const thoughtOf = (value: unknown) => {
+  const tokens = count(value);
+  return tokens !== null && tokens < THOUGHT_LEAST ? 0 : tokens;
+};
+
 /** Waits `ms`, or less if the reader stops. */
 function wait(ms: number, signal: AbortSignal): Promise<void> {
   if (signal.aborted) return Promise.resolve();
@@ -360,7 +369,7 @@ class Reading {
   private took({ usage, totals }: Frame): Record<string, never> {
     this.counted({
       input: count(totals?.input_tokens ?? usage?.input_tokens), output: count(totals?.output_tokens ?? usage?.output_tokens),
-      reasoning: count(totals?.reasoning_tokens ?? usage?.reasoning_tokens),
+      reasoning: thoughtOf(totals?.reasoning_tokens ?? usage?.reasoning_tokens),
       cached: count(totals?.cache_read_tokens ?? usage?.cache_read_tokens), credits: amount(totals?.credits ?? usage?.credits),
       said: isRecord(usage) || isRecord(totals) ? { usage, totals } : null,
     });
@@ -397,7 +406,7 @@ class Reading {
     this.stop = stopOf(done.stop_reason, done.truncated === true);
     const usage = done.token_usage;
     this.counted({
-      input: count(usage?.total_prompt_tokens), output: count(usage?.total_completion_tokens), reasoning: count(usage?.total_reasoning_tokens),
+      input: count(usage?.total_prompt_tokens), output: count(usage?.total_completion_tokens), reasoning: thoughtOf(usage?.total_reasoning_tokens),
       cached: count(usage?.total_cache_read_tokens), credits: amount(usage?.total_quota_consumed), said: isRecord(usage) ? usage : null,
     });
     if (typeof done.model === "string" && done.model) this.model = done.model;
@@ -771,7 +780,7 @@ function requestOf(a: PlainCall): LlmRequest {
 export const amount = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null);
 
 const usageOf = ({ usage, _meta }: { usage?: LlmUsage; _meta?: LlmMeta }): Usage => ({
-  input: count(usage?.inputTokens), output: count(usage?.outputTokens), reasoning: count(usage?.reasoningTokens), cached: null,
+  input: count(usage?.inputTokens), output: count(usage?.outputTokens), reasoning: thoughtOf(usage?.reasoningTokens), cached: null,
   credits: amount(_meta?.quotaConsumed),
   said: isRecord(usage) || isRecord(_meta) ? { ...usage, ...(_meta ? { _meta } : {}) } : null,
 });

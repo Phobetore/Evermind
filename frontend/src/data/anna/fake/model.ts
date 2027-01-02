@@ -623,7 +623,7 @@ export class FakeModel {
       dated.push({
         t: end,
         frame: {
-          event: "complete", model: started.served, stopReason: s.stop ?? "endTurn", usage: usageOf(s),
+          event: "complete", model: started.served, stopReason: s.stop ?? "endTurn", usage: { ...UNTHOUGHT, ...usageOf(s) },
           ...(omitted ? {} : { content: { type: "text", text } }),
           ...(omitted || s.credits !== undefined
             ? { _meta: { ...creditsOf(s), ...(omitted ? { textOmitted: true, textLength: text.length } : {}) } } : {}),
@@ -686,6 +686,8 @@ const toldOf = (credits: Running["credits"]): Told | null =>
 
 const creditsOf = (s: Running) => (typeof s.credits === "object" || s.credits === undefined ? {} : { quotaConsumed: s.credits });
 
+/** What the platform was seen to say of a stream whose model was asked not to think, and did not. */
+const UNTHOUGHT = { reasoningTokens: 1 };
 function usageOf(s: Running) {
   return {
     inputTokens: s.usage?.prompt ?? 0, outputTokens: s.usage?.completion ?? 0,

@@ -334,10 +334,10 @@ describe("a reply", () => {
 
   test("is at what the host says it took, with what it thought, where the platform says it", async () => {
     const { store, a, id } = await scene();
-    await reply(store, a, id, { pieces: ["Fresh ", "bread."], usage: { ...COUNTED, reasoning: 12 }, credits: 0.31 });
+    await reply(store, a, id, { pieces: ["Fresh ", "bread."], usage: { ...COUNTED, reasoning: 20 }, credits: 0.31 });
     await quiet();
     expect(await onceEach(store)).toMatchObject([{
-      ...TOOK, outcome: "whole", tokens_reasoning: 12, price_in: 129, usage_raw: { total_prompt_tokens: 2_091, total_quota_consumed: 0.31 },
+      ...TOOK, outcome: "whole", tokens_reasoning: 20, price_in: 129, usage_raw: { total_prompt_tokens: 2_091, total_quota_consumed: 0.31 },
     }]);
     // Said by the host: nothing of it is worked out, nor estimated.
     expect(await settled(a.data.spending!.summary({}))).toMatchObject({ total: 0.31, sources: { reported: 0.31, computed_read: 0, estimated: 0 } });
