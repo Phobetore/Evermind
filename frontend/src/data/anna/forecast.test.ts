@@ -507,6 +507,19 @@ describe("what its model has just read, which takes a tenth to be read again", (
     }
   });
 
+  test("is that of a message still without its reply for that reply alone, and not for another sent after it", async () => {
+    const s = await begun();
+    await played(s, 2);
+    // Read to its end by a model that wrote nothing.
+    s.store.model.queue("run", { pieces: [], usage: { prompt: 0, completion: 0 }, stop: "contentFilter" });
+    await s.reply("send", prose(700));
+    expect((await settled(s.data.conversations.get(s.id))).messages!.at(-1)!.role).toBe("user");
+    const { energy } = await s.current();
+    expect(energy!.redo!.likely).toBeLessThan(energy!.reply.likely - 0.03);
+    await s.reply("send", "Well?");
+    near({ said: replyWith(energy!, "Well?").likely, took: tookLast(s), again: 0 }, "another after it");
+  });
+
   test("is nothing for a window that sent none of it, nor for a page opened again", async () => {
     const s = await begun();
     await played(s, 6);

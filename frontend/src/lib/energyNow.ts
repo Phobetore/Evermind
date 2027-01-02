@@ -16,8 +16,10 @@ export function energyNow() {
       held = now;
       if (now) answer(now);
     },
-    /** What they are worked out from was changed. Once more before they are known again, it makes nobody wait for longer. */
-    moved(): void {
+    /** What they are worked out from was changed. Once more before they are known again, it makes nobody wait for longer.
+     *  `one`: only those are so no more, whose place others may have taken by then. */
+    moved(one?: EnergyAhead | null): void {
+      if (one && one !== held) return;
       if (held) since = performance.now();
       held = null;
     },

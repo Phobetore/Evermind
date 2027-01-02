@@ -56,6 +56,20 @@ test("one made after a change waits for what is worked out from it, each of them
   expect(after).toEqual([3]);
 });
 
+test("the end of one figure is not that of another that took its place", async () => {
+  const held = energyNow();
+  const before = ahead(1);
+  held.take(before);
+  held.take(ahead(2));
+  held.moved(before);
+  const got = press(held);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(got).toEqual([2]);
+  held.take(before);
+  held.moved(before);
+  expect(held.known()).toBe(false);
+});
+
 test("as the page opens, nothing is known, and an edition that says nothing of it never knows", async () => {
   const held = energyNow();
   expect(held.known()).toBe(false);

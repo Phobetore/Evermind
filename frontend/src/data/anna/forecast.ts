@@ -97,7 +97,7 @@ function promptAhead(inputs: TurnInputs, { learned, limits, ratio }: Known, type
 
 /** What a model that has just read the last prompts of this story will read again of the next. Built as the turn builds it, a
  *  story whose oldest turns leave, a fact added, a summary written over stop it there by themselves. */
-function againOf(inputs: TurnInputs, { prompt, older }: Coming, known: Known, typed?: Message | null): Spares {
+function againOf(inputs: TurnInputs, { prompt, older }: Coming, known: Known, typed?: Message): Spares {
   const { served, ratio, price } = known;
   const upTo = (chars?: number) => {
     const { tokens, holds } = readAgain(served, prompt, ratio, { upTo: chars });
@@ -132,7 +132,7 @@ const LEAST_BUDGET = 512;
 
 /** What tells which entries of the card's lorebook the message typed would call: what the engine reads to tell it, in the
  *  room it gives them. */
-function loreAhead(inputs: TurnInputs, { way }: Outlook["current"], { learned, limits }: Known, typed: Message | null): LoreAhead | undefined {
+function loreAhead(inputs: TurnInputs, { way }: Outlook["current"], { learned, limits }: Known, typed: Message): LoreAhead | undefined {
   const { character, character: { lore_entries: entries } } = inputs;
   if (!entries.length) return undefined;
   const { connection } = hostReply(way.reply_room, learned, limits);
@@ -141,7 +141,7 @@ function loreAhead(inputs: TurnInputs, { way }: Outlook["current"], { learned, l
   const own = { entries, rules, budget: rules === 2 ? Math.floor(budget / 4) : loreBudget(way, budget), ...names(inputs) };
   const recent = inputs.messages.slice(-LORE_SCAN_MESSAGES);
   // Those the prompt to come carries, its message not typed yet: the oldest turn that is read for them leaves for it.
-  return { ...own, recent, held: loreTaken(own, typed ? [...recent, typed] : recent) };
+  return { ...own, recent, held: loreTaken(own, [...recent, typed]) };
 }
 
 /** What a message typed for that reply would add to it. */
@@ -195,12 +195,13 @@ function ahead(id: string, inputs: TurnInputs, entry: Outlook["current"], known:
   // What the page is told is what it says: a pass leaves only after it, and one left out of the line was not said.
   pass.sayToCome(id, memory !== null);
   const { price, ratio, learned } = known;
-  const last = inputs.messages.at(-1);
-  const typed = last?.role === "user" ? null : added(inputs.story, "user", 1, unsaid(ratio));
+  const typed = added(inputs.story, "user", 1, unsaid(ratio));
   const coming = promptAhead(inputs, known, typed);
   const spares = againOf(inputs, coming, known, typed);
-  /** The last reply, written again over what it answered. */
-  const over = last?.role === "assistant" && inputs.messages.length > 1 ? { ...inputs, messages: inputs.messages.slice(0, -1) } : null;
+  /** What the last reply, written again, answers; or the last message, when it still waits for one: a person may also send
+   *  another after it, whose prompt is the same only up to that one. */
+  const over = inputs.messages.at(-1)?.role === "user" ? inputs
+    : inputs.messages.length > 1 ? { ...inputs, messages: inputs.messages.slice(0, -1) } : null;
   const redone = over && promptAhead(over, known, null);
   const said: EnergyAhead = {
     reply: say(replyAhead(entry, coming, known, spares)),

@@ -351,7 +351,8 @@ export interface LoreAhead {
 export interface EnergyAhead {
   /** Sent, or gone on with. */
   reply: Energy;
-  /** The last reply written again, of which the model may have just read the whole prompt; absent when there is none. */
+  /** The last reply written again, or that of the last message when it still waits for one: the model may have just read its
+   *  whole prompt. Absent when there is none. */
   redo?: Energy;
   /** What tells how much a message typed for that reply adds to it (`replyWith`), in the tokens the host counts: the
    *  `price` of one that is read, how many it counts for each the engine estimates (`ratio`), how many more the prompt

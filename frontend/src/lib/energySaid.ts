@@ -11,7 +11,8 @@ export function replyInAll(ahead: EnergyAhead, text = ""): Energy {
   return ahead.memory ? { likely: reply.likely + ahead.memory.likely, most: reply.most + ahead.memory.most } : reply;
 }
 
-/** All that the last reply written again takes: of its own prompt, which its model may have just read. */
+/** All that the last reply written again takes, or the one the last message still waits for: of its own prompt, which its
+ *  model may have just read. */
 export const redoInAll = (ahead: EnergyAhead): Energy => replyInAll(ahead.redo ? { ...ahead, reply: ahead.redo } : ahead);
 
 /** An automatic update of the memory, as the page says it: about what it is to take, then, once it is over, what it took,
