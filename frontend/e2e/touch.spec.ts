@@ -316,8 +316,19 @@ test.describe("on a touch screen", () => {
   test("the page scrolled by a finger put down on a slider leaves its value, and a finger along it still moves it", async ({ page }) => {
     await page.goto("/#/settings");
     const slider = page.getByRole("slider").first();
-    await slider.evaluate((el) => el.scrollIntoView({ block: "center" }));
     await expect(slider).toHaveValue("100");
+    /** Where the slider is, once nothing moves it any more: a touch put down before would be beside it. */
+    const still = async () => {
+      const at = (await slider.boundingBox())!.y;
+      await page.waitForTimeout(150);
+      expect((await slider.boundingBox())!.y).toBe(at);
+      return at;
+    };
+    // The page may still be growing above it.
+    await expect(async () => {
+      await slider.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      expect(await still()).toBeLessThan(page.viewportSize()!.height);
+    }).toPass();
     const finger = await page.context().newCDPSession(page);
     /** From a place of the slider, by what moves the finger away from it in ten steps. */
     const drag = async (from: number, dx: number, dy: number) => {
@@ -333,6 +344,8 @@ test.describe("on a touch screen", () => {
     await drag(0.8, 0, -160);
     await expect.poll(async () => (await slider.boundingBox())!.y, "the page did not scroll").toBeLessThan(before - 50);
     await expect(slider).toHaveValue("100");
+    // The page goes on for a moment after the finger is gone.
+    await expect(still).toPass();
     await drag(0.2, 60, 0);
     await expect(slider).not.toHaveValue("100");
   });

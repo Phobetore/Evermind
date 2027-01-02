@@ -365,7 +365,8 @@ test("a turn that ends with the sheet open leaves it its rows, counted again", a
   await page.goto(`/#/chat/${convo.id}`);
   await page.locator("textarea").first().fill("Slowly now.");
   await page.locator('button[title="Send"]').click();
-  await expect(page.locator('button[title="Stop generation"]')).toBeVisible();
+  // Stopped before its first word, it would leave no fifth message.
+  await expect(page.locator(".rp-prose.stream-caret")).toHaveText(/\w/);
   await openSheet(page);
   await expect(rowOf(page, "Balanced")).toContainText(t("ways.sheet.rowNoSize", { read: "4", total: "4" }));
   // The reply ends while the sheet is open: the turn's end reads it all again.
@@ -379,7 +380,7 @@ test("a turn that ends with the ais' sheet open leaves its rows their figures, c
   await page.goto(`/#/chat/${convo.id}`);
   await page.locator("textarea").first().fill("Slowly now.");
   await page.locator('button[title="Send"]').click();
-  await expect(page.locator('button[title="Stop generation"]')).toBeVisible();
+  await expect(page.locator(".rp-prose.stream-caret")).toHaveText(/\w/);
   await aiChipOf(page).click();
   const row = aiSheetOf(page).getByRole("list").locator("[aria-current=true]");
   await expect(row).toContainText(t("ways.sheet.rowNoSize", { read: "4", total: "4" }));
