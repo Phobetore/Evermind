@@ -18,6 +18,7 @@
     "heavy": {
       "question": "¿Usar unos {amount}?",
       "left": "Le quedan {left}.",
+      "unknown": "No se ha podido calcular la Energy que usará esto. ¿Seguir?",
       "go": "Continuar"
     },
     "short": "Le quedan {left}: muy poco para una respuesta (hasta {amount}).",

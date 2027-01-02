@@ -6,6 +6,7 @@ export function InItsRoom({ said, room, className, ...rest }: {
   said: string;
   room: string | null;
   className: string;
+  id?: string;
   [data: `data-${string}`]: unknown;
 }) {
   return (

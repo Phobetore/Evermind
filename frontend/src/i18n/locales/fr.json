@@ -18,6 +18,7 @@
     "heavy": {
       "question": "Utiliser environ {amount}\u00a0?",
       "left": "Il vous reste {left}.",
+      "unknown": "L'Energy que cela prendra n'a pas pu être calculée. Continuer\u202f?",
       "go": "Continuer"
     },
     "short": "Il vous reste {left}\u00a0: trop peu pour une réponse (jusqu'à {amount}).",

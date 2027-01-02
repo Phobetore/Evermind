@@ -18,6 +18,7 @@
     "heavy": {
       "question": "Etwa {amount} nutzen?",
       "left": "Ihnen bleiben {left}.",
+      "unknown": "Wie viel Energy das braucht, ist nicht bekannt. Weiter?",
       "go": "Fortfahren"
     },
     "short": "Ihnen bleiben {left}: zu wenig für eine Antwort (bis zu {amount}).",

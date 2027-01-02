@@ -1,6 +1,7 @@
 import { AlternateGreetings } from "@/components/editor/AlternateGreetings";
 import { AssistFailure } from "@/components/editor/AssistFailure";
 import { AssistProgress } from "@/components/editor/AssistProgress";
+import { InItsRoom } from "@/components/chat/InItsRoom";
 import { Field } from "@/components/editor/Field";
 import { LorebookSection } from "@/components/editor/LorebookSection";
 import { NumberField, ROLES } from "@/components/editor/LoreEntrySettings";
@@ -24,7 +25,7 @@ import { energyText } from "@/lib/energy";
 import { savePortrait } from "@/lib/portraitSizes";
 import { keptByThePage } from "@/lib/spending";
 import { taking } from "@/lib/taking";
-import { useCounting } from "@/lib/useCounting";
+import { HELD_MOST_MS, useCounting } from "@/lib/useCounting";
 import { useEnergyAsk } from "@/lib/useEnergyAsk";
 import { describeError, isUnanswered } from "@/lib/errors";
 import { downloadBlob, isolated, newId } from "@/lib/utils";
@@ -82,8 +83,14 @@ function existingOf(draft: Draft, loreEntries: LoreEntry[], loreDraft: LoreDraft
   return existing;
 }
 
+/** What a card asked for from the form as it stands would take, in an edition that says it. */
+const costOf = ({ brief, draft, loreEntries, loreDraft }: { brief: string; draft: Draft; loreEntries: LoreEntry[]; loreDraft: LoreDraft }) =>
+  data.energy!.card({ prompt: brief, kind: draft.kind, existing: existingOf(draft, loreEntries, loreDraft) });
+
 /** How long after the last letter typed what the card takes is worked out again. */
 const COSTED_AFTER_MS = 400;
+/** The least a press waits for it, when it is not known by then: a storage that did not answer may now. */
+const WEIGHED_LEAST_MS = 1_000;
 
 /** How long the read of a card's conversations may hold back the question that deletes it: past
  *  that, on a slow link, the question is asked without their number. */
@@ -326,18 +333,25 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
   }, [remembered, watch]);
 
   // What a card asked for now takes of the person's Energy, in an edition that says it: worked out as the form opens,
-  // then each time the typing pauses. What was said last stays until then.
-  const [cost, setCost] = useState<Energy | null>(null);
+  // then each time the typing pauses, and as the assistant ends, which may have shown more of what its model takes. What was
+  // said last stays until then. `of`: the form it is the cost of.
+  const form = useMemo(() => ({ brief, draft, loreEntries, loreDraft, generating }), [brief, draft, loreEntries, loreDraft, generating]);
+  const [cost, setCost] = useState<{ of: typeof form; energy: Energy } | null>(null);
   const uncosted = useCounting(cost !== null);
   const agreed = useEnergyAsk();
+  const costLine = useId();
+  // Pressed before the page knows what the form takes as it is now: worked out first, its button turning.
+  const [weighing, setWeighing] = useState(false);
   const costed = useRef(false);
+  const typedAt = useRef(0);
   useEffect(() => {
     if (!data.energy) return;
     let old = false;
+    typedAt.current = performance.now();
     const asked = setTimeout(() => {
-      data.energy!.card({ prompt: brief, kind: draft.kind, existing: existingOf(draft, loreEntries, loreDraft) }).then(
+      costOf(form).then(
         (energy) => {
-          if (!old) setCost(energy);
+          if (!old) setCost({ of: form, energy });
         },
         // Said again at the next letter.
         () => {},
@@ -348,7 +362,24 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
       old = true;
       clearTimeout(asked);
     };
-  }, [brief, draft, loreEntries, loreDraft]);
+  }, [form]);
+
+  /** Whether the person agrees to what this form takes as it is pressed. What was said may be of a form from before: it is
+   *  then worked out first, for no longer than its button is held for it in all. */
+  async function allowed(): Promise<boolean> {
+    if (cost?.of === form) return agreed(cost.energy);
+    setWeighing(true);
+    const most = Math.max(WEIGHED_LEAST_MS, typedAt.current + HELD_MOST_MS - performance.now());
+    const late = new Promise<null>((resolve) => setTimeout(() => resolve(null), most));
+    const energy = await Promise.race([costOf(form).catch(() => null), late]);
+    // Nothing is asked of who has gone to another page meanwhile.
+    if (!here.current) return false;
+    setWeighing(false);
+    if (energy) setCost({ of: form, energy });
+    return agreed(energy ?? "unknown");
+  }
+
+  const costSaid = cost && t("anna.cost.one", { amount: energyText(cost.energy.likely, locale, t) });
 
   const copy = KIND_COPY[draft.kind];
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
@@ -374,8 +405,8 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
   }
 
   async function generate() {
-    if (!brief.trim() || generating) return;
-    if (data.energy && !(await agreed(cost))) return;
+    if (!brief.trim() || generating || weighing) return;
+    if (data.energy && !(await allowed())) return;
     setGenerating(true);
     setAssistError(null);
     setAssistNote(null);
@@ -632,12 +663,17 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
             value={brief}
             onChange={(e) => setBrief(e.target.value)}
             disabled={generating}
+            readOnly={weighing}
             placeholder={briefPlaceholder}
           />
           {data.energy && (
-            <p data-cost className="mt-2 text-xs text-mist [overflow-wrap:anywhere]">
-              {cost ? t("anna.cost.one", { amount: energyText(cost.likely, locale, t) }) : t("anna.cost.counting")}
-            </p>
+            <InItsRoom
+              id={costLine}
+              data-cost
+              said={costSaid && !weighing ? costSaid : t("anna.cost.counting")}
+              room={weighing ? costSaid : null}
+              className="mt-2 text-xs text-mist [overflow-wrap:anywhere]"
+            />
           )}
           <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
             {/* The sentence takes the width; the select goes above it when both do not fit side by side. */}
@@ -671,7 +707,8 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
               type="button"
               className="btn btn-primary max-w-full flex-wrap gap-y-1 whitespace-normal px-[min(1.1rem,17.6px)] !py-2 text-sm"
               onClick={generate}
-              disabled={!brief.trim() || generating || uncosted}
+              disabled={!brief.trim() || generating || uncosted || weighing}
+              aria-describedby={data.energy ? costLine : undefined}
             >
               {generating ? (
                 <>
@@ -679,7 +716,7 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
                 </>
               ) : (
                 <>
-                  <Sparkles className="h-4 w-4" /> {t("characters.assist.generateButton")}
+                  {weighing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} {t("characters.assist.generateButton")}
                 </>
               )}
             </button>

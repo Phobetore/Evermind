@@ -30,8 +30,9 @@ function usePenSeconds(since: number | null): number | null {
  *  comes in a note before it, beside the way's chip where there is room, so that the box most often stays where it is
  *  under the finger. `ahead` null: still being worked out, in the room of what was last said (`before`), if anything was.
  *  `text`: what is typed in the box. `penSince`: when the pen that writes now was pressed. `left`: what is left of that
- *  Energy, null when the host does not say. */
-export function EnergyLine({ ahead, before = null, text, update, penSince, left }: {
+ *  Energy, null when the host does not say. `id`: the line's, for the buttons of those actions to be described by. */
+export function EnergyLine({ id, ahead, before = null, text, update, penSince, left }: {
+  id?: string;
   ahead: EnergyAhead | null;
   before?: EnergyAhead | null;
   text: string;
@@ -64,6 +65,7 @@ export function EnergyLine({ ahead, before = null, text, update, penSince, left 
         />
       )}
       <InItsRoom
+        id={id}
         data-energy-line
         said={ahead && figures ? figures : t("anna.cost.counting")}
         room={ahead ? null : figures}

@@ -31,6 +31,7 @@ import { beginSending, type MessageMode } from "@/lib/drafts";
 import { factsSent } from "@/lib/consolidation";
 import { closedWindowSpeaksOf, closeOpenAction, cutAtCeilingOf, describeCut, thoughtUnderCeilingOf, unansweredMarks, whyUnanswered } from "@/lib/cutShort";
 import { energyText } from "@/lib/energy";
+import { energyNow } from "@/lib/energyNow";
 import { replyInAll, updateSaid, type MemoryUpdate } from "@/lib/energySaid";
 import { describeError, describeFailure, isUnanswered } from "@/lib/errors";
 import { memoryFailed } from "@/lib/memoryMark";
@@ -43,9 +44,9 @@ import { useEnergyLeft, useReadAfterRefusal } from "@/lib/useEnergyLeft";
 import { useTurn, waitingLine, type Ended, type LiveText } from "@/lib/useTurn";
 import { hasKeyboard, newId, nothingFocused, smallPortrait } from "@/lib/utils";
 import { clsx } from "clsx";
-import type { Ai, Character, Conversation, Message, Outlook, Persona, SpentTotal, TurnFailure } from "@/types";
+import type { Ai, Character, Conversation, Energy, EnergyAhead, Message, Outlook, Persona, SpentTotal, TurnFailure } from "@/types";
 import { ArrowLeft, Loader2, SlidersHorizontal } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { Link, useBlocker, useNavigate, useParams, useSearchParams } from "react-router";
 
@@ -312,12 +313,15 @@ function ChatView({ id }: { id: string }) {
   // What the conversation's AI reads of it under its way, for the way's chip: read as the story is
   // first shown, at each turn's end, and when the AI or the way changes. The last sent counts.
   const [glance, setGlance] = useState<Outlook["current"] | null>(null);
-  // Whether the conversation was played another way when it was read: what each action takes is then being worked out.
+  // Whether what each action takes is said to be worked out again: from a change of the way, or a press made before what
+  // it takes is known. After any other change, what was said stays drawn for the moment that takes.
   const [outdated, setOutdated] = useState(false);
+  const [figures] = useState(energyNow);
   const takeGlance = useCallback((now: Outlook["current"]) => {
     setGlance(now);
     setOutdated(false);
-  }, []);
+    figures.take(now.energy ?? null);
+  }, [figures]);
   const glanceAsked = useRef(0);
   const glanceFailed = useRef(0);
   const readGlance = useCallback(function read() {
@@ -348,6 +352,14 @@ function ChatView({ id }: { id: string }) {
   const { left, read: readLeft, took } = useEnergyLeft(energy?.reply.likely);
   const counting = useCounting(conversation === null || energy !== null);
   const agreed = useEnergyAsk();
+  const costLine = useId();
+  const costId = data.energy ? costLine : undefined;
+  // Left, the page asks nothing any more.
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => void (gone.current = true);
+  }, []);
   // The whole of it, every AI and every way, for the two sheets: read as either opens, kept until
   // the next turn ends.
   const [whole, setWhole] = useState<Outlook | null>(null);
@@ -363,10 +375,11 @@ function ChatView({ id }: { id: string }) {
    *  its figures meanwhile, as nothing else reads them while it stays open; otherwise the chip's
    *  pair is read, and the whole waits for a sheet to open. */
   const outlookChanged = useCallback(() => {
+    figures.moved();
     if (waySheetShown.current || aiSheetShown.current) return rereadWhole.current();
     setWhole(null);
     readGlance();
-  }, [readGlance]);
+  }, [readGlance, figures]);
   /** What the next actions read was changed by hand, here: what each takes, where the edition says it, is worked out
    *  again. The chip's pair alone moves too little for an edition with nothing else to say of it. */
   const promptChanged = useCallback(() => {
@@ -924,10 +937,25 @@ function ChatView({ id }: { id: string }) {
     return () => watch.disconnect();
   }, [storyNode, sentenceNode]);
 
+  /** Whether the person agrees to what an action takes of their Energy, by what it takes as it is pressed: what it reads may
+   *  have changed since it was last worked out, which is then waited for (`waits`), and said. Yes at once in an edition that
+   *  says nothing of it. */
+  const allowed = useCallback(async (takes: (now: EnergyAhead) => Energy | null, waits: (waiting: boolean) => void = () => {}) => {
+    if (!data.energy) return true;
+    if (!figures.known()) {
+      setOutdated(true);
+      waits(true);
+    }
+    const now = await figures.now();
+    waits(false);
+    // Nothing is asked of who has gone to another page meanwhile.
+    return !gone.current && agreed(now ? takes(now) : "unknown");
+  }, [agreed, figures]);
+
   /** A reply asked for with no message of the person's: written again, or gone on with. In an edition that says what it
    *  takes of their Energy, once they agree to it; in the other, at once. */
   async function askAgain(mode: "regenerate" | "continue") {
-    if (data.energy && !(await agreed(energy && replyInAll(energy)))) return;
+    if (data.energy && !(await allowed((now) => replyInAll(now)))) return;
     await ask({ mode });
   }
 
@@ -1572,11 +1600,16 @@ function ChatView({ id }: { id: string }) {
           stopping={stopping}
           busy={busy && !lost}
           waits={counting || preparing !== null}
-          agree={data.energy && ((to, typed) => agreed(energy && (to === "pen" ? energy.pen : replyInAll(energy, typed))))}
+          agree={data.energy && ((to, typed, waits) => allowed((now) => (to === "pen" ? now.pen : replyInAll(now, typed)), waits))}
+          costId={costId}
           characterName={character.name}
           stopRef={stopButton}
           say={toast}
-          onPenned={() => setCostUnsaid((n) => n + 1)}
+          onPenned={() => {
+            setCostUnsaid((n) => n + 1);
+            // It may have taught what its model takes, even where it wrote nothing.
+            promptChanged();
+          }}
           above={<>{toastNode}{lostLine}</>}
           status={(typed, penSince) => (
             // On a touch screen the chips take the place of the keyboard's sentence. It steps aside while
@@ -1597,7 +1630,7 @@ function ChatView({ id }: { id: string }) {
                 capacityTold={answeringAi ? sizeTold(answeringAi) : data.connections !== undefined}
                 onOpen={openWaySheet}
               />
-              {data.energy && <EnergyLine ahead={energy} before={lastSaid} text={typed} update={update} penSince={penSince} left={left} />}
+              {data.energy && <EnergyLine id={costId} ahead={energy} before={lastSaid} text={typed} update={update} penSince={penSince} left={left} />}
             </ChatStatusRow>
           )}
         />
@@ -1618,7 +1651,7 @@ function ChatView({ id }: { id: string }) {
           energy={data.energy && energy}
           energyBefore={lastSaid}
           counting={counting}
-          agree={data.energy && agreed}
+          agree={data.energy && ((to) => allowed((now) => now[to]))}
           onPromptChange={promptChanged}
           sentFacts={sentFacts}
           takeFocus={panelByHand}

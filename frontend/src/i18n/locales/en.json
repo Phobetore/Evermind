@@ -18,6 +18,7 @@
     "heavy": {
       "question": "Use about {amount}?",
       "left": "You have {left} left.",
+      "unknown": "What this takes of your Energy could not be worked out. Go on?",
       "go": "Go on"
     },
     "short": "You have {left} left: too little for a reply (up to {amount}).",

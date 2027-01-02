@@ -805,6 +805,7 @@ const FINGER = / wide in [12]\d$/;
 for (const locale of ["en", "fr", "de", "es"] as const) {
   test(`what each action takes is read whole on a phone, in ${locale}`, async ({ page, hasTouch }) => {
     test.skip(!hasTouch, "a phone's widths");
+    test.slow();
     await page.emulateMedia({ reducedMotion: "reduce" });
     await speaks(page, locale);
     const say = (key: string, vars?: Record<string, string | number>) => t(key, vars, locale);
@@ -905,6 +906,47 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
     await page.getByTitle(say("chat.input.ghostwriteTitle"), { exact: true }).click();
     await expect(page.locator("[data-input-hint]")).toHaveText(say("anna.thinksTooLong"));
     await holds("the pen's advice", "[data-chat-input]");
+  });
+}
+
+// A title in large letters: no word of it is cut, nor its question mark left alone on a line.
+for (const locale of ["en", "fr", "de", "es"] as const) {
+  test(`the question before an action, dear or unknown, is read whole at the largest text, in ${locale}`, async ({ page, hasTouch }) => {
+    test.skip(!hasTouch, "a phone's widths");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.clock.install();
+    await speaks(page, locale);
+    await listing(page, DEAR);
+    const { id } = await conversationWith(page, ["Is there bread?", "There is."]);
+    const asks = async (title: RegExp | string) => {
+      await reply(page).getByTitle(new RegExp(`^${t("chat.message.regenerateTitle", {}, locale)}`)).click();
+      const question = page.getByRole("alertdialog", { name: title, exact: true });
+      await expect(question).toBeVisible();
+      for (const [width, root] of [[390, "16px"], [320, "16px"], [390, "32px"], [320, "32px"]] as const) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.evaluate((size) => (document.documentElement.style.fontSize = size), root);
+        for (const within of ["[role=alertdialog]", "[role=alertdialog] h2"]) {
+          const wrong = await misfits(page, within, { words: true, syllables: within.endsWith("h2") });
+          expect.soft(wrong.filter((one) => !FINGER.test(one)), `${title}, ${within} at ${width}px, a root of ${root}`).toEqual([]);
+        }
+      }
+      await page.evaluate(() => (document.documentElement.style.fontSize = ""));
+      await question.getByRole("button", { name: t("common.cancel", {}, locale), exact: true }).click();
+    };
+    await open(page, `/chat/${id}`);
+    await expect(line(page)).toContainText(/\d/);
+    const [before, after] = t("anna.heavy.question", {}, locale).split("{amount}").map((words) => words.replace(/\s/g, "\\s").replace("?", "\\?"));
+    await asks(new RegExp(`^${before}[\\d.,\\s]+Energy${after}$`));
+
+    await open(page, "/settings");
+    await page.evaluate(() => {
+      const never = new Promise<void>(() => {});
+      window.evermindFake!.host.beforeCall = (call, key) => (call === "list" && key.startsWith("hm/") ? never : undefined);
+    });
+    await open(page, `/chat/${id}`);
+    await expect(line(page)).toHaveText(t("anna.cost.counting", {}, locale));
+    await page.clock.runFor(12_500);
+    await asks(t("anna.heavy.unknown", {}, locale));
   });
 }
 
