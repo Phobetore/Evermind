@@ -95,9 +95,20 @@ function promptAhead(inputs: TurnInputs, { learned, limits, ratio }: Known, type
   };
 }
 
+/** The card's lorebook with all of it called, for the prompt made of it to be another from the first place where any entry may
+ *  come in. Larger than its share (`room`, in the engine's tokens), it leaves some of them out, and one that is called may
+ *  take the place of another: a mark then stands wherever one of them goes. */
+function allCalled(entries: TurnInputs["lore_entries"], room: number): TurnInputs["lore_entries"] {
+  const called = entries.filter(({ enabled }) => enabled !== false)
+    .map((entry) => ({ ...entry, keys: ["..."], secondary_keys: [], selective: false, constant: true }));
+  if (called.reduce((sum, { content }) => sum + estimateTokens(content || ""), 0) <= room) return called;
+  return [...new Map(called.map((entry) => [`${entry.position} ${entry.depth}`, { ...entry, content: "*" }])).values()];
+}
+
 /** What a model that has just read the last prompts of this story will read again of the next. Built as the turn builds it, a
- *  story whose oldest turns leave, a fact added, a summary written over stop it there by themselves. */
-function againOf(inputs: TurnInputs, { prompt, older }: Coming, known: Known, typed?: Message): Spares {
+ *  story whose oldest turns leave, a fact added, a summary written over stop it there by themselves. `typed`: the message it
+ *  answers, which may call the entries of the lorebook (`lore`) or send older turns away; none for one written again. */
+function againOf(inputs: TurnInputs, { prompt, older }: Coming, known: Known, typed?: Message, lore?: LoreAhead): Spares {
   const { served, ratio, price } = known;
   const upTo = (chars?: number) => {
     const { tokens, holds } = readAgain(served, prompt, ratio, { upTo: chars });
@@ -105,12 +116,8 @@ function againOf(inputs: TurnInputs, { prompt, older }: Coming, known: Known, ty
     return { reply, holds: reply > 0 ? holds : Infinity };
   };
   const whole = upTo();
-  // One written again has no message to be typed for it.
   if (whole.reply === 0 || typed === undefined) return whole;
-  const book = inputs.lore_entries;
-  // Where any of its entries would come in: as far as the prompt is the same with all of them called.
-  const all = book.map((entry) => ({ ...entry, keys: ["..."], secondary_keys: [], selective: false, constant: true, enabled: true }));
-  const entries = book.length ? sameUpTo(prompt, promptAhead(inputs, known, typed, all).prompt) : Infinity;
+  const entries = lore ? sameUpTo(prompt, promptAhead(inputs, known, typed, allCalled(inputs.lore_entries, lore.budget)).prompt) : Infinity;
   const lost = (chars: number) => whole.reply - upTo(chars).reply;
   return { ...whole, again: { lore: lost(entries), older: lost(older) } };
 }
@@ -197,7 +204,8 @@ function ahead(id: string, inputs: TurnInputs, entry: Outlook["current"], known:
   const { price, ratio, learned } = known;
   const typed = added(inputs.story, "user", 1, unsaid(ratio));
   const coming = promptAhead(inputs, known, typed);
-  const spares = againOf(inputs, coming, known, typed);
+  const lore = loreAhead(inputs, entry, known, typed);
+  const spares = againOf(inputs, coming, known, typed, lore);
   /** What the last reply, written again, answers; or the last message, when it still waits for one: a person may also send
    *  another after it, whose prompt is the same only up to that one. */
   const over = inputs.messages.at(-1)?.role === "user" ? inputs
@@ -206,7 +214,7 @@ function ahead(id: string, inputs: TurnInputs, entry: Outlook["current"], known:
   const said: EnergyAhead = {
     reply: say(replyAhead(entry, coming, known, spares)),
     ...(over && redone ? { redo: say(replyAhead(entry, redone, known, againOf(over, redone, known))) } : {}),
-    typing: { ...typingAhead(coming.counted, known, spares, loreAhead(inputs, entry, known, typed)), pen: begunAhead(inputs, known, pen) },
+    typing: { ...typingAhead(coming.counted, known, spares, lore), pen: begunAhead(inputs, known, pen) },
     memory,
     pen: say(energyOfPrompt(pen.payload, { writes: FORECAST_WRITES.pen, most: pen.room, price, ratio, reasoning: learned, model: known.served })),
     remember: update(inputs.messages, true),

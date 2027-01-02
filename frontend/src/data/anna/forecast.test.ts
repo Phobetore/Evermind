@@ -458,6 +458,31 @@ describe("what its model has just read, which takes a tenth to be read again", (
     near({ said, took: tookLast(s), again: 0 }, "with turns that leave");
   });
 
+  test.each([["as it is", {}], ["with others that always stand after the card", { constant: true }]])("is no longer so past an entry that goes before the card, though a lorebook larger than its share leaves it out when all of it is called: %s", async (_, others) => {
+    const book = [
+      { keys: ["harbour"], content: prose(300), enabled: true, insertion_order: 10, position: 0 },
+      ...Array.from({ length: 25 }, (_, i) => ({ keys: [`place${i}`], content: prose(200), enabled: true, insertion_order: 100, ...(i < 3 ? others : {}) })),
+    ];
+    const s = await begun({ card: { description: `A baker. ${prose(2_400)}`, card_rules: 2, lore_entries: book } });
+    await played(s, 6);
+    const typed = "We go down to the harbour.";
+    const said = replyWith((await s.ahead())!, typed).likely;
+    await s.reply("send", typed);
+    near({ said, took: tookLast(s), again: 0 }, "with the entry");
+    expect(s.store.model.runs.at(-1)!.again).toBe(0);
+  });
+
+  test("is so past an entry nobody can call, which is no longer in use", async () => {
+    const off = { keys: ["harbour"], content: prose(300), enabled: false, insertion_order: 10, position: 0 };
+    const s = await begun({ card: { description: `A baker. ${prose(2_400)}`, card_rules: 2, lore_entries: [off, { keys: ["mill"], content: prose(200), enabled: true }] } });
+    await played(s, 6);
+    const typed = "We go up to the mill.";
+    const said = replyWith((await s.ahead())!, typed).likely;
+    await s.reply("send", typed);
+    expect(s.store.model.runs.at(-1)!.again).toBeGreaterThan(0);
+    near({ said, took: tookLast(s), again: s.store.model.runs.at(-1)!.again }, "with the entry");
+  });
+
   test("is so of a reply the person stopped once it had begun, and not of one stopped before a word", async () => {
     for (const [firstAfter, known] of [[200, true], [30_000, false]] as const) {
       const s = await begun();
