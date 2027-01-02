@@ -266,7 +266,7 @@ export type Watch = {
    *  marks its story held. */
   leases: Map<string, { at: number; seq: number; page: unknown; marks: Set<string> }[]>;
   /** The page whose lease each memory holds now, or null. */
-  leased: Map<string, unknown>;
+  leased: Map<string, { page: unknown; since: string } | null>;
   /** What each memory's root said last: the operation it is held for, since when, and whether its call had left, whether a
    *  pass's failure is kept, what is left of its wait, and how far it read. */
   memories: Map<string, MemoryAt>;
@@ -522,16 +522,17 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
     return;
   }
   if (call === "set" && /^f\/[^/]+$/.test(key)) {
-    const lease = (store.peek(key) as { running?: { since?: unknown; page?: unknown } | null } | undefined)?.running;
+    const lease = (store.peek(key) as { running?: { since?: unknown; page?: unknown; ms?: unknown } | null } | undefined)?.running;
     const since = lease?.since;
     watch.trace?.(`  [${watch.seq} ${new Date(now).toISOString().slice(11, 23)}] ${w.name} set ${key.slice(0, 8)} lease ${String(since)} seen ${(store.peek(key) as { edits_seen?: number } | undefined)?.edits_seen} at ${(store.peek(key) as { position?: number } | undefined)?.position} tells ${memoryMarks(JSON.stringify(store.peek(key) ?? null).replace(/\\"/g, "")).join(" ")}\n`);
     const leases = watch.leases.get(key) ?? [];
     const held = watch.leased.get(key) ?? null;
-    // Renewed by its own page before each call, it is the same pass, which began when it was taken.
-    if (typeof since === "string" && held !== lease!.page) {
+    // Renewed by its own page before each call, which says for how long (`ms`), it is the same pass, which began when it was
+    // taken. Taken again by the page of one that had run out, as it lost its answer asleep, it is another.
+    if (typeof since === "string" && (held?.page !== lease!.page || (lease!.ms === undefined && held?.since !== since))) {
       watch.leases.set(key, [...leases, { at: now, seq: watch.seq, page: lease!.page, marks: storyMarks(store, key.slice(2)) }]);
     }
-    watch.leased.set(key, typeof since === "string" ? lease!.page : null);
+    watch.leased.set(key, typeof since === "string" ? { page: lease!.page, since } : null);
     const [was, is] = [watch.memories.get(key), memoryAt(store, key)];
     watch.memories.set(key, is);
     // Of a pass whose call had left, and which nobody wrote of until its lease lapsed: counted as the mark of that call goes.
@@ -2041,7 +2042,7 @@ export async function storm(
       if (slot) await halt(slot);
     }
     if (asks() < PASS_HALT) {
-      const paying = new Set([...watch.memories].flatMap(([key, { op, asked }]) => (op === "pass" && asked ? [watch.leased.get(key)] : [])));
+      const paying = new Set([...watch.memories].flatMap(([key, { op, asked }]) => (op === "pass" && asked ? [watch.leased.get(key)?.page] : [])));
       const slot = slots.find((s) => paying.has(s.w.page) && !s.w.sleeping);
       if (slot) await halt(slot);
     }
