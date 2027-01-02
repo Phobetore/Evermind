@@ -262,7 +262,7 @@ test("a reply the host turned away before a word took nothing, and Spending says
   await open(page, `/chat/${convo.id}`);
   await page.locator("textarea").first().fill("Is there bread?");
   await page.getByTitle("Send", { exact: true }).click();
-  await expect(page.getByText("You do not have enough Energy left for this reply.", { exact: false })).toBeVisible();
+  await expect(page.getByText("You do not have enough Energy left for this.", { exact: false })).toBeVisible();
 
   await open(page, "/spending");
   await expect(total(page)).toHaveText("0 Energy");

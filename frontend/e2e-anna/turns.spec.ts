@@ -380,7 +380,7 @@ test("out of credits says why, in the person's language", async ({ page }) => {
   await open(page, `/chat/${convo.id}`);
   await send(page, "Bonjour.", "Envoyer");
 
-  await expect(page.getByText("Vous n'avez plus assez d'Energy pour cette réponse.", { exact: false })).toBeVisible();
+  await expect(page.getByText("Vous n'avez plus assez d'Energy pour cela.", { exact: false })).toBeVisible();
   await expect(page.getByText("Mes IA", { exact: false })).toHaveCount(0);
   await expect(page.locator('a[href*="/settings/ai"]')).toHaveCount(0);
 });
@@ -395,14 +395,14 @@ test("a reply too dear, of a model known to reason, says more Energy is needed, 
   await open(page, `/chat/${convo.id}`);
   await send(page, "Are you there?");
 
-  await expect(page.getByText("You do not have enough Energy left for this reply.", { exact: false })).toBeVisible();
+  await expect(page.getByText("You do not have enough Energy left for this.", { exact: false })).toBeVisible();
   await expect(messages(page)).toHaveCount(2);
   expect(await page.evaluate(() => {
     const { runs, refused } = window.evermindFake!.store.model;
     return [runs.length, refused.length];
   })).toEqual([0, 1]);
   await page.reload();
-  await expect(page.getByText("You do not have enough Energy left for this reply.", { exact: false })).toBeVisible();
+  await expect(page.getByText("You do not have enough Energy left for this.", { exact: false })).toBeVisible();
   await expect(messages(page)).toHaveCount(2);
 });
 
