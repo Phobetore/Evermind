@@ -14,11 +14,14 @@ export function replyInAll(ahead: EnergyAhead, text = ""): Energy {
 /** All that the last reply written again takes: of its own prompt, which its model may have just read. */
 export const redoInAll = (ahead: EnergyAhead): Energy => replyInAll(ahead.redo ? { ...ahead, reply: ahead.redo } : ahead);
 
-/** An automatic update of the memory, as the page says it: about what it is to take, then, once it is over, what it took. */
-export type MemoryUpdate = { amount: number; over: boolean };
+/** An automatic update of the memory, as the page says it: about what it is to take, then, once it is over, what it took,
+ *  whether it wrote anything (`done`) or not (`unkept`): thrown away or unreadable, it was paid for all the same. */
+export type MemoryUpdate = { amount: number; state: keyof typeof UPDATE_SAID };
 
-export const updateSaid = ({ amount, over }: MemoryUpdate, locale: string, t: T): string =>
-  t(over ? "anna.memory.done" : "anna.memory.running", { amount: energyText(amount, locale, t) });
+const UPDATE_SAID = { running: "anna.memory.running", done: "anna.memory.done", unkept: "anna.memory.unkept" } as const;
+
+export const updateSaid = ({ amount, state }: MemoryUpdate, locale: string, t: T): string =>
+  t(UPDATE_SAID[state], { amount: energyText(amount, locale, t) });
 
 /** What is left of it, with the name of its unit: always down, as what an action takes is always up (`energyNumber`), so
  *  that it is never said to be as much as an action that it does not cover. No cents from 10 up. */
@@ -27,5 +30,5 @@ export function energyLeft(value: number, locale: string, t: T): string {
   const cents = Math.floor(Number((Math.max(0, value) * 100).toPrecision(12))) / 100;
   const [amount, decimals] = cents >= 10 ? [Math.floor(cents), 0] : [cents, cents > 0 ? 2 : 0];
   const written = new Intl.NumberFormat(locale, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(amount);
-  return t("spending.energy", { amount: written });
+  return t("anna.energy", { amount: written });
 }

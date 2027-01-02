@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { damageColour, misfits, t } from "../e2e/fixtures";
 import { CATALOG } from "./keys";
-import { answer, changeStore, conversationWith, listing, makeConversation, open, openPanel, scriptModel, seed, send, slowLink, speaks, stored } from "./fixtures";
+import { answer, changeStore, conversationWith, entry, listing, makeConversation, open, openPanel, scriptModel, seed, send, slowLink, speaks, stored } from "./fixtures";
 
 /** What each action takes of the person's Energy, said before it can be asked for. The stand-in of the platform lists
  *  our model at what it took on 27 December 2026, unless a test says otherwise. */
@@ -264,24 +264,61 @@ test.describe("the automatic memory", () => {
     expect(await note(page).count()).toBe(0);
   });
 
-  test("an update that failed is never said to be done, and the header says so at once", async ({ page }) => {
-    await eighth(page, { pieces: ["Not what was asked for."], firstAfter: 1_500, credits: 0.1 });
+  /** Every note said from now on, each once. */
+  const notes = (page: Page) => page.evaluateHandle(() => {
+    const seen: string[] = [];
+    new MutationObserver(() => {
+      const now = document.querySelector("[data-energy-note]")?.textContent;
+      if (now && now !== seen.at(-1)) seen.push(now);
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    return seen;
+  });
+  const closePanel = async (page: Page) => {
     const closer = page.getByRole("button", { name: "Close panel" });
     if (await closer.isVisible()) await closer.click();
+  };
+
+  test("an update that failed is never said to be done but is told with what it took, and the header says so at once", async ({ page }) => {
+    await eighth(page, { pieces: ["Not what was asked for."], firstAfter: 1_500, credits: 0.1 });
+    await closePanel(page);
     await expect(line(page)).toContainText("reply and memory");
-    const notes = await page.evaluateHandle(() => {
-      const seen: string[] = [];
-      new MutationObserver(() => {
-        const now = document.querySelector("[data-energy-note]")?.textContent;
-        if (now && now !== seen.at(-1)) seen.push(now);
-      }).observe(document.body, { childList: true, subtree: true, characterData: true });
-      return seen;
-    });
+    const seen = await notes(page);
     await send(page, "Message 8.", 17);
     await expect(note(page)).toContainText("Updating the memory");
     await expect(mark(page)).toBeVisible({ timeout: 10_000 });
+    await expect(note(page)).toHaveText("The memory update came to nothing, but took 0.10\u00a0Energy.");
+    await expect(page.locator("main [role=status].sr-only")).toContainText("The memory update came to nothing");
+    await expect(note(page)).toHaveCount(0, { timeout: 8_000 });
+    expect((await seen.jsonValue()).filter((said) => !said.startsWith("Updating"))).toHaveLength(1);
+  });
+
+  test("an update thrown away for what the person changed meanwhile is told with what it took, and is no failure", async ({ page }) => {
+    const id = await eighth(page, { ...FACTS, firstAfter: 4_000 });
+    await closePanel(page);
+    await expect(line(page)).toContainText("reply and memory");
+    const seen = await notes(page);
+    await send(page, "Message 8.", 17);
+    await expect(note(page)).toContainText("Updating the memory");
+    const first = page.locator("[data-message-id]").nth(1);
+    await first.getByTitle("Edit").click();
+    await first.locator("textarea").fill("Said otherwise.");
+    await first.getByRole("button", { name: "Save" }).click();
+    await expect(first).toContainText("Said otherwise.");
+    await expect(note(page)).toHaveText("The memory update came to nothing, but took 0.18\u00a0Energy.", { timeout: 15_000 });
+    expect((await seen.jsonValue()).filter((said) => said.startsWith("Memory updated"))).toEqual([]);
+    expect((await stored<{ facts: unknown[] }>(page, `f/${id}`))!.facts).toEqual([]);
+    await expect(mark(page)).toHaveCount(0);
+  });
+
+  test("an update refused for want of Energy took nothing: no amount is told of it, and the header says so at once", async ({ page }) => {
+    await eighth(page, { pieces: [], firstAfter: 1_000, fail: { code: "quota_exceeded", after: -1 } });
+    await closePanel(page);
+    await expect(line(page)).toContainText("reply and memory");
+    const seen = await notes(page);
+    await send(page, "Message 8.", 17);
+    await expect(mark(page)).toBeVisible({ timeout: 10_000 });
     await expect(note(page)).toHaveCount(0);
-    expect((await notes.jsonValue()).filter((said) => !said.startsWith("Updating"))).toEqual([]);
+    expect((await seen.jsonValue()).filter((said) => !said.startsWith("Updating"))).toEqual([]);
   });
 
   test("the one that makes three failures in a row says that it stopped, and Try again starts it again", async ({ page }) => {
@@ -304,7 +341,7 @@ test.describe("the automatic memory", () => {
     await expect(panel).not.toContainText("The automatic memory stopped");
   });
 
-  test("an update foreseen over 20 Energy waits for the person, and leaves once they agree", async ({ page }) => {
+  test("an update foreseen over 20 Energy waits for the person, says so at once, and leaves once they agree", async ({ page }, info) => {
     await listing(page, DEAR);
     await eighth(page, FACTS);
     await expect(line(page)).toContainText("reply");
@@ -313,12 +350,14 @@ test.describe("the automatic memory", () => {
     await answer(page, true);
     await expect(reply(page)).toContainText("The eighth.");
     await expect(page.getByTitle("Stop generation")).toHaveCount(0);
-    await openPanel(page);
     const panel = page.locator("aside:has(textarea)");
-    await expect(async () => {
-      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-      await expect(panel).toContainText("This update of the memory would take more than 20\u00a0Energy: it waits for your agreement. Press Try again to run it.", { timeout: 1_000 });
-    }).toPass({ timeout: 10_000 });
+    // Nothing is come back to, and nothing else is asked for: the page is told. By the header's mark, or in the panel that
+    // stands beside the story.
+    if (info.project.name === "phone") {
+      await expect(mark(page)).toBeVisible();
+      await openPanel(page);
+    }
+    await expect(panel).toContainText("This update of the memory would take more than 20\u00a0Energy: it waits for your agreement. Press Try again to run it.");
     expect(await asked(page)).toBe(1);
     await panel.getByRole("button", { name: "Try again", exact: true }).click();
     await answer(page, true);
@@ -349,9 +388,35 @@ test("a reply whose model thought through all the room there is offers a lighter
   await expect(page.locator(".chat-banner").getByRole("button")).toHaveCount(0);
 });
 
+/** From then on, a pen whose model thinks through all the room a call may be given: what it was measured to take leaves no
+ *  more to give. */
+const penThinksTooLong = async (page: Page) => {
+  await changeStore(page, (entries) => void entries.set("hm/qwen3.8-flash", entry({ reasons: 1, reply_tokens_avg: { thinking: { avg: 20_000, n: 5 } } })));
+  await scriptModel(page, "stream", [{ pieces: [], stop: "maxTokens", reasons: true }, { pieces: ["Where else?"] }]);
+};
+
+test("a pen whose model thought through all the room there is says what to change for as long as it takes to read it", async ({ page }) => {
+  await page.clock.install();
+  const convo = await conversationWith(page, ["Is there bread?"]);
+  await penThinksTooLong(page);
+  await open(page, `/chat/${convo.id}`);
+  await expect(line(page)).toContainText("reply");
+  await pen(page).click();
+  const advice = page.locator("[data-input-hint]");
+  await expect(advice).toHaveText(t("anna.thinksTooLong"));
+  // What is only said in passing is gone long before that.
+  await page.clock.runFor(60_000);
+  await expect(advice).toHaveText(t("anna.thinksTooLong"));
+  await expect(advice).toBeInViewport({ ratio: 1 });
+  // It goes with the next try.
+  await pen(page).click();
+  await expect(page.locator("textarea").first()).toHaveValue("Where else?");
+  await expect(advice).toHaveText("");
+});
+
 test.describe("what is left of the person's Energy", () => {
   const note = (page: Page) => page.locator("[data-energy-note]");
-  const SHORT = new RegExp(`^You have 0\\.05\u00a0Energy left: too little for a reply \\(${AMOUNT}\u00a0Energy\\)\\.$`);
+  const SHORT = new RegExp(`^You have 0\\.05\u00a0Energy left: too little for a reply \\(up to ${AMOUNT}\u00a0Energy\\)\\.$`);
   const refused = { pieces: [], fail: { code: "quota_exceeded", after: -1 } };
   const lighter = (page: Page) => page.getByRole("button", { name: "A lighter way to play" });
   /** What the host says is left from now on, to the page open now as to those opened after it. */
@@ -371,7 +436,7 @@ test.describe("what is left of the person's Energy", () => {
     await sendButton(page).click();
     for (let round = 0; round < 2; round++) {
       await expect(page.getByRole("alert")).toHaveText(
-        "You do not have enough Energy left for this. Nothing is lost: your Energy renews every month in Anna, and you can try again then.");
+        "You do not have enough Energy left for this. Nothing is lost: Anna renews your Energy regularly, and you can try again then.");
       await expect(note(page)).toHaveText(SHORT);
       await expect(page.getByRole("button", { name: "Retry", exact: true })).toBeEnabled();
       await lighter(page).click();
@@ -497,6 +562,125 @@ async function held(page: Page, prefix: string): Promise<(how?: "refused") => Pr
   };
 }
 
+test.describe("a way of playing changed", () => {
+  const COUNTING = "Estimated cost: working it out…";
+  const note = (page: Page) => page.locator("[data-energy-note]");
+  const rows = (page: Page) => page.getByRole("dialog").getByRole("list").getByRole("button");
+  /** Holds whatever works out what each action takes, in the page open now, which alone asks what is known of a model; gives
+   *  what lets it go. */
+  const counted = async (page: Page) => {
+    await page.evaluate(() => {
+      const gate = new Promise<void>((open) => ((window as unknown as { letGo: () => void }).letGo = open));
+      window.evermindFake!.host.beforeCall = (call, key) => (call === "list" && key.startsWith("hm/") ? gate : undefined);
+    });
+    return () => page.evaluate(() => (window as unknown as { letGo: () => void }).letGo());
+  };
+  const openWays = async (page: Page) => {
+    await page.locator("[data-way-chip]").click();
+    await expect(rows(page)).toHaveCount(4);
+  };
+  const figures = async (page: Page) => {
+    await expect(line(page)).toContainText(/\d/);
+    return line(page).innerText();
+  };
+
+  test("what each action takes is said to be worked out again, in the room the last figures took, and the buttons wait for it", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await speaks(page, "de");
+    await listing(page, { left: 0.05 });
+    const convo = await conversationWith(page, SEVEN);
+    await open(page, `/chat/${convo.id}`);
+    const before = await figures(page);
+    await expect(note(page)).toContainText("zu wenig");
+    await page.locator("textarea").first().fill("Und die Tür?");
+    const send = page.getByTitle(t("chat.input.sendTitle", {}, "de"), { exact: true });
+    const quill = page.getByTitle(t("chat.input.ghostwriteTitle", {}, "de"), { exact: true });
+    const again = reply(page).getByTitle(new RegExp(`^${t("chat.message.regenerateTitle", {}, "de")}`));
+    for (const button of [send, quill, again]) await expect(button).toBeEnabled();
+    const places = () => page.locator("[data-chat-input], [data-chat-input] textarea, [data-way-chip], [data-energy-note], [data-energy-line]")
+      .evaluateAll((all) => all.map((el) => { const { x, y, width, height } = el.getBoundingClientRect(); return [x, y, width, height].map(Math.round); }));
+    const placed = await places();
+
+    await openWays(page);
+    const letGo = await counted(page);
+    await rows(page).filter({ hasText: t("ways.names.maximum", {}, "de") }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(line(page)).toHaveText(t("anna.cost.counting", {}, "de"));
+    // What a reply was said to take is in that note too.
+    await expect(note(page)).toHaveText("");
+    for (const button of [send, quill, again]) await expect(button).toBeDisabled();
+    expect(await places()).toEqual(placed);
+    // The room is kept by words nobody can read.
+    for (const kept of [line(page), note(page)]) {
+      expect(await kept.evaluate((el) => getComputedStyle(el, "::before").visibility)).toBe("hidden");
+    }
+    await letGo();
+    expect(await figures(page)).not.toBe(before);
+    await expect(note(page)).toContainText("zu wenig");
+    for (const button of [send, quill, again]) await expect(button).toBeEnabled();
+  });
+
+  test("the buttons wait no longer than twelve seconds for it, each time", async ({ page }) => {
+    await page.clock.install();
+    const convo = await conversationWith(page, ["Where is the key?", "Under the mat."]);
+    await open(page, `/chat/${convo.id}`);
+    await figures(page);
+    for (const way of [/^Light/, /^Maximum/]) {
+      await openWays(page);
+      const letGo = await counted(page);
+      await rows(page).filter({ hasText: way }).click();
+      await expect(line(page)).toHaveText(COUNTING);
+      await page.clock.runFor(11_000);
+      await expect(pen(page)).toBeDisabled();
+      await page.clock.runFor(1_500);
+      await expect(pen(page)).toBeEnabled();
+      await expect(line(page)).toHaveText(COUNTING);
+      await letGo();
+      await figures(page);
+    }
+  });
+
+  test("so it is for an adjustment made in the sheet, and the figures come by themselves when its own reading fails", async ({ page }) => {
+    const convo = await conversationWith(page, ["Where is the key?", "Under the mat."]);
+    await open(page, `/chat/${convo.id}`);
+    const before = await figures(page);
+    await openWays(page);
+    await page.evaluate((id) => {
+      const { host } = window.evermindFake!;
+      let saved = false;
+      let refused = false;
+      host.beforeCall = (call, key) => {
+        if (key !== `c/${id}`) return;
+        saved ||= call === "set";
+        if (!saved || refused || call !== "list") return;
+        refused = true;
+        throw Object.assign(new Error("Not now."), { code: "invalid_path" });
+      };
+    }, convo.id);
+    await page.getByRole("dialog").getByText(t("ways.sheet.adjust")).click();
+    await page.getByRole("dialog").getByRole("button", { name: t("ways.length.long"), exact: true }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("alert")).toBeVisible();
+    await expect.poll(() => line(page).innerText()).toMatch(/\d/);
+    expect(await line(page).innerText()).not.toBe(before);
+    await expect(pen(page)).toBeEnabled();
+  });
+
+  test("so it is for one changed in another window, as the page finds it", async ({ page }) => {
+    const convo = await conversationWith(page, ["Where is the key?", "Under the mat."]);
+    await open(page, `/chat/${convo.id}`);
+    const before = await figures(page);
+    const other = await page.context().newPage();
+    await seed(other, ({ data }, id) => data.conversations.update(id, { play_style: "maximum" } as never), convo.id);
+    await other.close();
+    const letGo = await counted(page);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(line(page)).toHaveText(COUNTING);
+    await letGo();
+    expect(await figures(page)).not.toBe(before);
+  });
+});
+
 test.describe("a wait is seen", () => {
   const preparing = (page: Page) => page.locator(".animate-pulse-soft");
   const talk = async (page: Page) => {
@@ -621,11 +805,12 @@ const FINGER = / wide in [12]\d$/;
 for (const locale of ["en", "fr", "de", "es"] as const) {
   test(`what each action takes is read whole on a phone, in ${locale}`, async ({ page, hasTouch }) => {
     test.skip(!hasTouch, "a phone's widths");
+    test.slow();
     await page.emulateMedia({ reducedMotion: "reduce" });
     await speaks(page, locale);
     const say = (key: string, vars?: Record<string, string | number>) => t(key, vars, locale);
     const holds = async (screen: string, within: string) => {
-      for (const [width, root] of [[390, "16px"], [320, "16px"], [320, "32px"]] as const) {
+      for (const [width, root] of [[390, "16px"], [320, "16px"], [390, "32px"], [320, "32px"]] as const) {
         await page.setViewportSize({ width, height: 800 });
         await page.evaluate((size) => (document.documentElement.style.fontSize = size), root);
         await page.waitForFunction((size) => getComputedStyle(document.documentElement).fontSize === size, root);
@@ -649,15 +834,19 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
     await expect(page.locator("[data-cost]")).toContainText(around("anna.cost.one")[0]);
     await holds("a new card", "div:has(> [data-cost])");
 
-    // An update of the memory as it runs, then once it is done, in the row; and the two ways it stops, in the panel.
-    await scriptModel(page, "run", [{ pieces: ["The eighth."] }]);
-    await scriptModel(page, "complete", [{ ...FACTS, firstAfter: 5_000 }]);
-    const { id } = await conversationWith(page, SEVEN);
-    await open(page, `/chat/${id}`);
-    await expect(line(page)).toContainText(/\d/);
-    await page.locator("textarea").first().fill("Message 8.");
-    await page.getByTitle(say("chat.input.sendTitle"), { exact: true }).click();
-    for (const key of ["anna.memory.running", "anna.memory.done"]) {
+    // An update of the memory as it runs, then once it is done or came to nothing, in the row; and the two ways it stops, in
+    // the panel.
+    let id = "";
+    for (const [answers, key] of [[{ pieces: ["Not what was asked for."], credits: 0.25 }, "anna.memory.unkept"], [FACTS, "anna.memory.done"]] as const) {
+      await scriptModel(page, "run", [{ pieces: ["The eighth."] }]);
+      await scriptModel(page, "complete", [{ ...answers, pieces: [...answers.pieces], firstAfter: 4_000 }]);
+      ({ id } = await conversationWith(page, SEVEN));
+      await open(page, `/chat/${id}`);
+      await expect(line(page)).toContainText(/\d/);
+      await page.locator("textarea").first().fill("Message 8.");
+      await page.getByTitle(say("chat.input.sendTitle"), { exact: true }).click();
+      await expect(page.locator("[data-energy-note]")).toContainText(around("anna.memory.running")[0], { timeout: 15_000 });
+      if (key === "anna.memory.done") await holds("anna.memory.running", "[data-status-row]");
       await expect(page.locator("[data-energy-note]")).toContainText(around(key)[0], { timeout: 15_000 });
       await holds(key, "[data-status-row]");
     }
@@ -708,22 +897,96 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
     const [before] = around("settings.autoMemoryHint.after@anna");
     await expect(page.locator("label", { hasText: before })).not.toContainText("…");
     await holds("the settings", "section:has(input[type=checkbox])");
+
+    // The advice of a pen that will not write, which stays.
+    await listing(page);
+    const thinks = await conversationWith(page, ["Is there bread?"]);
+    await penThinksTooLong(page);
+    await open(page, `/chat/${thinks.id}`);
+    await page.getByTitle(say("chat.input.ghostwriteTitle"), { exact: true }).click();
+    await expect(page.locator("[data-input-hint]")).toHaveText(say("anna.thinksTooLong"));
+    await holds("the pen's advice", "[data-chat-input]");
   });
 }
+
+// A title in large letters: no word of it is cut, nor its question mark left alone on a line.
+for (const locale of ["en", "fr", "de", "es"] as const) {
+  test(`the question before an action, dear or unknown, is read whole at the largest text, in ${locale}`, async ({ page, hasTouch }) => {
+    test.skip(!hasTouch, "a phone's widths");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.clock.install();
+    await speaks(page, locale);
+    await listing(page, DEAR);
+    const { id } = await conversationWith(page, ["Is there bread?", "There is."]);
+    const asks = async (title: RegExp | string) => {
+      await reply(page).getByTitle(new RegExp(`^${t("chat.message.regenerateTitle", {}, locale)}`)).click();
+      const question = page.getByRole("alertdialog", { name: title, exact: true });
+      await expect(question).toBeVisible();
+      for (const [width, root] of [[390, "16px"], [320, "16px"], [390, "32px"], [320, "32px"]] as const) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.evaluate((size) => (document.documentElement.style.fontSize = size), root);
+        for (const within of ["[role=alertdialog]", "[role=alertdialog] h2"]) {
+          const wrong = await misfits(page, within, { words: true, syllables: within.endsWith("h2") });
+          expect.soft(wrong.filter((one) => !FINGER.test(one)), `${title}, ${within} at ${width}px, a root of ${root}`).toEqual([]);
+        }
+      }
+      await page.evaluate(() => (document.documentElement.style.fontSize = ""));
+      await question.getByRole("button", { name: t("common.cancel", {}, locale), exact: true }).click();
+    };
+    await open(page, `/chat/${id}`);
+    await expect(line(page)).toContainText(/\d/);
+    const [before, after] = t("anna.heavy.question", {}, locale).split("{amount}").map((words) => words.replace(/\s/g, "\\s").replace("?", "\\?"));
+    await asks(new RegExp(`^${before}[\\d.,\\s]+Energy${after}$`));
+
+    await open(page, "/settings");
+    await page.evaluate(() => {
+      const never = new Promise<void>(() => {});
+      window.evermindFake!.host.beforeCall = (call, key) => (call === "list" && key.startsWith("hm/") ? never : undefined);
+    });
+    await open(page, `/chat/${id}`);
+    await expect(line(page)).toHaveText(t("anna.cost.counting", {}, locale));
+    await page.clock.runFor(12_500);
+    await asks(t("anna.heavy.unknown", {}, locale));
+  });
+}
+
+/** Over the box, a line of the story's own text at least. */
+const roomToRead = (page: Page, where: string) => expect.poll(() => page.evaluate(() => {
+  const text = document.querySelector("[data-message-text]")!;
+  return document.querySelector("[data-story]")!.clientHeight - parseFloat(getComputedStyle(text).lineHeight);
+}), { message: where }).toBeGreaterThanOrEqual(0);
 
 test("with a keyboard up and the largest text, the figures stay on the screen and the story over the box", async ({ page, hasTouch }) => {
   test.skip(!hasTouch, "a phone's keyboard");
   await speaks(page, "de");
   await listing(page, { left: 0.05 });
   const convo = await conversationWith(page, SEVEN);
-  for (const [width, height, root] of [[423, 457, "16px"], [320, 400, "16px"], [423, 457, "32px"], [390, 457, "32px"]] as const) {
+  for (const [width, height, root] of [[423, 457, "16px"], [320, 400, "16px"], [423, 457, "32px"], [390, 457, "32px"], [320, 400, "32px"]] as const) {
     await page.setViewportSize({ width, height });
     await open(page, `/chat/${convo.id}`);
     await page.evaluate((size) => (document.documentElement.style.fontSize = size), root);
     const where = `${width}x${height}, a root of ${root}`;
     await expect(page.locator("[data-energy-note]"), where).toContainText("zu wenig");
     await expect(line(page), where).toBeInViewport({ ratio: 1 });
-    // A line of it, at least, over the box.
-    await expect.poll(async () => (await page.locator("[data-story]").boundingBox())!.height, { message: where }).toBeGreaterThan(50);
+    await roomToRead(page, where);
   }
+
+  // Lower still, there is no room for the story: what each action takes stays whole.
+  await page.setViewportSize({ width: 320, height: 315 });
+  await expect(line(page)).toBeInViewport({ ratio: 1 });
+  await expect(page.locator("[data-energy-note]")).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 320, height: 400 });
+
+  // The longest that is told there, on the last of those pages.
+  await listing(page);
+  await scriptModel(page, "run", [{ pieces: ["The eighth."] }]);
+  await scriptModel(page, "complete", [{ pieces: ["Not what was asked for."], firstAfter: 500, credits: 0.25 }]);
+  await open(page, `/chat/${convo.id}`);
+  await page.evaluate(() => (document.documentElement.style.fontSize = "32px"));
+  await expect(line(page)).toContainText(/\d/);
+  await page.locator("textarea").first().fill("Nachricht 8.");
+  await page.getByTitle(t("chat.input.sendTitle", {}, "de"), { exact: true }).click();
+  await expect(page.locator("[data-energy-note]")).toContainText("ohne Ergebnis", { timeout: 15_000 });
+  await expect(line(page)).toBeInViewport({ ratio: 1 });
+  await roomToRead(page, "an update that came to nothing");
 });

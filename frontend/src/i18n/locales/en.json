@@ -1,5 +1,6 @@
 {
   "anna": {
+    "energy": "{amount}\u00a0Energy",
     "cost": {
       "ahead": "Estimated cost: reply {reply} · quill {pen}\u00a0Energy",
       "aheadMemory": "Estimated cost: reply and memory {reply} · quill {pen}\u00a0Energy",
@@ -10,6 +11,7 @@
     "memory": {
       "running": "Updating the memory: about {amount}…",
       "done": "Memory updated: {amount}",
+      "unkept": "The memory update came to nothing, but took {amount}.",
       "paused": "The automatic memory stopped after three failures in a row, so as not to spend your Energy for nothing. Press Try again to start it again.",
       "restarted": "The automatic memory is on again. There was nothing new to read.",
       "heavy": "This update of the memory would take more than 20\u00a0Energy: it waits for your agreement. Press Try again to run it."
@@ -17,10 +19,13 @@
     "heavy": {
       "question": "Use about {amount}?",
       "left": "You have {left} left.",
+      "unknown": "What this takes of your Energy could not be worked out. Go on?",
       "go": "Go on"
     },
-    "short": "You have {left} left: too little for a reply ({amount}).",
+    "short": "You have {left} left: too little for a reply (up to {amount}).",
     "lighter": "A lighter way to play",
+    "thinksTooLong": "The model spent all the room Evermind can give it on thinking, and wrote nothing. Another try would use as much Energy for the same result: choose a lighter way to play, or go on with the story.",
+    "noneListed": "Anna offers no model right now that Evermind can use without taking too much of your Energy. Nothing was sent; try again later.",
     "penWriting": "The model is writing your line… {seconds} s",
     "slow": "Anna is taking a while to answer…"
   },
@@ -934,12 +939,10 @@
     "schema": "What is saved here was written by another version of Evermind, or cannot be read. Nothing was changed.",
     "unavailable": "This is not available in this edition yet.",
     "windowClosed": "The window that was writing this reply was closed too long for it to be read back.",
-    "modelThinksTooLong": "The model spent all the room Evermind can give it on thinking, and wrote nothing. Another try would use as much Energy for the same result: choose a lighter way to play, or go on with the story.",
-    "modelNoneListed": "Anna offers no model right now that Evermind can use without taking too much of your Energy. Nothing was sent; try again later.",
     "windowClosedMemory": "The window that was updating the memory was closed before it was done. Nothing was kept; try again.",
     "storyIncomplete": "A part of this story could not be read. The memory waits until it can be read again; nothing was changed.",
     "modelError@anna": "The model could not write this reply. Try again in a moment.",
-    "modelNoCredit@anna": "You do not have enough Energy left for this. Nothing is lost: your Energy renews every month in Anna, and you can try again then.",
+    "modelNoCredit@anna": "You do not have enough Energy left for this. Nothing is lost: Anna renews your Energy regularly, and you can try again then.",
     "modelRateLimited@anna": "Anna's models are being asked too often right now. Try again in a moment.",
     "modelNetworkError@anna": "The model took too long to answer, or the link to it was lost. Try again.",
     "modelOnlyThought@anna": "The model spent its whole answer thinking and wrote nothing. Try again.",
@@ -1410,7 +1413,6 @@
     "freeCalls@anna": "and {count:grouped} calls to free models",
     "freeCalls_one": "and 1 call to a free AI",
     "freeCalls_one@anna": "and 1 call to a free model",
-    "energy": "{amount}\u00a0Energy",
     "money": {
       "withUnpriced": "{money} + {count:grouped} calls without a price",
       "withUnpriced@anna": "{money} + {count:grouped} calls at an unknown price",

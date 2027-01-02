@@ -22,6 +22,23 @@ test("a language file without the browser edition's own wording keeps every othe
   }
 });
 
+/** Each sentence of some words, by its key. */
+const sayings = (words: object, prefix = ""): [string, string][] =>
+  Object.entries(words).flatMap(([key, value]) => (typeof value === "object" ? sayings(value, `${prefix}${key}.`) : [[`${prefix}${key}`, value as string] as [string, string]]));
+
+test("no sentence of the self-hosted edition names Energy, which is the platform's", () => {
+  for (const [locale, words] of Object.entries(LANGUAGES)) {
+    expect(sayings(withoutAnnaWords(words)).filter(([, said]) => /energy/i.test(said)), locale).toEqual([]);
+  }
+});
+
+test("no sentence says how often the person's Energy is renewed, which the platform changes and the page cannot know", () => {
+  const PERIOD = /(?<!\p{L})((every|each|per|a|chaque|par|tous les|toutes les|jeden?|pro|im|cada|al|por|todos los|todas las) (days?|weeks?|months?|jours?|semaines?|mois|tage?|wochen?|monate?|días?|semanas?|mes|meses)|daily|weekly|monthly|quotidien\p{L}*|hebdomadaire\p{L}*|mensuel\p{L}*|täglich|wöchentlich|monatlich|diari\p{L}*|semanal\p{L}*|mensual\p{L}*)(?!\p{L})/iu;
+  for (const [locale, words] of Object.entries(LANGUAGES)) {
+    expect(sayings(words).filter(([, said]) => /energy/i.test(said) && PERIOD.test(said)), locale).toEqual([]);
+  }
+});
+
 /** What a build of the edition makes of a file as it reads it. */
 function built(anna: boolean, id: string, code: string): string {
   let out = code;

@@ -115,6 +115,14 @@ test("the panel says what Remember and Condense take, nothing for the one that w
   for (const words of ["Remember", "Condense"]) expect(button(waiting, words)).toEqual({ disabled: true, spinning: false });
 });
 
+test("worked out again, the panel says so in the room of what it last said, of each button", () => {
+  const html = opened({ memory_error: { error: "words", kind: "model_error" } }, { energy: null, energyBefore: ahead(0.175, 0.15), counting: true });
+  expect(costs(html).map((said) => said.replace(/<[^>]*>/g, ""))).toEqual(["Estimated cost: working it out…", "Estimated cost: working it out…"]);
+  expect([...html.matchAll(/data-room="([^"]*)"/g)].map(([, words]) => words))
+    .toEqual(["Estimated cost: Remember 0.18 · Condense 0.15\u00a0Energy", "Estimated cost: 0.18\u00a0Energy"]);
+  for (const words of ["Remember", "Condense", "Try again"]) expect(button(html, words)).toEqual({ disabled: true, spinning: false });
+});
+
 test("what failed by itself is offered again with what it takes beside it, as the facts may stand between it and the rest", () => {
   const html = opened({ memory_error: { error: "words", kind: "model_error" } }, { energy: ahead(0.175, 0.15) });
   expect(costs(html)[1]).toBe("Estimated cost: 0.18\u00a0Energy");

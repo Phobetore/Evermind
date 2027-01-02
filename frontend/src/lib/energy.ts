@@ -110,4 +110,4 @@ export function energyNumber(value: number, locale: string): string {
 }
 
 /** The same with the name of its unit. */
-export const energyText = (value: number, locale: string, t: T): string => t("spending.energy", { amount: energyNumber(value, locale) });
+export const energyText = (value: number, locale: string, t: T): string => t("anna.energy", { amount: energyNumber(value, locale) });

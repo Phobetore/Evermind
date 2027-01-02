@@ -242,6 +242,61 @@ describe("a storage slow to answer", () => {
     expect([said, later]).toEqual([[true, false], [true, false, true]]);
   });
 
+  /** What the page saves of a persona, each of its two calls answered this long after it was sent. */
+  async function saves(each: number) {
+    const opened = await page();
+    const { id } = await opened.data.personas.create({ name: "Ana", description: "" } as never);
+    await vi.advanceTimersByTimeAsync(1_000);
+    let calls = 0;
+    opened.host.beforeCall = () => (calls++, new Promise<void>((resolve) => setTimeout(resolve, each)));
+    return { ...opened, calls: () => calls, save: (name: string) => opened.data.personas.update(id, { name }) };
+  }
+
+  test("what a person did is waited for as a whole, however many calls it takes: two of two seconds and a half are five", async () => {
+    const { save, calls, said, SLOW_MS } = await saves(2_500);
+    const saved = save("Anna");
+    await vi.advanceTimersByTimeAsync(SLOW_MS - 1);
+    expect([said, calls()]).toEqual([[], 2]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(said).toEqual([true]);
+    await vi.advanceTimersByTimeAsync(2_000);
+    await saved;
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(said).toEqual([true, false]);
+  });
+
+  test("one thing that begins as another ends is the same wait, and one a moment later is another", async () => {
+    const { save, said } = await saves(1_000);
+    for (const name of ["Anna", "Annie", "Anne"]) {
+      const saved = save(name);
+      await vi.advanceTimersByTimeAsync(2_000);
+      await saved;
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+    expect(said).toEqual([]);
+    // A card, then its portrait, to who pressed Save once.
+    const both = save("Ana").then(() => save("Anna"));
+    await vi.advanceTimersByTimeAsync(2_999);
+    expect(said).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(said).toEqual([true]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await both;
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(said).toEqual([true, false]);
+  });
+
+  test("what the page does by itself is waited for by nobody, one call after the other", async () => {
+    const { kv, host, said } = await page();
+    host.beforeCall = () => new Promise<void>((resolve) => setTimeout(resolve, 2_500));
+    // As the sweep does once a day, as the page opens.
+    kv.later(async () => {
+      for (const prefix of ["c/", "char/", "per/"]) await kv.listKeys(prefix);
+    });
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(said).toEqual([]);
+  });
+
   test("one that answers in time, or that fails, is not said, and no timer is left once nothing waits", async () => {
     const { kv, held, said, host } = await page();
     const before = vi.getTimerCount();

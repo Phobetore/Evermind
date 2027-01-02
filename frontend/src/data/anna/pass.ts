@@ -215,7 +215,7 @@ type Hear = Parameters<NonNullable<DataSource["energy"]>["onUpdate"]>[0];
 const hearers = new Set<Hear>();
 
 /** Tells of each automatic update this page makes: as its first call leaves, and once it is over, its memory written and
- *  let go. Gives back what stops the telling. */
+ *  let go, one that stopped before its call and left why among them. Gives back what stops the telling. */
 export function onUpdate(hear: Hear): () => void {
   const own: Hear = (said) => hear(said);
   hearers.add(own);
@@ -312,8 +312,11 @@ type Answer = { text: string; thought: number; stop: string | null; model: strin
 /** The lease this page holds, as it last wrote it, and the bytes of the memory it read: what the
  *  write at its end may carry, a new set of slices with them. `asked`: whether a call of it left for the
  *  model; `took`: what the host said its calls took, null once one was not said; `energy`: what an automatic
- *  pass was foreseen to take; `said`: whether the page had said that it would leave. */
-type Held = { id: string; op: Operation; since: string; weight: number; asked: boolean; took: number | null; energy: Energy | null; said: boolean };
+ *  pass was foreseen to take; `said`: whether the page had said that it would leave; `kept`: whether anything of what an
+ *  automatic pass wrote stands. */
+type Held = {
+  id: string; op: Operation; since: string; weight: number; asked: boolean; took: number | null; energy: Energy | null; said: boolean; kept: boolean;
+};
 
 const mine = (memory: StoredMemory, held: Held) =>
   memory.running !== null && memory.running.page === PAGE && memory.running.since === held.since;
@@ -336,7 +339,7 @@ async function take(id: string, op: Operation): Promise<Held> {
     return { memory: { ...afterLost(memory), running: { since, op, page: PAGE } } };
   });
   if (refused) throw busy();
-  return { id, op, since, weight: 0, asked: false, took: 0, energy: null, said: true };
+  return { id, op, since, weight: 0, asked: false, took: 0, energy: null, said: true, kept: false };
 }
 
 /** A new date for the lease before a call that carries `bytes`, only while it is still this
@@ -532,6 +535,8 @@ async function underLease<T>(id: string, op: Operation, work: (held: Held) => Pr
   if (working.has(id)) throw busy();
   working.set(id, op);
   let held: Held | null = null;
+  // Whether the conversation now says why it failed, which whoever shows it has to read: one may fail before its call.
+  let explained = false;
   try {
     held = await take(id, op);
     return await work(held);
@@ -539,6 +544,7 @@ async function underLease<T>(id: string, op: Operation, work: (held: Held) => Pr
     if (held) {
       const kind = kindOf(error);
       const kept = kind !== undefined && NOT_FAILURES.has(kind) ? null : bodyOf(error, op);
+      explained = kept !== null;
       // One refused for its price took nothing: it waits as any, and the memory goes on once there is Energy for it.
       const missed = op === "pass" && held.asked && kind !== "model_no_credit";
       const failedNow = (memory: StoredMemory): StoredMemory => {
@@ -553,7 +559,7 @@ async function underLease<T>(id: string, op: Operation, work: (held: Held) => Pr
   } finally {
     working.delete(id);
     // Its memory is written and let go: whoever hears it may read what comes next.
-    if (held?.asked && held.energy) say({ conversation_id: id, energy: held.energy, over: true, took: held.took });
+    if (op === "pass" && held && (held.asked || explained)) say({ conversation_id: id, over: true, took: held.took, kept: held.kept });
   }
 }
 
@@ -601,6 +607,26 @@ export function condensationOf(inputs: Pick<TurnInputs, "character" | "persona">
   const sent = groups.flatMap((group) => group.facts);
   if (sent.length < MIN_FACTS_TO_CONSOLIDATE) return null;
   return { payload: buildConsolidationPayload({ character: inputs.character, persona: inputs.persona, groups }), groups, sent };
+}
+
+/** What a pass changes of a fact it finds, corrects or sets aside. */
+const factState = (f: StoredFact) => JSON.stringify([f.id, f.content, f.corrected_at, f.outdated_at ?? null]);
+
+/** Whether anything stands of what an automatic pass that read up to `top` made of the memory `before`: that it has read so
+ *  far, or a fact. A person may have changed, while the model read, a message it was given: the memory is then taken back to
+ *  before that message, here as it would be by the next reading of the story, and the pass may have been for nothing. */
+async function standing(id: string, before: StoredMemory, written: StoredMemory, top: number): Promise<boolean> {
+  let now: StoredMemory | null = written;
+  try {
+    const got = await story.head(id);
+    if (got && memoryDue(got.story, written)) now = await settleOwed(id, got.story);
+  } catch {
+    // The next reading takes it back.
+  }
+  if (now === null || now.position >= top) return now !== null;
+  const were = new Set(before.facts.map(factState));
+  const made = new Set(written.facts.map(factState).filter((state) => !were.has(state)));
+  return now.facts.some((f) => made.has(factState(f)));
 }
 
 /** A pass: the turns the memory has not read, read by the model for new facts and a new summary,
@@ -652,6 +678,7 @@ async function remember(id: string, op: "pass" | "extract", holdBack: number, sa
     if (unreadableFacts(parsed)) throw unreadable(answer, "Unreadable memory response: none of its facts can be read.");
 
     let outcome = "written" as "written" | "busy" | "story" | "facts";
+    let before = read;
     let added: string[] = [];
     let corrected: string[] = [];
     const done = await changeMemory(id, async (now) => {
@@ -677,6 +704,7 @@ async function remember(id: string, op: "pass" | "extract", holdBack: number, sa
       // The cursor only over the memory as the pass read it: a rewind landed meanwhile, or a summary
       // a person typed, stays where it put the memory, and the next pass reads these turns.
       const asRead = now.position === read.position && now.summary === read.summary && same(now.rows, read.rows);
+      before = now;
       if (asRead) {
         const summary = summaryAfter(now.summary, now.summary_own, parsed);
         ({ memory, texts } = remembered(memory, top, summary === now.summary ? null : summary));
@@ -691,6 +719,7 @@ async function remember(id: string, op: "pass" | "extract", holdBack: number, sa
     if (outcome === "story") throw changedStory();
     if (outcome === "facts") throw changedFacts("A fact changed while the model read the story.");
     const after = done.memory as StoredMemory;
+    if (op === "pass") held.kept = await standing(id, before, after, top);
     const shown = factsOf(id, after);
     return {
       facts_added: shown.filter((f) => added.includes(f.id)),
@@ -839,8 +868,10 @@ async function passIfDue(id: string, said: boolean, looked: () => void): Promise
   if (memory.left > 0 || lost) {
     // Counted on the fresh value: two pages that finish a reply at once count two, and one lost pass.
     let waits = false;
+    let stopped = false;
     await changeMemory(id, async (now) => {
       const counted = lost && now.running?.since === lease.since && now.running.page === lease.page ? afterLost(now) : now;
+      stopped = counted !== now && isPaused(counted);
       if (isPaused(counted)) {
         waits = true;
         return counted === now ? undefined : { memory: counted };
@@ -853,6 +884,8 @@ async function passIfDue(id: string, said: boolean, looked: () => void): Promise
       waits = after.waits;
       return { memory: { ...counted, left: after.left } };
     });
+    // That lost one was the last the memory allows itself.
+    if (stopped) say({ conversation_id: id, over: true, took: null, kept: false });
     if (waits) return;
   }
   // In the same step as the pass is in `working`: one of the two always says what the next reply will find.

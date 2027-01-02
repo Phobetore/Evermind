@@ -1,5 +1,6 @@
 {
   "anna": {
+    "energy": "{amount}\u00a0Energy",
     "cost": {
       "ahead": "Coste estimado: respuesta {reply} · pluma {pen}\u00a0Energy",
       "aheadMemory": "Coste estimado: respuesta y memoria {reply} · pluma {pen}\u00a0Energy",
@@ -10,6 +11,7 @@
     "memory": {
       "running": "Actualizando la memoria: unos {amount}…",
       "done": "Memoria actualizada: {amount}",
+      "unkept": "Actualización de la memoria sin resultado: ha usado {amount}.",
       "paused": "La memoria automática se ha detenido tras tres fallos seguidos, para no gastar su Energy en vano. Pulse Reintentar para reanudarla.",
       "restarted": "La memoria automática vuelve a funcionar. No había nada nuevo que leer.",
       "heavy": "Esta actualización de la memoria usaría más de 20\u00a0Energy: espera su conformidad. Pulse Reintentar para iniciarla."
@@ -17,10 +19,13 @@
     "heavy": {
       "question": "¿Usar unos {amount}?",
       "left": "Le quedan {left}.",
+      "unknown": "No se ha podido calcular la Energy que usará esto. ¿Seguir?",
       "go": "Continuar"
     },
-    "short": "Le quedan {left}: muy poco para una respuesta ({amount}).",
+    "short": "Le quedan {left}: muy poco para una respuesta (hasta {amount}).",
     "lighter": "Una forma de jugar más ligera",
+    "thinksTooLong": "El modelo ha dedicado a pensar todo el espacio que Evermind puede dejarle, y no ha escrito nada. Otro intento usaría la misma Energy para el mismo resultado: elija una forma de jugar más ligera, o siga con la historia.",
+    "noneListed": "Anna no ofrece en este momento ningún modelo que Evermind pueda usar sin tomar demasiada de su Energy. No se ha enviado nada; vuelva a intentarlo más tarde.",
     "penWriting": "El modelo escribe su respuesta… {seconds} s",
     "slow": "Anna está tardando en responder…"
   },
@@ -934,12 +939,10 @@
     "schema": "Lo que hay guardado aquí lo escribió otra versión de Evermind, o no se puede leer. No se ha cambiado nada.",
     "unavailable": "Esto aún no está disponible en esta edición.",
     "windowClosed": "La ventana que escribía esta respuesta estuvo cerrada demasiado tiempo para volver a leerla.",
-    "modelThinksTooLong": "El modelo ha dedicado a pensar todo el espacio que Evermind puede dejarle, y no ha escrito nada. Otro intento usaría la misma Energy para el mismo resultado: elija una forma de jugar más ligera, o siga con la historia.",
-    "modelNoneListed": "Anna no ofrece en este momento ningún modelo que Evermind pueda usar sin tomar demasiada de su Energy. No se ha enviado nada; vuelva a intentarlo más tarde.",
     "windowClosedMemory": "La ventana que actualizaba la memoria se cerró antes de terminar. No se guardó nada; inténtelo de nuevo.",
     "storyIncomplete": "No se pudo leer una parte de esta historia. La memoria espera a poder leerla de nuevo; no se cambió nada.",
     "modelError@anna": "El modelo no ha podido escribir esta respuesta. Inténtelo de nuevo en un momento.",
-    "modelNoCredit@anna": "Ya no le queda suficiente Energy para esto. No se pierde nada: su Energy se renueva cada mes en Anna, y entonces podrá volver a intentarlo.",
+    "modelNoCredit@anna": "Ya no le queda suficiente Energy para esto. No se pierde nada: Anna renueva su Energy con regularidad, y entonces podrá volver a intentarlo.",
     "modelRateLimited@anna": "Los modelos de Anna reciben demasiadas peticiones en este momento. Inténtelo de nuevo en un momento.",
     "modelNetworkError@anna": "El modelo ha tardado demasiado en responder o se ha cortado la conexión con él. Inténtelo de nuevo.",
     "modelOnlyThought@anna": "El modelo ha gastado toda su respuesta en pensar y no ha escrito nada. Inténtelo de nuevo.",
@@ -1410,7 +1413,6 @@
     "freeCalls@anna": "y {count:grouped} llamadas a modelos gratuitos",
     "freeCalls_one": "y 1 llamada a una IA gratuita",
     "freeCalls_one@anna": "y 1 llamada a un modelo gratuito",
-    "energy": "{amount}\u00a0Energy",
     "money": {
       "withUnpriced": "{money} + {count:grouped} llamadas sin precio",
       "withUnpriced@anna": "{money} + {count:grouped} llamadas de precio desconocido",

@@ -249,15 +249,21 @@ export interface DataSource {
     /** Told when what an action was said to take has moved, whatever it is: the host's list came only once it was said, or has
      *  changed the price. Gives back what stops the telling. */
     onPrices(hear: () => void): () => void;
-    /** Told of each automatic update of a memory this page makes, as it leaves and once it is over: `took`, what the host
-     *  said it took, null when it did not say of all of it. Gives back what stops the telling. */
+    /** Told of each automatic update of a memory this page makes, as it leaves, with what it is foreseen to take, and once it
+     *  is over: `took`, what the host said it took, null when it did not say of all of it; `kept`, whether anything of it
+     *  was written and still stands. One that leaves why it stopped in the conversation (`memory_error`) is told of as over
+     *  whether or not it was told of as it left: so is one too dear to leave by itself, and the last that a closed page may
+     *  lose. Gives back what stops the telling. */
     onUpdate(
-      hear: (said: { conversation_id: string; energy: Energy } & ({ over: false } | { over: true; took: number | null })) => void,
+      hear: (said: { conversation_id: string } & (
+        { over: false; energy: Energy } | { over: true; took: number | null; kept: boolean }
+      )) => void,
     ): () => void;
   };
 
-  /** Told when a call of the storage has gone unanswered for three seconds, and when none does any more: one sign for
-   *  whatever was written that shows nothing of itself meanwhile. Gives back what stops the telling. Absent where a
+  /** Told when what the person did is not done after three seconds, however many calls of the storage it takes, or when one
+   *  call has gone unanswered that long; and when nothing is waited for any more: one sign for whatever was written that
+   *  shows nothing of itself meanwhile. Gives back what stops the telling. Absent where a
    *  call is answered in a few milliseconds. */
   onSlow?(hear: (slow: boolean) => void): () => void;
 

@@ -31,6 +31,7 @@ import { beginSending, type MessageMode } from "@/lib/drafts";
 import { factsSent } from "@/lib/consolidation";
 import { closedWindowSpeaksOf, closeOpenAction, cutAtCeilingOf, describeCut, thoughtUnderCeilingOf, unansweredMarks, whyUnanswered } from "@/lib/cutShort";
 import { energyText, penWith } from "@/lib/energy";
+import { energyNow } from "@/lib/energyNow";
 import { redoInAll, replyInAll, updateSaid, type MemoryUpdate } from "@/lib/energySaid";
 import { describeError, describeFailure, isUnanswered } from "@/lib/errors";
 import { memoryFailed } from "@/lib/memoryMark";
@@ -44,9 +45,9 @@ import { useHolding } from "@/lib/useHolding";
 import { useTurn, waitingLine, type Ended, type LiveText } from "@/lib/useTurn";
 import { hasKeyboard, newId, nothingFocused, smallPortrait } from "@/lib/utils";
 import { clsx } from "clsx";
-import type { Ai, Character, Conversation, Energy, Message, Outlook, Persona, SpentTotal, TurnFailure } from "@/types";
+import type { Ai, Character, Conversation, Energy, EnergyAhead, Message, Outlook, Persona, SpentTotal, TurnFailure } from "@/types";
 import { ArrowLeft, Loader2, SlidersHorizontal } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { Link, useBlocker, useNavigate, useParams, useSearchParams } from "react-router";
 
@@ -313,6 +314,15 @@ function ChatView({ id }: { id: string }) {
   // What the conversation's AI reads of it under its way, for the way's chip: read as the story is
   // first shown, at each turn's end, and when the AI or the way changes. The last sent counts.
   const [glance, setGlance] = useState<Outlook["current"] | null>(null);
+  // Whether what each action takes is said to be worked out again: from a change of the way, or a press made before what
+  // it takes is known. After any other change, what was said stays drawn for the moment that takes.
+  const [outdated, setOutdated] = useState(false);
+  const [figures] = useState(energyNow);
+  const takeGlance = useCallback((now: Outlook["current"]) => {
+    setGlance(now);
+    setOutdated(false);
+    figures.take(now.energy ?? null);
+  }, [figures]);
   const glanceAsked = useRef(0);
   const glanceFailed = useRef(0);
   const readGlance = useCallback(function read() {
@@ -320,7 +330,7 @@ function ChatView({ id }: { id: string }) {
     data.conversations.outlook(id, { only: "current" }).then(
       (got) => {
         glanceFailed.current = 0;
-        if (sent === glanceAsked.current) setGlance(got.current);
+        if (sent === glanceAsked.current) takeGlance(got.current);
       },
       // The chip keeps what it said, or the way's name: nothing to tell. But what each action takes comes with it
       // where the edition says it, and is said before anything is asked for: it is read again.
@@ -331,20 +341,29 @@ function ChatView({ id }: { id: string }) {
         }, COUNTED_AGAIN_AFTER_MS);
       },
     );
-  }, [id]);
+  }, [id, takeGlance]);
   // No read follows a page that has gone.
   useEffect(() => () => void (glanceAsked.current += 1), []);
-  // What is said of it may be so for a few minutes only: past them it is worked out again, and nothing is asked for on it.
-  const { over, holds } = useHolding(glance?.energy ?? null, readGlance);
-  // What each action of the conversation takes of the person's Energy, in an edition that says it; null until it does.
-  const energy = over ? null : glance?.energy ?? null;
+  // What each action of the conversation takes of the person's Energy, in an edition that says it; null until it does, and
+  // from a change of the way until it is worked out under the new one. What was said before keeps its room meanwhile. Some of
+  // it may be so for a few minutes only: it is worked out again before they are past, and said no more after.
+  const lastSaid = glance?.energy ?? null;
+  const { over, holds } = useHolding(lastSaid, readGlance, figures.moved);
+  const energy = outdated || over ? null : lastSaid;
   // A reply, as the line under the box says it with nothing typed; and the last one written again.
   const replyCost = energy ? energyText(replyInAll(energy).likely, locale, t) : undefined;
   const redoCost = energy ? energyText(redoInAll(energy).likely, locale, t) : undefined;
   const { left, read: readLeft, took } = useEnergyLeft(energy?.reply.likely);
   const counting = useCounting(conversation === null || energy !== null);
-  const asksFirst = useEnergyAsk();
-  const agreed = useCallback(async (its: Energy | null) => holds() && (await asksFirst(its)) && holds(), [asksFirst, holds]);
+  const agreed = useEnergyAsk();
+  const costLine = useId();
+  const costId = data.energy ? costLine : undefined;
+  // Left, the page asks nothing any more.
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => void (gone.current = true);
+  }, []);
   // The whole of it, every AI and every way, for the two sheets: read as either opens, kept until
   // the next turn ends.
   const [whole, setWhole] = useState<Outlook | null>(null);
@@ -360,14 +379,20 @@ function ChatView({ id }: { id: string }) {
    *  its figures meanwhile, as nothing else reads them while it stays open; otherwise the chip's
    *  pair is read, and the whole waits for a sheet to open. */
   const outlookChanged = useCallback(() => {
+    figures.moved();
     if (waySheetShown.current || aiSheetShown.current) return rereadWhole.current();
     setWhole(null);
     readGlance();
-  }, [readGlance]);
+  }, [readGlance, figures]);
   /** What the next actions read was changed by hand, here: what each takes, where the edition says it, is worked out
    *  again. The chip's pair alone moves too little for an edition with nothing else to say of it. */
   const promptChanged = useCallback(() => {
     if (data.energy) outlookChanged();
+  }, [outlookChanged]);
+  /** The way it is played was changed, here or elsewhere: what was said under the other is said no more. */
+  const wayChanged = useCallback(() => {
+    setOutdated(true);
+    outlookChanged();
   }, [outlookChanged]);
   useEffect(() => {
     if (!data.connections) return;
@@ -381,7 +406,7 @@ function ChatView({ id }: { id: string }) {
     setWholeReading(true);
     data.conversations.outlook(id).then(
       (read) => {
-        if (glanceAt === glanceAsked.current) setGlance(read.current);
+        if (glanceAt === glanceAsked.current) takeGlance(read.current);
         if (sent !== wholeAsked.current) return;
         setWhole(read);
         setWholeReading(false);
@@ -389,6 +414,8 @@ function ChatView({ id }: { id: string }) {
       (error) => {
         if (sent !== wholeAsked.current) return;
         setWholeReading(false);
+        // What each action takes was to come with it, where the edition says it: it is read by itself.
+        if (data.energy && glanceAt === glanceAsked.current) readGlance();
         // The sheet of the ways has nothing to show without it: it closes, and the line over the
         // input says why. The AIs' sheet does without its figures.
         if (!waySheetShown.current) return;
@@ -429,7 +456,7 @@ function ChatView({ id }: { id: string }) {
   function playing(saved: Conversation) {
     setConversation((c) => (c ? { ...c, play_style: saved.play_style, play_overrides: saved.play_overrides } : c));
     // The sheet still open after an adjustment shows the figures it changed; closed, the chip does.
-    outlookChanged();
+    wayChanged();
   }
 
   /** Whether the server took a change; given `landed`, a lost answer or a message gone shows what it holds. */
@@ -534,7 +561,7 @@ function ChatView({ id }: { id: string }) {
         conversation.model_id !== before.model_id
         || conversation.play_style !== before.play_style
         || JSON.stringify(conversation.play_overrides) !== JSON.stringify(before.play_overrides)
-      )) outlookChanged();
+      )) wayChanged();
       setConversation((shown) => (shown
         ? {
             ...shown,
@@ -549,7 +576,7 @@ function ChatView({ id }: { id: string }) {
       return true;
     };
     return { conversation, show };
-  }, [id, summaryTaker, readAis, outlookChanged]);
+  }, [id, summaryTaker, readAis, wayChanged]);
 
   // The person's message as the server saved it, before the conversation is read again.
   const add = useCallback((sent: Message) => {
@@ -575,7 +602,7 @@ function ChatView({ id }: { id: string }) {
     if (ended.glance && !(waySheetShown.current || aiSheetShown.current)) {
       glanceAsked.current += 1; // a short read sent before does not overwrite it
       setWhole(null);
-      setGlance(ended.glance);
+      takeGlance(ended.glance);
     } else outlookChanged();
     // What the next one takes is about what this one took.
     const reply = ended.glance?.energy?.reply.likely;
@@ -583,7 +610,7 @@ function ChatView({ id }: { id: string }) {
     if (!rewriting.current) return;
     rewriting.current = false;
     setStoryCuts((n) => n + 1);
-  }, [outlookChanged, took]);
+  }, [outlookChanged, takeGlance, took]);
 
   const turn = useTurn(id, read, add, settled);
   // The facts the last reply went with, for the panel to mark.
@@ -670,28 +697,22 @@ function ChatView({ id }: { id: string }) {
   }, [id, summaryTaker]);
 
   // An automatic update of the memory, which asks a model with nobody having pressed anything: an edition that says what
-  // is taken says it as it runs, then what it took. What it learnt, or why it failed, is read then, and with it what
-  // comes next takes: one that failed is never said to be done, and the header marks it at once.
+  // is taken says it as it runs, then what it took, whether or not anything came of it. What it learnt, or why it failed,
+  // is read then, for the header to mark it at once, and with it what comes next takes.
   const [update, setUpdate] = useState<MemoryUpdate | null>(null);
   useEffect(() => data.energy?.onUpdate((said) => {
     if (said.conversation_id !== id) return;
-    if (!said.over) return setUpdate({ amount: said.energy.likely, over: false });
-    const { took } = said;
-    const takeSummary = summaryTaker();
+    if (!said.over) return setUpdate({ amount: said.energy.likely, state: "running" });
+    const { took, kept } = said;
+    // Nothing to tell of one whose amount nobody knows, nor of one that took nothing and brought nothing.
+    setUpdate(took === null || (took === 0 && !kept) ? null : { amount: took, state: kept ? "done" : "unkept" });
     setCostUnsaid((n) => n + 1);
     setStoryCuts((n) => n + 1);
     promptChanged();
-    data.conversations.withoutMessages(id).then(
-      (read) => {
-        takeSummary(read);
-        const failed = !!read.memory_error && read.memory_error.operation !== "consolidate";
-        setUpdate(took === null || failed ? null : { amount: took, over: true });
-      },
-      () => setUpdate(null),
-    );
+    data.conversations.withoutMessages(id).then(summaryTaker(), () => {});
   }), [id, summaryTaker, promptChanged]);
   useEffect(() => {
-    if (!update?.over) return;
+    if (!update || update.state === "running") return;
     const said = setTimeout(() => setUpdate(null), UPDATE_SAID_MS);
     return () => clearTimeout(said);
   }, [update]);
@@ -920,10 +941,33 @@ function ChatView({ id }: { id: string }) {
     return () => watch.disconnect();
   }, [storyNode, sentenceNode]);
 
+  /** Whether the person agrees to what an action takes of their Energy, by what it takes as it is pressed: what it reads may
+   *  have changed since it was last worked out, which is then waited for (`waits`), and said. Yes at once in an edition that
+   *  says nothing of it. */
+  const allowed = useCallback(async (takes: (now: EnergyAhead) => Energy | null, waits: (waiting: boolean) => void = () => {}) => {
+    if (!data.energy) return true;
+    // A phone that slept may not have told yet that what it says is so no more: that is looked at now.
+    holds();
+    if (!figures.known()) {
+      setOutdated(true);
+      waits(true);
+    }
+    let now = await figures.now();
+    waits(false);
+    for (;;) {
+      // Nothing is asked of who has gone to another page meanwhile.
+      if (gone.current || !(await agreed(now ? takes(now) : "unknown"))) return false;
+      // The question may have been read for longer than that was so: they are asked again about more than they agreed to.
+      const then = now && (await figures.now());
+      if (now === then || (now && then && (takes(then)?.likely ?? 0) <= (takes(now)?.likely ?? 0))) return !gone.current;
+      now = then;
+    }
+  }, [agreed, figures, holds]);
+
   /** A reply asked for with no message of the person's: written again, or gone on with. In an edition that says what it
    *  takes of their Energy, once they agree to it; in the other, at once. */
   async function askAgain(mode: "regenerate" | "continue") {
-    if (data.energy && !(await agreed(energy && (mode === "regenerate" ? redoInAll : replyInAll)(energy)))) return;
+    if (data.energy && !(await allowed((now) => (mode === "regenerate" ? redoInAll : replyInAll)(now)))) return;
     await ask({ mode });
   }
 
@@ -1569,16 +1613,25 @@ function ChatView({ id }: { id: string }) {
           stopping={stopping}
           busy={busy && !lost}
           waits={counting || preparing !== null}
-          agree={data.energy && ((to, typed) => agreed(energy && (to === "pen" ? penWith : replyInAll)(energy, typed)))}
+          agree={data.energy && ((to, typed, waits) => allowed((now) => (to === "pen" ? penWith : replyInAll)(now, typed), waits))}
+          costId={costId}
           characterName={character.name}
           stopRef={stopButton}
           say={toast}
-          onPenned={() => setCostUnsaid((n) => n + 1)}
+          onPenned={() => {
+            setCostUnsaid((n) => n + 1);
+            // It may have taught what its model takes, even where it wrote nothing.
+            promptChanged();
+          }}
           above={<>{toastNode}{lostLine}</>}
           status={(typed, penSince) => (
             // On a touch screen the chips take the place of the keyboard's sentence. It steps aside while
             // the line over the input is said, where there is no room for both and a line of the story.
-            <ChatStatusRow keyboardHint={hasKeyboard() ? t("chat.input.hintDefault") : null} hintAside={Boolean(truncatedLine) && hintAside}>
+            <ChatStatusRow
+              keyboardHint={hasKeyboard() ? t("chat.input.hintDefault") : null}
+              hintAside={Boolean(truncatedLine) && hintAside}
+              full={data.energy !== undefined}
+            >
               {data.connections && (chipShown
                 ? <AiChip ai={answeringAi} onOpen={() => (answeringAi ? openAiSheet() : setAddingAi(true))} />
                 : aisUnread && <AiUnread onRetry={readAis} />)}
@@ -1590,7 +1643,7 @@ function ChatView({ id }: { id: string }) {
                 capacityTold={answeringAi ? sizeTold(answeringAi) : data.connections !== undefined}
                 onOpen={openWaySheet}
               />
-              {data.energy && <EnergyLine ahead={energy} text={typed} update={update} penSince={penSince} left={left} />}
+              {data.energy && <EnergyLine id={costId} ahead={energy} before={lastSaid} text={typed} update={update} penSince={penSince} left={left} />}
             </ChatStatusRow>
           )}
         />
@@ -1609,8 +1662,9 @@ function ChatView({ id }: { id: string }) {
           spent={spent}
           costUnsaid={costUnsaid}
           energy={data.energy && energy}
+          energyBefore={lastSaid}
           counting={counting}
-          agree={data.energy && agreed}
+          agree={data.energy && ((to) => allowed((now) => now[to]))}
           onPromptChange={promptChanged}
           sentFacts={sentFacts}
           takeFocus={panelByHand}

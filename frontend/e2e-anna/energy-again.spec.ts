@@ -1,9 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { t } from "../e2e/fixtures";
-import { conversationWith, listing, open, scriptModel, send } from "./fixtures";
+import { answer, conversationWith, listing, open, scriptModel, send } from "./fixtures";
 
 /** What a model has just read takes a tenth to be read again, for some minutes: what the page says is then less, and is
- *  another once those minutes are past, before anything can be asked for on it. */
+ *  another once those minutes are past: a press goes by what it takes then. */
 
 const MINUTE = 60_000;
 const line = (page: Page) => page.locator("[data-energy-line]");
@@ -15,17 +15,32 @@ const runs = (page: Page) => page.evaluate(() => {
   return store.model.runs.length;
 });
 
+const question = (page: Page) => page.getByRole("alertdialog", { name: /^Use about [\d,.]+\s?Energy\?$/ });
+/** How much it says. */
+const asks = async (page: Page) => Number((await question(page).innerText()).match(/about ([\d.]+)/)![1]);
+/** The phone wakes after twelve minutes: its timers stood still with it. */
+const wakes = (page: Page) => page.evaluate((ms) => {
+  const now = Date.now.bind(Date);
+  Date.now = () => now() + ms;
+}, 12 * MINUTE);
+type Held = { letGo: () => void };
+
 /** A conversation whose card is long enough for its beginning to be read again, one reply after it was opened: what a reply was
- *  said to take before, and after. */
-async function replied(page: Page): Promise<{ before: number; after: number }> {
-  await listing(page, {});
+ *  said to take before, and after. `prices`: of a model that takes more, whose first reply is asked about. */
+async function replied(page: Page, prices?: { read: number; written: number }): Promise<{ before: number; after: number }> {
+  await listing(page, prices);
   const convo = await conversationWith(page, ["Where is the key?", "Under the mat."], { description: `A baker. ${"She keeps the oven lit through the night. ".repeat(200)}` });
   await scriptModel(page, "run", [1, 2, 3].map((n) => ({ pieces: [`The door gives way, ${n}.`], usage: { prompt: 3_060, completion: 110 }, credits: "priced" as const })));
   await page.clock.install();
   await open(page, `/chat/${convo.id}`);
   await expect(line(page)).toContainText(/reply \d/);
   const before = await figure(page);
-  await send(page, "And the door?", 5);
+  if (prices) {
+    await page.locator("textarea").first().fill("And the door?");
+    await sendButton(page).click();
+    await answer(page, true);
+    await expect(page.locator("[data-message-id]")).toHaveCount(5);
+  } else await send(page, "And the door?", 5);
   await expect.poll(() => figure(page)).toBeLessThan(before - 0.08);
   return { before, after: await figure(page) };
 }
@@ -50,21 +65,66 @@ test("a reply takes less just after another, and as much as ever once the minute
   expect((await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).filter((said) => !/reply \d/.test(said))).toEqual([]);
 });
 
-test("nothing leaves on a figure that is no longer so, as a phone that slept wakes: the page works it out again first", async ({ page }) => {
+test("a press made on a figure that is no longer so, as a phone that slept wakes, waits for what it takes now, which is said first", async ({ page }) => {
   const { after } = await replied(page);
   await page.locator("textarea").first().fill("And then?");
-  // Its timers stood still with it.
-  await page.evaluate((ms) => {
-    const now = Date.now.bind(Date);
-    Date.now = () => now() + ms;
-  }, 12 * MINUTE);
+  await page.evaluate(() => {
+    const { host } = window.evermindFake!;
+    const gate = new Promise<void>((resolve) => ((window as unknown as Held).letGo = () => {
+      host.beforeCall = null;
+      resolve();
+    }));
+    host.beforeCall = (call, key) => (call === "list" && key.startsWith("hm/") ? gate : undefined);
+  });
+  await wakes(page);
   await sendButton(page).click();
-  await expect.poll(() => figure(page)).toBeGreaterThan(after + 0.08);
+  await expect(line(page)).toHaveText(t("anna.cost.counting"));
+  await page.waitForTimeout(300);
   expect(await runs(page)).toBe(1);
   await expect(page.locator("textarea").first()).toHaveValue("And then?");
-  await sendButton(page).click();
+  await page.evaluate(() => {
+    Object.assign(window, { said: new Promise<string>((resolve) => {
+      const watch = new MutationObserver(() => {
+        const now = document.querySelector("[data-energy-line]")!.textContent!;
+        if (/reply \d/.test(now)) resolve(now);
+      });
+      watch.observe(document.querySelector("[data-energy-line]")!.parentElement!, { childList: true, characterData: true, subtree: true });
+    }) });
+    (window as unknown as Held).letGo();
+  });
+  const said = await page.evaluate(() => (window as unknown as { said: Promise<string> }).said);
+  expect(Number(said.match(/reply ([\d.]+)/)![1])).toBeGreaterThan(after + 0.08);
   await expect(page.locator("[data-message-id]")).toHaveCount(7);
   expect(await runs(page)).toBe(2);
+});
+
+test("a press on a figure of before, for what takes over 20 Energy now, asks first", async ({ page }) => {
+  const { after } = await replied(page, { read: 7_000, written: 1_000 });
+  expect(after).toBeLessThan(20);
+  await page.locator("textarea").first().fill("And then?");
+  await wakes(page);
+  await sendButton(page).click();
+  await expect(question(page)).toBeVisible();
+  expect(await asks(page)).toBeGreaterThan(20);
+  await answer(page, false);
+  await expect(page.locator("textarea").first()).toHaveValue("And then?");
+  expect(await runs(page)).toBe(1);
+});
+
+test("a question answered once it would take more than it said is asked again, with what it takes now", async ({ page }) => {
+  await replied(page, { read: 30_000, written: 1_000 });
+  await page.locator("textarea").first().fill("And then?");
+  await sendButton(page).click();
+  await expect(question(page)).toBeVisible();
+  const first = await asks(page);
+  await page.clock.runFor(5 * MINUTE);
+  await expect.poll(() => figure(page)).toBeGreaterThan(first + 20);
+  // Pressed twice in a row: the second press is no yes to a question that nobody has read.
+  await question(page).getByRole("button").last().dblclick();
+  await expect.poll(async () => ((await question(page).isVisible()) ? asks(page) : 0)).toBeGreaterThan(first + 20);
+  expect(await runs(page)).toBe(1);
+  await answer(page, true);
+  await expect.poll(() => runs(page)).toBe(2);
 });
 
 test("the last reply written again says less than a new one, as its model has just read the whole of it", async ({ page }) => {

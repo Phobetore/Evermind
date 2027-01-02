@@ -98,7 +98,7 @@ function format(locale: string, currency: string, decimals: number): Intl.Number
 /** A number of a unit: a currency by its sign, Energy by its name. */
 function written(amount: number, currency: string, decimals: number, locale: string, t: T): string {
   const said = format(locale, currency, decimals).format(amount);
-  return currency === ENERGY ? t("spending.energy", { amount: said }) : said;
+  return currency === ENERGY ? t("anna.energy", { amount: said }) : said;
 }
 
 /** From ten cents an amount is said to the cent. */
