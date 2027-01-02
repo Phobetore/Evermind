@@ -892,7 +892,8 @@ async function keepSession(
   T: Leading, session: string | null, more: Pick<Parameters<typeof root.beat>[2], "run_id" | "stream_id" | "capped"> = {},
 ): Promise<"kept" | "lost" | "ended" | "gone" | "full" | { failed: unknown }> {
   let error: unknown = null;
-  const asked = { ...nowHere(), attempt: T.rec.asked ? T.rec.asked.attempt + 1 : 0, tokens_in: asCounted(T.stats!.used_tokens, T.learned), ceiling: T.ceiling! };
+  const estimate = T.stats!.used_tokens;
+  const asked = { ...nowHere(), attempt: T.rec.asked ? T.rec.asked.attempt + 1 : 0, tokens_in: asCounted(estimate, T.learned), ceiling: T.ceiling!, estimate };
   for (let i = 0; i < 3; i++) {
     try {
       const change = { session, base: T.rec.base, names: T.rec.names, cut_at: T.rec.cut_at, asked, ...more };
@@ -1005,7 +1006,8 @@ async function takeBack(id: string, seen: TurnRecord, stopped: boolean, began: n
     try {
       // The prompt again, from the story as it is now: how the reply ends is told as the page that
       // sent it would have. A reply is written only while the message it answers, or the reply it
-      // writes into, is the last, so the story that gets it is the one its prompt was built of.
+      // writes into, is the last, so the story that gets it is the one its prompt was built of, but for a message
+      // or a fact changed since: what that prompt was estimated at is as its root says it.
       const shape = turnShape(inputs.messages as TurnMessage[], rec.mode, "", rec.client_id, "say");
       // Read as the page that sent it read it: what was learned is written before a turn is let go.
       const { learned } = await learnedFor(inputs.messages, rec.model);
@@ -1014,8 +1016,10 @@ async function takeBack(id: string, seen: TurnRecord, stopped: boolean, began: n
         inputs, "refused" in shape || rec.mode === "send" ? inputs.messages : historyOf(inputs.messages, shape) as Message[], limits, learned,
         { continuing: rec.mode === "continue" },
       );
+      const { stats } = prompt.payload;
       Object.assign(T, {
-        ceiling: rec.asked?.ceiling ?? prompt.sent, highest: highestCeiling(limits), window: limits.window, reserve: prompt.reserve, stats: prompt.payload.stats,
+        ceiling: rec.asked?.ceiling ?? prompt.sent, highest: highestCeiling(limits), window: limits.window, reserve: prompt.reserve,
+        stats: { ...stats, used_tokens: rec.asked?.estimate ?? stats.used_tokens },
         historyLimit: prompt.way.history_limit, replyLength: prompt.way.reply_length,
         story: inputs.messages, learned, ratio: prompt.ratio,
       });

@@ -637,6 +637,26 @@ describe("what the host counts teaches the page its model", () => {
     expect(((await learned(store)).reply_tokens_avg as { thinking: object }).thinking).toMatchObject({ avg: 6_000, n: 5 });
   });
 
+  test("a reply taken over keeps what its prompt was worked out at as it was sent, whatever its story has become since", async () => {
+    const kept = async (longer: boolean) => {
+      const { store, a, id } = await scene(`A baker. ${"She keeps the oven lit through the night. ".repeat(200)}`);
+      store.model.queue("run", { pieces: ["Fresh ", "bread."], usage: { prompt: 3_200, completion: 7 }, firstAfter: 30 * SECOND });
+      await send(a, id, "Hello.");
+      await until(() => store.model.runs.length === 1);
+      await vi.advanceTimersByTimeAsync(3 * SECOND);
+      a.host.halt();
+      const b = await windowOn(store);
+      // Not enough for the count of the shorter prompt to be that of no such story.
+      if (longer) await b.data.messages.update((await messagesOf(b, id))[1].id, { content: "The night was long. ".repeat(150), active_index: 0 });
+      await vi.advanceTimersByTimeAsync(2 * MINUTE);
+      await until(async () => !(await b.data.turns.state(id)).running);
+      return { estimate: ((await lastOf(b, id)).meta.context as { used_tokens: number }).used_tokens, ratio: (await learned(store)).token_ratio };
+    };
+    const same = await kept(false);
+    expect(same.ratio).toBeCloseTo(3_200 / same.estimate, 9);
+    expect(await kept(true)).toEqual(same);
+  });
+
   test.each<[string, "send" | "regenerate" | "continue", "stopped" | "failed" | "repeated", string[]]>([
     ["stopped by the person", "send", "stopped", []],
     ["failed midway", "send", "failed", []],

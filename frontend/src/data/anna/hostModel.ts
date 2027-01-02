@@ -78,8 +78,8 @@ export function countedBefore(
 
 /** What the host counts of a prompt of this story for each token the engine estimates: as its newest counted reply showed,
  *  which is of its own language and its own words; else as the replies of its model did on average. So it is where that count
- *  is far under its estimate: a page that ends a reply begun in another estimates its prompt from the story as it is by then,
- *  which a person may have made longer meanwhile. */
+ *  is far under its estimate: a page that ends a reply whose root says nothing of what its prompt was estimated at goes by
+ *  the story as it is by then, which a person may have made longer meanwhile. */
 export function ratioIn(messages: Parameters<typeof countedBefore>[0], call: Parameters<typeof countedBefore>[1], learned: ModelRow | null): number {
   const last = countedBefore(messages, call, null).at(-1);
   if (last && last[0] > 0 && last[1] > 0 && !farUnder(last[0], last[1], Math.min(ratioOf(learned), 1))) return last[0] / last[1];
