@@ -13,6 +13,7 @@
       "done": "Memory updated: {amount}",
       "unkept": "The memory update came to nothing, but took {amount}.",
       "paused": "The automatic memory stopped after three failures in a row, so as not to spend your Energy for nothing. Press Try again to start it again.",
+      "restarted": "The automatic memory is on again. There was nothing new to read.",
       "heavy": "This update of the memory would take more than 20\u00a0Energy: it waits for your agreement. Press Try again to run it."
     },
     "heavy": {

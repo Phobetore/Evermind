@@ -1,5 +1,5 @@
 import { useI18n } from "@/i18n/I18nProvider";
-import { energyNumber, energyText, replyWith } from "@/lib/energy";
+import { energyNumber, energyText, penWith, replyWith } from "@/lib/energy";
 import { energyLeft, replyInAll, updateSaid, type MemoryUpdate } from "@/lib/energySaid";
 import { COUNTED_FROM_MS } from "@/lib/useTurn";
 import type { EnergyAhead } from "@/types";
@@ -52,7 +52,7 @@ export function EnergyLine({ id, ahead, before = null, text, update, penSince, l
   // What a reply was said to take is in that one too.
   const old = note === short && !ahead;
   const figures = shown && t(shown.memory ? "anna.cost.aheadMemory" : "anna.cost.ahead", {
-    reply: energyNumber(replyInAll(shown, text).likely, locale), pen: energyNumber(shown.pen.likely, locale),
+    reply: energyNumber(replyInAll(shown, text).likely, locale), pen: energyNumber(penWith(shown, text).likely, locale),
   });
   return (
     <>

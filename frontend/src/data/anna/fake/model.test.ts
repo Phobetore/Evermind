@@ -608,6 +608,125 @@ describe("completions and streams", () => {
   });
 });
 
+// What the platform counted and took on 2 January 2027 for prompts that begin alike, each in a session of its own.
+describe("what the host's model reads again", () => {
+  const [IN, OUT, AGAIN] = [57.47, 180.08, 6.0];
+  const priced = (store: FakeStore) => store.model.setCatalog({
+    models: ["qwen3.8-flash", "maker/fake-plain"].map((modelName) => ({ modelName, pricing: { unit: "per_million_tokens", inputCU: IN, outputCU: OUT } })),
+  });
+  /** A text of that many tokens, four characters each, the same from one to the next as far as the shorter goes. */
+  const long = (tokens: number, name = "a") => Array.from({ length: tokens }, (_, i) => `${name}${(i % 900).toString().padStart(3, "0")}`).join("");
+  /** A prompt sent in a session of its own, and what the host says of it at its two places. */
+  async function asked(store: FakeStore, tokens: number, { text = long(tokens), script = {}, model = "qwen3.8-flash" }: { text?: string; script?: Partial<Script>; model?: string } = {}) {
+    const host = new FakeHost(store);
+    store.model.queue("run", { pieces: ["The sea."], usage: { prompt: tokens, completion: 9 }, credits: "priced", ...script });
+    const { app_session_uuid } = await host.agent.create({ system_prompt: text.slice(0, -40) }, null);
+    const frames = await readAll(host.agent.run({
+      app_session_uuid, content: text.slice(-40), run_id: `run-${store.model.runs.length}`, modelPreferences: { hints: [{ name: model }] },
+    }, { firstFrameTimeoutMs: 60_000 }), 5_000);
+    const { usage, totals } = frames.find((f) => f.event === "context") ?? {};
+    const end = frames.at(-2)!.choices?.[0]?.delta?.task_complete?.token_usage;
+    return { again: usage?.cache_read_tokens, same: [totals?.cache_read_tokens, end?.total_cache_read_tokens], took: usage?.credits ?? NaN, end: end?.total_quota_consumed };
+  }
+
+  test("is counted by whole blocks from the beginning of what was sent lately, and taken at a tenth: the platform's own table", async () => {
+    const store = new FakeStore();
+    priced(store);
+    for (const [tokens, again, took] of [
+      [2_427, 0, 0.1410], [2_427, 2_048, 0.0356], [2_682, 2_048, 0.0506], [3_447, 2_048, 0.0943], [4_467, 3_072, 0.1004], [4_722, 4_096, 0.0625],
+    ]) {
+      // As the system prompt grows, the line between it and the content moves: the beginning is that of the system prompt.
+      const said = await asked(store, tokens);
+      expect(said.again, `${tokens} tokens`).toBe(again);
+      expect(said.same).toEqual([again, again]);
+      expect(Math.abs(said.took - took), `${tokens} tokens took ${said.took}`).toBeLessThan(0.001);
+      expect(said.end).toBe(said.took);
+      expect(said.took).toBeCloseTo(((tokens - again) * IN + again * AGAIN + 9 * OUT) / 1e6, 9);
+    }
+  });
+
+  test("is kept six minutes after it was sent, and no more after seven", async () => {
+    for (const [minutes, again] of [[4.95, 2_048], [5.5, 2_048], [5.9, 2_048], [7, 0], [10, 0]]) {
+      const store = new FakeStore();
+      priced(store);
+      await asked(store, 2_427);
+      await vi.advanceTimersByTimeAsync(minutes * MINUTE - 5_000);
+      expect((await asked(store, 2_427)).again, `${minutes} minutes later`).toBe(again);
+    }
+  });
+
+  test("is that of its own model, from the first token on, by blocks of 256 on some of its servers", async () => {
+    const store = new FakeStore();
+    priced(store);
+    await asked(store, 2_427);
+    expect((await asked(store, 2_427, { text: `b${long(2_427).slice(1)}` })).again).toBe(0);
+    expect((await asked(store, 2_427, { model: "maker/fake-plain" })).again).toBe(0);
+    store.model.blockTokens = 256;
+    expect((await asked(store, 2_427)).again).toBe(2_304);
+  });
+
+  test("is nothing of a prompt no model read: refused at the start or in the stream, dropped from the line", async () => {
+    const store = new FakeStore();
+    priced(store);
+    const host = new FakeHost(store);
+    const { app_session_uuid } = await host.agent.create({ system_prompt: long(2_417) }, null);
+    const send = async (script: Partial<Script>, cancelled = false) => {
+      store.model.queue("run", { pieces: ["The sea."], usage: { prompt: 2_427, completion: 9 }, ...script });
+      const run_id = `r${store.model.runs.length}${Object.keys(script)}`;
+      const live = reader(host.agent.run({ app_session_uuid, content: long(10), run_id }, { firstFrameTimeoutMs: 60_000 }));
+      await vi.advanceTimersByTimeAsync(50);
+      if (cancelled) await host.agent.cancel({ app_session_uuid, run_id });
+      await vi.advanceTimersByTimeAsync(5_000);
+      return live;
+    };
+    await send({ fail: { code: "APP_QUOTA_EXCEEDED", after: -1 } });
+    await send({ fail: { code: "APP_QUOTA_EXCEEDED", after: 0 } });
+    await send({ fail: { code: "queue_timeout", after: 0 } });
+    await send({}, true);
+    expect((await asked(store, 2_427)).again).toBe(0);
+    // Read for a while before its first word.
+    await vi.advanceTimersByTimeAsync(10 * MINUTE);
+    void send({ firstAfter: 30_000 });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect((await asked(store, 2_427)).again).toBe(0);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect((await asked(store, 2_427)).again).toBe(2_048);
+  });
+
+  test("is in what a completion and a stream take, which say nothing of it", async () => {
+    const store = new FakeStore();
+    priced(store);
+    const host = new FakeHost(store);
+    const script: Script = { pieces: ["The sea."], usage: { prompt: 2_427, completion: 9 }, credits: "priced" };
+    store.model.queue("complete", script, script);
+    store.model.queue("stream", script);
+    const request = { systemPrompt: long(2_417), messages: [{ role: "user" as const, content: long(10) }], modelPreferences: { hints: [{ name: "qwen3.8-flash" }] } };
+    const took = async () => {
+      const answer = host.llm.complete(request, null);
+      await vi.advanceTimersByTimeAsync(1_000);
+      return answer;
+    };
+    const full = (2_427 * IN + 9 * OUT) / 1e6;
+    const less = ((2_427 - 2_048) * IN + 2_048 * AGAIN + 9 * OUT) / 1e6;
+    const first = await took();
+    expect(first._meta!.quotaConsumed).toBeCloseTo(full, 9);
+    expect(JSON.stringify(first.usage)).not.toContain("cache");
+    expect((await took())._meta!.quotaConsumed).toBeCloseTo(less, 9);
+    const live = reader(host.llm.stream(request, new AbortController().signal, null));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect((live.frames.at(-1) as { _meta?: { quotaConsumed?: number } })._meta!.quotaConsumed).toBeCloseTo(less, 9);
+  });
+
+  test("with a price of the script's own, or none in the list, what it took is as the script says, or is not said", async () => {
+    const store = new FakeStore();
+    priced(store);
+    expect((await asked(store, 2_427, { script: { credits: 0.31 } })).took).toBe(0.31);
+    expect((await asked(store, 2_427, { script: { credits: (all) => ({ context: all, end: all + 1 }) } })).end).toBeCloseTo((379 * IN + 2_048 * AGAIN + 9 * OUT) / 1e6 + 1, 9);
+    store.model.setCatalog({ models: [] });
+    expect((await asked(store, 2_427)).took).toBeNaN();
+  });
+});
+
 describe("the window", () => {
   test("a sleeping window's new calls wait for it to wake, one already sent is applied at once and answered at the wake, and its live stream stays silent", async () => {
     const store = new FakeStore();

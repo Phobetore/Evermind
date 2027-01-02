@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { estimateTokens } from "@/engine/tokens";
-import { replyWith } from "@/lib/energy";
+import { penWith, replyWith } from "@/lib/energy";
 import type { EnergyAhead, Outlook } from "@/types";
 import type { Catalog } from "./host";
 import { FakeHost, FakeStore, type Call } from "./fake/store";
@@ -20,6 +20,8 @@ const [IN, OUT] = [57.47, 180.08];
 /** What the platform counted of a prompt for each token the engine estimates. */
 const COUNTED = 0.905;
 const taken = (read: number, wrote: number) => (read * IN + wrote * OUT) / 1e6;
+/** What a token that its model has just read takes less than one it reads. */
+const LESS = (IN - 6) / 1e6;
 
 beforeEach(() => {
   vi.useFakeTimers({ now: Date.UTC(2026, 11, 28, 10) });
@@ -53,19 +55,21 @@ const priced = (inputCU: number, outputCU: number, more: object = {}): Catalog =
 
 const words = (tokens: number) => "The tide comes in, and she waits. ".repeat(Math.ceil((tokens / COUNTED) * 3.5 / 34)).slice(0, Math.round((tokens / COUNTED) * 3.5));
 
-/** The same in words that never repeat themselves, as a reply that does is stopped there. */
+/** The same in words that never repeat themselves, as a reply that does is stopped there: of plain letters, which the host
+ *  here counts as any other character. */
 let drawn = 0;
 function prose(tokens: number): string {
   const most = Math.round((tokens / COUNTED) * 3.5);
   let text = "";
-  while (text.length < most) text += `${((++drawn * 7_919) % 999_983).toString(36)}x${drawn % 9 ? " " : ". "}`;
+  while (text.length < most) text += `${((++drawn * 7_919) % 999_983).toString(26).replace(/\d/g, (digit) => "qrstuvwxyz"[Number(digit)])}x${drawn % 9 ? " " : ". "}`;
   return text.slice(0, most).trim();
 }
 
-/** A script that says what the platform would of a call: its prompt counted, what it wrote, and what both took. */
+/** A script that says what the platform would of a call: its prompt counted, what it wrote, and what both took, less for what
+ *  its model has just read. */
 function counting(text: string, read: number, wrote = Math.round(estimateTokens(text) * COUNTED)): Script {
   const prompt = Math.round(read * COUNTED);
-  return { pieces: [text], usage: { prompt, completion: wrote }, credits: taken(prompt, wrote) };
+  return { pieces: [text], usage: { prompt, completion: wrote }, credits: "priced" };
 }
 const readBy = (ask: Ask) => (ask.request
   ? ask.request.messages.reduce((sum, m) => sum + estimateTokens(m.content), estimateTokens(ask.request.systemPrompt ?? ""))
@@ -140,7 +144,8 @@ describe("a reply", () => {
     const before = (await s.ahead()).reply.likely;
     await s.reply();
     const { used_tokens, energy } = await s.current();
-    expect(energy!.reply.likely).toBeCloseTo(taken(used_tokens, 80), 5);
+    // What is read is told to the whole token.
+    expect(energy!.reply.likely).toBeCloseTo(taken(used_tokens, 80), 4);
     expect(energy!.reply.likely).toBeLessThan(before);
     // The next one takes that, and the little the person writes.
     await s.reply();
@@ -181,7 +186,7 @@ describe("a reply", () => {
       const spare = wrote - thinking;
       return {
         pieces: spare > 0 ? [prose(spare)] : [], stop: wrote < thinking + 80 ? "maxTokens" : "endTurn", reasons: true,
-        usage: { prompt: read, completion: wrote, reasoning: Math.min(thinking, wrote) }, credits: taken(read, wrote),
+        usage: { prompt: read, completion: wrote, reasoning: Math.min(thinking, wrote) }, credits: "priced",
       };
     });
     const off: number[] = [];
@@ -224,7 +229,7 @@ describe("a reply", () => {
       s.store.model.answer("run", (ask) => {
         const long = Math.min(wrote, ask.maxTokens!);
         const read = Math.round((readBy(ask) * counted));
-        return { pieces: [prose(long)], stop: long < wrote ? "maxTokens" : "endTurn", usage: { prompt: read, completion: long }, credits: taken(read, long) };
+        return { pieces: [prose(long)], stop: long < wrote ? "maxTokens" : "endTurn", usage: { prompt: read, completion: long }, credits: "priced" };
       });
       const { reply } = await s.ahead();
       await s.reply();
@@ -250,6 +255,19 @@ describe("a reply", () => {
     if (new Set(lengths).size === 1) expect(fair.at(-1)!).toBeLessThan(1.1);
   });
 
+  test("is not foreseen at a count that was of another prompt, as of a reply that one page began and another ended, its story made longer meanwhile", async () => {
+    const { ratioIn } = await import("./hostModel");
+    const call = { model_id: "m", model: "m" };
+    const counted = (prompt: number, used_tokens: number) =>
+      [{ id: "r", role: "assistant" as const, meta: { usage: { ...call, prompt, completion: 80 }, context: { used_tokens } } }];
+    expect(ratioIn(counted(3_200, 2_000), call, null)).toBe(1.6);
+    expect(ratioIn(counted(1_800, 2_000), call, null)).toBe(0.9);
+    expect(ratioIn(counted(1_122, 3_286), call, null)).toBe(1);
+    expect(ratioIn(counted(1_122, 3_286), call, { token_ratio: 1.15, token_ratio_n: 4 })).toBe(1.15);
+    // A model whose every count is as low is believed.
+    expect(ratioIn(counted(1_300, 2_000), call, { token_ratio: 0.65, token_ratio_n: 4 })).toBe(0.65);
+  });
+
   test("in a story the host counts otherwise than most, as in another language, is foreseen at the count of its last one, and so is all else", async () => {
     const s = await scene();
     await settled(s.data.settings.update({ auto_memory: false } as never));
@@ -264,10 +282,15 @@ describe("a reply", () => {
     s.store.model.queue("stream", { pieces: ["I nod."] });
     await settled(s.data.turns.impersonate(s.id));
     const { FORECAST_WRITES } = await import("./foreseen");
-    expect(pen.likely).toBeCloseTo(taken(readBy({ window: "", request: s.store.model.streams.at(-1)!.request }) * 1.6, FORECAST_WRITES.pen), 2);
+    /** A little over at most: as much as the host may count of other characters than those of the reply it counted last. */
+    const over = (said: number, took: number) => {
+      expect(said / took).toBeGreaterThan(0.98);
+      expect(said / took).toBeLessThan(1.06);
+    };
+    over(pen.likely, taken(readBy({ window: "", request: s.store.model.streams.at(-1)!.request }) * 1.6, FORECAST_WRITES.pen));
     s.store.model.queue("complete", { pieces: [FACTS] });
     await settled(s.data.memories.extract(s.id));
-    expect(remember!.likely).toBeCloseTo(taken(readBy({ window: "", request: s.store.model.completions.at(-1)!.request }) * 1.6, FORECAST_WRITES.pass), 2);
+    over(remember!.likely, taken(readBy({ window: "", request: s.store.model.completions.at(-1)!.request }) * 1.6, FORECAST_WRITES.pass));
   });
 
   const said = (keys: string[], more: object = {}) => ({ keys, content: words(300), enabled: true, ...more });
@@ -324,6 +347,305 @@ describe("a reply", () => {
   });
 });
 
+describe("what its model has just read, which takes a tenth to be read again", () => {
+  /** A story of its own, whose words never repeat: each of its replies as long as the model most often writes here. */
+  async function begun(more: Parameters<typeof scene>[0] = {}) {
+    const s = await scene({ card: { description: `A baker. ${prose(300)}` }, ...more });
+    s.store.model.answer("run", (ask) => counting(prose(80), readBy(ask), 80));
+    await settled(s.data.settings.update({ auto_memory: false } as never));
+    return s;
+  }
+  type Turn = { said: number; took: number; again: number };
+  /** One turn: what was said of it with what is typed, what it took, and what of it was read again. */
+  async function turn(s: Scene, mode: "send" | "regenerate" | "continue" = "send"): Promise<Turn> {
+    const typed = mode === "send" ? prose(30) : "";
+    const { energy } = await s.current();
+    const said = replyWith(energy!, typed).likely;
+    await s.reply(mode, typed);
+    return { said, took: tookLast(s), again: s.store.model.runs.at(-1)!.again };
+  }
+  const near = ({ said, took }: Turn, name: string, over = 1.25) => {
+    expect(said / took, `${name}: ${said} for ${took}`).toBeGreaterThan(0.85);
+    expect(said / took, `${name}: ${said} for ${took}`).toBeLessThan(over);
+  };
+  /** That many exchanges, the last ones asked of the model. */
+  async function played(s: Scene, before: number, asked = 2) {
+    await s.talk(before, () => prose(80));
+    for (let n = 0; n < asked; n++) await turn(s);
+  }
+
+  test("each of the ten first turns of a story is foreseen near what it takes, from the second on", async () => {
+    const s = await begun();
+    const turns: Turn[] = [];
+    for (let n = 1; n <= 10; n++) {
+      turns.push(await turn(s));
+      await vi.advanceTimersByTimeAsync(40 * SECOND);
+    }
+    // The first is foreseen longer than it is, as nothing is known of what its model writes.
+    near(turns[0], "turn 1", 2);
+    turns.slice(1).forEach((each, n) => near(each, `turn ${n + 2}`));
+    // It was so of most of them: without it, they would be said at more than twice what they take.
+    const spared = turns.filter(({ again }) => again > 0);
+    expect(spared.length).toBeGreaterThan(6);
+    for (const { said, took, again } of spared) expect((said + LESS * again) / took).toBeGreaterThan(1.4);
+  });
+
+  test("is said for as long as it is so: past four minutes the figure is another, before anything is asked", async () => {
+    const s = await begun();
+    await played(s, 6);
+    const sentAt = s.store.model.runs.at(-1)!.at;
+    const { energy: at1 } = await s.current();
+    expect(Math.abs(sentAt + 4 * MINUTE - Date.now() - at1!.holds!)).toBeLessThan(SECOND);
+    await vi.advanceTimersByTimeAsync(at1!.holds! - 10 * SECOND);
+    const { energy: late } = await s.current();
+    expect(late!.holds).toBeUndefined();
+    expect(late!.reply.likely).toBeGreaterThan(at1!.reply.likely + 0.05);
+    expect(late!.reply.most).toBeCloseTo(at1!.reply.most, 9);
+    // And past what the host keeps it for, that is what is taken.
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    const after = await turn(s);
+    expect(after.again).toBe(0);
+    near(after, "after the pause");
+    near(await turn(s), "the one that follows");
+  });
+
+  test.each([["balanced", 9], ["balanced", 20], ["maximum", 90]])("stops where the oldest turns leave the prompt: %s, after %i exchanges", async (way, before) => {
+    const s = await begun();
+    await settled(s.data.conversations.update(s.id, { play_style: way } as never));
+    await learned(s, usedTo(80));
+    await played(s, before, 1);
+    for (let n = 1; n <= 4; n++) near(await turn(s), `turn ${n}`);
+    // Its beginning is the card alone by then, and no more of it is counted on.
+    if (before > 12) expect((await s.current()).energy!.typing.again?.older ?? 0).toBe(0);
+  });
+
+  test("stops at a fact added by hand, and at a summary that an update of the memory has written over", async () => {
+    const s = await begun();
+    await played(s, 10);
+    const before = (await s.ahead()).reply.likely;
+    await settled(s.data.memories.create(s.id, { content: "She keeps the lamp lit.", is_pinned: false } as never));
+    const fact = (await s.ahead()).reply.likely;
+    expect(fact).toBeGreaterThan(before + 0.05);
+    near(await turn(s), "after the fact");
+    near(await turn(s), "and the one that follows");
+    await settled(s.data.memories.extract(s.id));
+    expect((await s.ahead()).reply.likely).toBeGreaterThan(fact - 0.05);
+    near(await turn(s), "after the update");
+  });
+
+  test("is no longer so past an entry that the message typed calls, nor past the turns that leave for a long one", async () => {
+    const book = Array.from({ length: 3 }, (_, i) => ({ keys: [`place${i}`], content: prose(200), enabled: true }));
+    for (const card_rules of [1, 2]) {
+      const s = await begun({ card: { description: `A baker. ${prose(300)}`, card_rules, lore_entries: book } });
+      await played(s, 8);
+      const { energy } = await s.current();
+      for (const typed of ["Let us wait for her here, then.", "We go to place1 and to place2, and wait for her."]) {
+        const said = replyWith(energy!, typed).likely;
+        if (typed.includes("place")) {
+          await s.reply("send", typed);
+          near({ said, took: tookLast(s), again: 0 }, `on rules ${card_rules}`);
+          expect(s.store.model.runs.at(-1)!.again).toBeLessThan(s.store.model.runs.at(-2)!.again);
+        } else expect(said).toBeCloseTo(energy!.reply.likely, 9);
+      }
+    }
+
+    // A window nearly full, whose prompt has lost nothing yet.
+    const s = await begun();
+    await settled(s.data.conversations.update(s.id, { play_style: "maximum" } as never));
+    await learned(s, usedTo(80));
+    while ((await s.ahead()).typing.room > 1_000) await s.talk(2, () => prose(80));
+    await turn(s);
+    await turn(s);
+    const ahead = await s.ahead();
+    expect(ahead.typing.again!.older).toBeGreaterThan(0.4);
+    const typed = prose(1_500);
+    const said = replyWith(ahead, typed).likely;
+    await s.reply("send", typed);
+    near({ said, took: tookLast(s), again: 0 }, "with turns that leave");
+  });
+
+  test.each([["as it is", {}], ["with others that always stand after the card", { constant: true }]])("is no longer so past an entry that goes before the card, though a lorebook larger than its share leaves it out when all of it is called: %s", async (_, others) => {
+    const book = [
+      { keys: ["harbour"], content: prose(300), enabled: true, insertion_order: 10, position: 0 },
+      ...Array.from({ length: 25 }, (_, i) => ({ keys: [`place${i}`], content: prose(200), enabled: true, insertion_order: 100, ...(i < 3 ? others : {}) })),
+    ];
+    const s = await begun({ card: { description: `A baker. ${prose(2_400)}`, card_rules: 2, lore_entries: book } });
+    await played(s, 6);
+    const typed = "We go down to the harbour.";
+    const said = replyWith((await s.ahead())!, typed).likely;
+    await s.reply("send", typed);
+    near({ said, took: tookLast(s), again: 0 }, "with the entry");
+    expect(s.store.model.runs.at(-1)!.again).toBe(0);
+  });
+
+  test("is so past an entry nobody can call, which is no longer in use", async () => {
+    const off = { keys: ["harbour"], content: prose(300), enabled: false, insertion_order: 10, position: 0 };
+    const s = await begun({ card: { description: `A baker. ${prose(2_400)}`, card_rules: 2, lore_entries: [off, { keys: ["mill"], content: prose(200), enabled: true }] } });
+    await played(s, 6);
+    const typed = "We go up to the mill.";
+    const said = replyWith((await s.ahead())!, typed).likely;
+    await s.reply("send", typed);
+    expect(s.store.model.runs.at(-1)!.again).toBeGreaterThan(0);
+    near({ said, took: tookLast(s), again: s.store.model.runs.at(-1)!.again }, "with the entry");
+  });
+
+  test("is so of a reply the person stopped once it had begun, and not of one stopped before a word", async () => {
+    for (const [firstAfter, known] of [[200, true], [30_000, false]] as const) {
+      const s = await begun();
+      await s.talk(6, () => prose(80));
+      s.store.model.answer("run", (ask) => ({ ...counting(prose(80), readBy(ask), 80), pieces: Array.from({ length: 60 }, () => `${prose(4)} `), firstAfter }));
+      await settled(s.data.turns.start({ conversation_id: s.id, mode: "send", content: "And then?" }));
+      await vi.advanceTimersByTimeAsync(2 * SECOND);
+      await settled(s.data.turns.stop(s.id));
+      expect((await s.ahead()).holds !== undefined, `first word after ${firstAfter} ms`).toBe(known);
+    }
+  });
+
+  test("is counted for an update of the memory only where it will still be so once the reply that sets it off is written", async () => {
+    const s = await begun();
+    await settled(s.data.settings.update({ auto_memory: true } as never));
+    s.store.model.readKeptMs = 4 * MINUTE;
+    // The one of the eighth reply cannot be read, and is tried again by the fifteenth, from the same turns on.
+    s.store.model.answer("complete", (ask) => counting("Not JSON.", readBy(ask), 400));
+    for (let n = 1; n <= 14; n++) {
+      await turn(s);
+      await vi.advanceTimersByTimeAsync(SECOND);
+    }
+    expect(s.passes()).toBe(1);
+    const at = s.store.model.completions[0].at;
+    const soon = (await s.ahead()).memory!.likely;
+    await vi.advanceTimersByTimeAsync(at + 3 * MINUTE + 10 * SECOND - Date.now());
+    const later = (await s.ahead()).memory!.likely;
+    expect(later).toBeGreaterThan(soon + 0.05);
+    s.store.model.answer("run", (ask) => ({ ...counting(prose(80), readBy(ask), 80), firstAfter: 50 * SECOND }));
+    await s.reply();
+    await until(() => s.passes() === 2);
+    const took = s.store.model.completions[1].took!;
+    expect(later / took).toBeGreaterThan(0.85);
+    expect(later / took).toBeLessThan(1.25);
+  });
+
+  test("is the whole of a prompt whose reply is written again, and is foreseen of it apart", async () => {
+    const s = await begun();
+    await played(s, 6);
+    for (const mode of ["regenerate", "continue", "regenerate", "send"] as const) {
+      const { energy } = await s.current();
+      const said = mode === "regenerate" ? energy!.redo!.likely : energy!.reply.likely;
+      await s.reply(mode, prose(30));
+      near({ said, took: tookLast(s), again: 0 }, mode);
+      expect(energy!.redo!.likely).toBeLessThanOrEqual(energy!.reply.likely);
+      expect(energy!.redo!.most).toBeLessThanOrEqual(energy!.reply.most);
+    }
+  });
+
+  test("is that of a message still without its reply for that reply alone, and not for another sent after it", async () => {
+    const s = await begun();
+    await played(s, 2);
+    // Read to its end by a model that wrote nothing.
+    s.store.model.queue("run", { pieces: [], usage: { prompt: 0, completion: 0 }, stop: "contentFilter" });
+    await s.reply("send", prose(700));
+    expect((await settled(s.data.conversations.get(s.id))).messages!.at(-1)!.role).toBe("user");
+    const { energy } = await s.current();
+    expect(energy!.redo!.likely).toBeLessThan(energy!.reply.likely - 0.03);
+    await s.reply("send", "Well?");
+    near({ said: replyWith(energy!, "Well?").likely, took: tookLast(s), again: 0 }, "another after it");
+  });
+
+  test("is nothing for a window that sent none of it, nor for a page opened again", async () => {
+    const s = await begun();
+    await played(s, 6);
+    const known = (await s.ahead()).reply;
+    const { data } = await openWindow(s.store);
+    const other = (await settled(data.conversations.outlook(s.id, { only: "current" }))).current.energy!;
+    expect(other.reply.likely).toBeGreaterThan(known.likely + 0.05);
+    expect(other.reply.most).toBeCloseTo(known.most, 9);
+    expect(other.holds).toBeUndefined();
+    expect(other.typing.again).toBeUndefined();
+  });
+
+  test.each([["says nothing of any", null], ["says that none of it was", 0]])("changes nothing for a model whose host %s, once a reply has shown it", async (_, cached) => {
+    const s = await begun();
+    await played(s, 6, 1);
+    s.store.model.readKeptMs = 0;
+    if (cached === null) {
+      const { afterCall } = s.host;
+      void afterCall;
+      const live = s.store.model.live.bind(s.store.model);
+      s.store.model.live = (...asked) => {
+        const got = live(...asked);
+        return { ...got, frames: JSON.parse(JSON.stringify(got.frames).replace(/"(total_)?cache_read_tokens":\d+,/g, "")) as typeof got.frames };
+      };
+    }
+    await vi.advanceTimersByTimeAsync(SECOND);
+    await turn(s);
+    for (let n = 1; n <= 3; n++) {
+      const { energy, used_tokens } = await s.current();
+      expect(energy!.holds).toBeUndefined();
+      expect(energy!.reply.likely).toBeCloseTo(taken(used_tokens, 80), 3);
+      near(await turn(s), `turn ${n}`);
+    }
+  });
+
+  test("is counted for a model nothing was known of once a reply has shown what it takes, at that", async () => {
+    const s = await begun({ catalog: { models: priced(IN, OUT, { modelName: "maker/next" }).models } });
+    // The page's first call asks for the list, and for the one that stands in for ours by it.
+    await s.ahead();
+    await played(s, 6, 1);
+    expect(s.store.model.runs.at(-1)!.model).toBe("maker/next");
+    expect((await s.ahead()).holds).toBeUndefined();
+    const shown = await turn(s);
+    expect(shown.again).toBeGreaterThan(0);
+    expect(shown.said / shown.took).toBeGreaterThan(1.25);
+    expect((s.store.peek("hm/maker/next") as { again_share?: number }).again_share).toBeCloseTo(6 / 57.47, 3);
+    for (let n = 1; n <= 3; n++) near(await turn(s), `turn ${n}`);
+  });
+
+  test("is in what the pen, a Remember and a card asked for twice in a row are foreseen to take", async () => {
+    const s = await begun();
+    await s.talk(9, () => prose(80));
+    s.store.model.answer("stream", (ask) => counting(ask.mark === null ? prose(60) : "{}", readBy(ask), ask.mark === null ? 300 : 1_300));
+    s.store.model.answer("complete", (ask) => counting("Not JSON.", readBy(ask), 400));
+    const tookOf = (calls: readonly { took?: number | null }[]) => calls.at(-1)!.took!;
+    const prompt = { prompt: `A thief of the docks. ${prose(40)}`, kind: "character" as const, existing: { description: prose(1_200) } };
+    const first = { ...(await s.ahead()), card: await settled(s.data.energy!.card(prompt)) };
+    expect(first.card.holds).toBeUndefined();
+    await settled(s.data.turns.impersonate(s.id));
+    await settled(s.data.memories.extract(s.id)).catch(() => {});
+    await settled(s.data.characters.assist.start({ ...prompt, client_id: "c" } as never));
+    await vi.advanceTimersByTimeAsync(10 * SECOND);
+    const again = { ...(await s.ahead()), card: await settled(s.data.energy!.card(prompt)) };
+    for (const what of ["pen", "remember", "card"] as const) {
+      expect(first[what]!.likely - again[what]!.likely, what).toBeGreaterThan(0.05);
+      // Never in the most it takes: that moves only as the host has counted a prompt by now, for a tenth less here than it was
+      // estimated.
+      expect(again[what]!.most / first[what]!.most, what).toBeGreaterThan(0.9);
+      expect(again[what]!.most, what).toBeLessThanOrEqual(first[what]!.most);
+    }
+    expect(again.card.holds).toBeGreaterThan(3 * MINUTE);
+    await settled(s.data.turns.impersonate(s.id));
+    expect(again.pen.likely / tookOf(s.store.model.streams)).toBeGreaterThan(0.85);
+    expect(again.pen.likely / tookOf(s.store.model.streams)).toBeLessThan(1.25);
+    await settled(s.data.characters.assist.start({ ...prompt, client_id: "d" } as never));
+    await vi.advanceTimersByTimeAsync(10 * SECOND);
+    expect(again.card.likely / tookOf(s.store.model.streams)).toBeGreaterThan(0.85);
+    expect(again.card.likely / tookOf(s.store.model.streams)).toBeLessThan(1.25);
+  });
+
+  test("the end of a turn told again later says for how long it is still so, and is worked out again once it is not", async () => {
+    const s = await begun();
+    await played(s, 6);
+    const told = (await s.glance()).energy!;
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    const later = (await s.glance()).energy!;
+    expect(later.reply).toEqual(told.reply);
+    expect(Math.abs(told.holds! - later.holds! - MINUTE)).toBeLessThan(SECOND);
+    await vi.advanceTimersByTimeAsync(later.holds! - 5 * SECOND);
+    const past = (await s.glance()).energy!;
+    expect(past.holds).toBeUndefined();
+    expect(past.reply.likely).toBeGreaterThan(told.reply.likely + 0.05);
+  });
+});
+
 describe("the host's list", () => {
   /** How long a call takes, in the page's own time. */
   async function timed<T>(work: Promise<T>): Promise<{ took: number; value: T }> {
@@ -352,6 +674,57 @@ describe("the host's list", () => {
     const { glance } = value as { glance?: Outlook["current"] };
     // Said all the same, at the price kept for our model.
     expect(glance!.energy!.reply.likely).toBeCloseTo(taken(glance!.used_tokens, 80), 3);
+  });
+
+  test("comes once the page has said what it takes at the price kept: the page is told, and says it at the list's", async () => {
+    const s = await scene({ catalog: priced(600, 1_200) });
+    slowly(s, () => new Promise((resolve) => setTimeout(resolve, 4 * SECOND)));
+    let told = 0;
+    const stop = s.data.energy!.onPrices(() => void told++);
+    const { used_tokens, energy } = await s.current();
+    expect(energy!.reply.likely).toBeCloseTo(taken(used_tokens, 400), 9);
+    expect(told).toBe(0);
+    await vi.advanceTimersByTimeAsync(3 * SECOND);
+    expect(told).toBe(1);
+    expect((await s.ahead()).reply.likely).toBeCloseTo((used_tokens * 600 + 400 * 1_200) / 1e6, 9);
+
+    // Read again an hour later: told only when what was said of it has moved.
+    await vi.advanceTimersByTimeAsync(61 * MINUTE);
+    await s.ahead();
+    await vi.advanceTimersByTimeAsync(5 * SECOND);
+    expect(told).toBe(1);
+    s.store.model.setCatalog(priced(900, 1_200));
+    await vi.advanceTimersByTimeAsync(61 * MINUTE);
+    await s.ahead();
+    await vi.advanceTimersByTimeAsync(5 * SECOND);
+    expect(told).toBe(2);
+    stop();
+    s.store.model.setCatalog(priced(300, 1_200));
+    await vi.advanceTimersByTimeAsync(61 * MINUTE);
+    await s.ahead();
+    await vi.advanceTimersByTimeAsync(5 * SECOND);
+    expect(told).toBe(2);
+  });
+
+  test("that comes in time, or says what was kept of our model, tells nobody of anything", async () => {
+    for (const [after, catalog] of [[SECOND, priced(600, 1_200)], [4 * SECOND, priced(IN, OUT)]] as const) {
+      const s = await scene({ catalog });
+      slowly(s, () => new Promise((resolve) => setTimeout(resolve, after)));
+      let told = 0;
+      s.data.energy!.onPrices(() => void told++);
+      await s.current();
+      await vi.advanceTimersByTimeAsync(10 * SECOND);
+      expect(told, `a list after ${after} ms`).toBe(0);
+    }
+  });
+
+  test("moves what the end of a turn told before it came: told again, it is worked out at the new price", async () => {
+    const s = await scene({ catalog: priced(600, 1_200) });
+    slowly(s, () => new Promise((resolve) => setTimeout(resolve, 20 * SECOND)));
+    await heard(s);
+    const before = (await s.glance()).energy!.reply.likely;
+    await vi.advanceTimersByTimeAsync(30 * SECOND);
+    expect((await s.glance()).energy!.reply.likely / before).toBeGreaterThan(5);
   });
 
   test("comes while the page works out what it says, without our model: the one to be asked for is the one it says it of", async () => {
@@ -386,12 +759,17 @@ describe("the update of the memory that a reply sets off", () => {
         const read = readBy({ window: "", request }) * COUNTED;
         const wrote = s.passes() === 1 ? 400 : Math.round(estimateTokens(FACTS) * COUNTED);
         for (const off of [memory.likely / taken(read, wrote), memory.most / taken(read, request.maxTokens!)]) {
-          expect(Math.abs(off - 1), `the update of reply ${n + 1}`).toBeLessThan(0.02);
+          expect(off, `the update of reply ${n + 1}`).toBeGreaterThan(0.98);
+          expect(off, `the update of reply ${n + 1}`).toBeLessThan(1.05);
         }
       }
       expect(reply.likely / tookLast(s), `reply ${n + 1}`).toBeGreaterThan(0.85);
-      expect(reply.likely / tookLast(s), `reply ${n + 1}`).toBeLessThan(n === 0 ? 2 : 1.5);
+      // Where a block of what it has just read is nearly whole, it is not counted on, and the next time it is.
+      expect((reply.likely - (n === 0 ? 0 : LESS * 1_024)) / tookLast(s), `reply ${n + 1}`).toBeLessThan(n === 0 ? 2 : 1);
       const now = (await s.current()).energy!;
+      // As of the same moment: each says for how long it is so.
+      delete glance.energy!.holds;
+      delete now.holds;
       // An update that has landed since changed what there is to read, and not whether the next reply sets one off.
       if (s.passes() > before) expect(glance.energy!.memory, `after reply ${n + 1}`).toEqual(now.memory);
       else expect(glance.energy, `after reply ${n + 1}`).toEqual(now);
@@ -528,6 +906,26 @@ describe("the update of the memory that a reply sets off", () => {
     await until(() => s.passes() === 1);
   });
 
+  // Its price is such that the update is foreseen just over 20, until the reply that would set it off is counted.
+  test.each([6_400, 6_800, 7_300, 7_600, 9_000])("one foreseen over 20 Energy is not on the line, and does not leave though it takes less by then: a price of %i", async (price) => {
+    const s = await scene({ catalog: priced(price, price * 3) });
+    await learned(s, { token_ratio: 1.15, token_ratio_n: 20, reply_tokens_avg: { medium: { avg: 80, n: 20 } } });
+    await s.talk(7);
+    let said = await s.ahead();
+    for (let n = 1; n <= 3; n++) {
+      const before = s.passes();
+      await s.reply();
+      await s.quiet();
+      if (said.memory === null) expect(s.passes(), `reply ${n}`).toBe(before);
+      if (s.passes() > before) return;
+      // Kept from leaving for what it takes, it waits for the person, who is told so; or it is on the next line.
+      const kind = (await settled(s.data.conversations.get(s.id))).memory_error?.kind;
+      said = await s.ahead();
+      expect(kind === "memory_heavy" || said.memory !== null, `after reply ${n}: ${kind}`).toBe(true);
+      if (kind === "memory_heavy") return;
+    }
+  });
+
   test("with the automatic memory off, none is counted", async () => {
     const s = await scene();
     await s.talk(12);
@@ -593,6 +991,75 @@ describe("the thinking of a model known to reason", () => {
   });
 });
 
+describe("the pen after what is typed", () => {
+  test.each([1, 9, 24])("is foreseen with it, which goes with its prompt: after %i exchanges", async (turns) => {
+    const s = await scene();
+    await s.talk(turns);
+    await s.reply();
+    const ahead = await s.ahead();
+    expect(penWith(ahead, "")).toEqual(ahead.pen);
+    expect(penWith(ahead, "  \n ")).toEqual(ahead.pen);
+    s.store.model.answer("stream", (ask) => counting("Where else?", readBy(ask), 300));
+    for (const chars of [20, 250, 1_000, 4_000, 12_000]) {
+      // Apart from one another, for none to be read again by the next.
+      await vi.advanceTimersByTimeAsync(7 * MINUTE);
+      const typed = prose(4_000).slice(0, chars);
+      const said = penWith(ahead, typed);
+      await settled(s.data.turns.impersonate(s.id, typed));
+      const took = s.store.model.streams.at(-1)!.took!;
+      // The words it goes with are some forty tokens, which a few per cent would hide.
+      expect(said.likely / took, `${chars} characters`).toBeGreaterThan(0.985);
+      expect(said.likely / took, `${chars} characters`).toBeLessThan(1.05);
+      expect(said.most, `${chars} characters`).toBeGreaterThan(said.likely);
+    }
+  });
+
+  test("loses what was spared of the story, which comes after it", async () => {
+    const s = await scene({ card: { description: `A baker. ${prose(300)}` } });
+    await s.talk(12, () => prose(80));
+    await s.reply();
+    s.store.model.answer("stream", (ask) => counting("Where else?", readBy(ask), 300));
+    await settled(s.data.turns.impersonate(s.id));
+    const ahead = await s.ahead();
+    const took = async (draft: string) => {
+      await settled(s.data.turns.impersonate(s.id, draft));
+      return s.store.model.streams.at(-1)!.took!;
+    };
+    for (const typed of ["", "I take the lamp, and"]) {
+      const said = penWith(ahead, typed).likely;
+      const its = await took(typed);
+      expect(said / its, typed).toBeGreaterThan(0.9);
+      expect(said / its, typed).toBeLessThan(1.1);
+    }
+  });
+});
+
+test("the pen and a Remember are foreseen near what they take in a story the host counts for more than its card, as one full of numbers", async () => {
+  const s = await scene({ card: { description: `A keeper. ${prose(1_200)}` } });
+  await settled(s.data.settings.update({ auto_memory: false } as never));
+  // A token for each digit, and one for four of any other character.
+  const count = (ask: Ask) => {
+    const text = ask.request ? [ask.request.systemPrompt ?? "", ...ask.request.messages.map(({ content }) => content)].join("\n") : `${ask.system}\n${ask.content}`;
+    const digits = text.replace(/\D/g, "").length;
+    return { prompt: Math.round(digits + (text.length - digits) / 4) };
+  };
+  const scores = (n: number) => `The dice fall. HP: ${1_000 + n * 37}/${9_000 + n}, MP: ${2_000 + n * 91}/${8_000 + n}, gold: ${100_000 + n * 7_919}. She waits.`;
+  let turn = 0;
+  s.store.model.answer("run", (ask) => ({ pieces: [scores(++turn)], usage: { ...count(ask), completion: 80 }, credits: "priced" }));
+  s.store.model.answer("stream", (ask) => ({ pieces: ["I nod."], usage: { ...count(ask), completion: 300 }, credits: "priced" }));
+  s.store.model.answer("complete", (ask) => ({ pieces: [FACTS], usage: { ...count(ask), completion: 400 }, credits: "priced" }));
+  await s.talk(12, scores);
+  await s.reply();
+  await s.reply();
+  const { pen, remember } = await s.ahead();
+  await settled(s.data.turns.impersonate(s.id));
+  await settled(s.data.memories.extract(s.id));
+  for (const [said, took] of [[pen, s.store.model.streams.at(-1)!.took!], [remember!, s.store.model.completions.at(-1)!.took!]] as const) {
+    expect(said.likely / took).toBeGreaterThan(0.85);
+    expect(said.likely / took).toBeLessThan(1.25);
+  }
+});
+
 describe("what is asked for by hand", () => {
   test("nothing to read, and too few facts, take nothing", async () => {
     const s = await scene();
@@ -622,8 +1089,11 @@ describe("what is asked for by hand", () => {
     const near = (energy: { likely: number; most: number }, writes: number, again = 0) => {
       const { most, ...prompt } = asked();
       const read = Math.round(prompt.read * 0.9);
-      expect(energy.likely).toBeCloseTo(taken(read, writes), 9);
-      expect(energy.most).toBeCloseTo(taken(read, most) + (again ? taken(read, again) : 0), 9);
+      // By what the host counted of the last of them, which is of much the same characters.
+      for (const off of [energy.likely / taken(read, writes), energy.most / (taken(read, most) + (again ? taken(read, again) : 0))]) {
+        expect(off).toBeGreaterThan(0.99);
+        expect(off).toBeLessThan(1.05);
+      }
     };
     s.store.model.queue("stream", { pieces: ["I nod."] });
     await settled(s.data.turns.impersonate(s.id));
@@ -682,17 +1152,12 @@ describe("what is asked for by hand", () => {
   test("what the settings say of an update is near what those that leave take, before any was counted and after", async () => {
     const s = await scene();
     const before = (await settled(s.data.energy!.update())).likely;
-    const took: number[] = [];
-    s.store.model.answer("complete", (ask) => {
-      const script = counting(FACTS, readBy(ask));
-      took.push(script.credits as number);
-      return script;
-    });
     for (let n = 1; n <= 21; n++) {
       await s.ahead();
       await s.reply("send", `And then? ${prose(40)}`);
       await s.quiet();
     }
+    const took = s.store.model.completions.map((pass) => pass.took!);
     expect(took).toHaveLength(3);
     const after = (await settled(s.data.energy!.update())).likely;
     for (const said of [before, after]) {

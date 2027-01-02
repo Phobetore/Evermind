@@ -387,6 +387,16 @@ one made before the new ones are there waits for them (`src/lib/energyNow.ts`; t
 the same of its own). A press nobody can tell the figures of, twelve seconds on, is asked about too,
 with that said: nothing is taken that the page has not spoken of.
 
+A change made by hand counts from when it is sent, and not from when the storage has it, seconds later
+on a phone: whoever makes one that a prompt reads passes it to `changing` (`ChatPage.tsx`), and says
+that it is kept with `promptChanged`. Nothing read before it landed is taken after, the end of a reply
+worked out meanwhile among it. One that fails has the figures read again. One never answered is waited
+for twelve seconds: the figures are then drawn as they are without it, and a press is asked about as
+one nobody can tell of, since it may still land. The page reads them again by itself three times after
+a failure, then at a press, or as the link comes back. What a question says may be so no more once it
+is answered: the person is asked again where the page would then write more, and only there
+(`agreedAsItLeaves`).
+
 What holds them: `forecast.test.ts` compares each figure with what the stand-in of the host then
 takes, and with what the platform once took; `roundTrips.test.ts` counts the trips; the storm fails
 on an automatic pass that leaves unsaid; `e2e-anna/energy.spec.ts` presses each button of the
@@ -412,6 +422,29 @@ Between the press and the model, a turn makes five calls of the storage one afte
 time, four afterwards, and opens its session: each needs what the one before it gave
 (`roundTrips.test.ts` says what, and counts them). A call takes the platform a quarter of a second and
 a session about two: one more to wait for is felt at every reply.
+
+The platform takes a tenth for what its model has just read: the beginning a prompt shares with one sent
+some minutes before, in whole blocks of tokens, whatever session it goes in. So the page keeps the last
+prompts it sent, as they left (`src/data/anna/rereads.ts`), and builds the one to come with the functions
+that will build it: a way whose oldest turns leave, a fact added, a summary written over or an entry
+called stop what is read again there by themselves. A page just opened keeps none, and says the whole
+price. What is said so holds for four minutes, two less than the platform was seen to keep a prompt:
+`holds` says for how long, and the page works it out again shortly before, or waits as it does when it
+opens (`src/lib/useHolding.ts`). So it does when the host's list comes after what was said at the price kept,
+or changes it (`onPrices` in `src/data/anna/catalog.ts`). What a token read again costs is not in the list: a reply that read some
+teaches it (`againLesson`), and `src/data/anna/fallback.ts` says it of our model until one has, with how
+to measure it again. A model whose replies show none is said at the whole price.
+
+The host counts a prompt whole, and the part read again is a share of that count. No two tokenizers
+share a text out alike, so each kind of character has the least and the most it may make beside a letter
+of plain English (`KINDS`), and the beginning is given the least share they allow: a block counted that
+was not read again would say an action far under what it takes, where one left out says it a little over.
+By the same bounds, what the pen, an update of the memory and a card will read is foreseen by what the
+host counted of the prompts the page sent before (`countAhead`): a pass reads the story alone, which may
+make far more tokens for its length than a reply's prompt, whose card is in English.
+A count is set beside what the engine estimated of the same prompt, which a turn's root keeps
+(`asked.estimate` in `src/data/anna/turnRoot.ts`) for the page that may end it, as its story may have
+changed by then.
 
 A turn gone quiet is read back; a plain stream cannot be, and is taken for lost after two minutes
 without a frame. No frame of one says that its model reasons: one known to is given five minutes
@@ -1387,8 +1420,9 @@ edition runs on it: its prompts, its turns, its memory and its cards. What that
 edition answers of the server's rules outside the engine (what a body is refused for,
 how a list is ordered, what a reply teaches of its model) is played from the same
 files by `frontend/src/data/anna/cases.test.ts`. What a reply teaches of a cache
-(`cache`, in `replyLesson`) is for now played there alone: the platform says
-nothing of one, so a turn of that edition gives none.
+(`cache`, in `replyLesson`) is played there alone: the platform does say what its
+models read again, but that edition counts on the very text its page has just sent
+(`rereads.ts`), and learns of a reply only what reading it again costs.
 
 The two engines owe each other the same answer on typed input, and on anything a
 model answers. Typed input is what the server stores: the header of

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { translatorFor } from "@/i18n/variant";
 import type { EnergyAhead, LoreEntry } from "@/types";
-import { energyNumber, energyText, replyWith, TYPED } from "./energy";
+import { energyNumber, energyText, penWith, replyWith, TYPED } from "./energy";
 
 // What an action will take is said before it is asked for: never less than what it is foreseen to take.
 describe("an amount of Energy said ahead", () => {
@@ -83,6 +83,25 @@ describe("a reply with what is typed for it", () => {
     expect(more("harbour", { ...with1, typing: { ...with1.typing, lore: { ...with1.typing.lore!, held: 300 } } })).toBe(50);
   });
 
+  it("loses what was spared by the model reading again what it has just read, where the prompt changes before the end of it", () => {
+    const again = { lore: 0.05, older: 0.08 };
+    const likely = (said: string, typing: object = {}) => replyWith({ reply: ahead.reply, typing: { ...ahead.typing, again, ...typing } }, said).likely - 0.2;
+    // Typed after all the rest, a message changes nothing of it.
+    expect(likely(text(1_000))).toBeCloseTo((500 - TYPED) * 0.0001, 9);
+    // Until older words of the story leave, so that all that follows them moves.
+    expect(likely(text(2_001))).toBeCloseTo(0.08 + (1_001 - TYPED) * 0.0001, 3);
+    expect(likely("", { room: 0 })).toBe(0);
+    const { lore } = book().ahead.typing;
+    expect(likely("To the har", { lore })).toBe(0);
+    expect(likely("To the harbour", { lore })).toBeCloseTo(0.05 + 200 * 0.0001, 9);
+    // An entry that takes the place of another, in a book that has no room for both, adds no word and changes the prompt.
+    const entry = (id: string) => ({ id, keys: [id], enabled: true, content: text(400) }) as unknown as LoreEntry;
+    const full = { ...lore!, entries: [entry("harbour"), entry("lamp")], budget: 500, held: 400, recent: [{ role: "user" as const, variants: ["The lamp."], active_index: 0, position: 1 }] };
+    expect(likely("The lamp again.", { lore: full })).toBe(0);
+    expect(likely("To the harbour.", { lore: full })).toBeCloseTo(0.05, 9);
+    expect(replyWith({ reply: ahead.reply, typing: { ...ahead.typing, again, lore } }, "To the harbour").most).toBeCloseTo(0.4 + 200 * 0.0001, 9);
+  });
+
   it("reads the lorebook again only as a word that may call an entry comes or goes, never at each key", () => {
     const { ahead: with1, reads } = book();
     const line = "We go down to the harbour, and then we wait there for her to come back.";
@@ -91,5 +110,21 @@ describe("a reply with what is typed for it", () => {
     for (let i = line.length; i > 0; i--) replyWith(with1, line.slice(0, i));
     expect(reads()).toBe(first);
     expect(first).toBeLessThan(12);
+  });
+});
+
+describe("the pen with what is typed", () => {
+  const ahead = { pen: { likely: 0.1, most: 0.15 }, typing: { price: 0.0001, ratio: 2, room: 1_000, story: 3_000, pen: { begun: 44, again: 0.05 } } };
+
+  it("takes each word of it, as the host counts them, in the instruction it goes with, and reads the story that follows anew", () => {
+    const { likely, most } = penWith(ahead, "I take the lamp, and");
+    expect(likely).toBeCloseTo(0.1 + (6 + 44) * 2 * 0.0001 + 0.05, 9);
+    expect(most).toBeCloseTo(0.15 + (6 + 44) * 2 * 0.0001, 9);
+    // As much as the whole of it, however little room a reply would have.
+    expect(penWith({ ...ahead, typing: { ...ahead.typing, room: 0 } }, "x".repeat(3_500)).likely).toBeCloseTo(0.1 + (1_001 + 44) * 2 * 0.0001 + 0.05, 9);
+  });
+
+  it("takes nothing more for blanks, which are not sent", () => {
+    for (const text of ["", "  ", " \n\t "]) expect(penWith(ahead, text)).toBe(ahead.pen);
   });
 });

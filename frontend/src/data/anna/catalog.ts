@@ -5,7 +5,7 @@
  *  said of it once (`FALLBACK`). */
 import { isRecord } from "@/engine/llmJson";
 import { DataError } from "../errors";
-import { FALLBACK } from "./fallback";
+import { FALLBACK, FALLBACK_AGAIN } from "./fallback";
 import { connect, mono, type Catalog, type CatalogEntry } from "./host";
 import { amount, count, DEFAULT_MODEL, HOST_WINDOW, type Limits } from "./model";
 
@@ -27,8 +27,9 @@ export const FORECAST_WAIT_MS = 2_000;
 export type Listed = {
   price_in: number | null; price_out: number | null; name: string | null; window: number | null; output: number | null;
 };
-/** Both halves of a price, in Energy a million tokens. */
-export type Price = { price_in: number; price_out: number };
+/** Both halves of a price, in Energy a million tokens; and `price_again`, what is taken for a token the model has just read,
+ *  which the list does not say: as much as any other while nothing does. */
+export type Price = { price_in: number; price_out: number; price_again?: number };
 /** `standIn`: the model asked for once ours has left the list; null when none can be. */
 type List = { models: Map<string, Listed>; standIn: string | null; remainingCU: number | null };
 
@@ -37,6 +38,20 @@ let last: List | null = null;
 let due = -Infinity;
 let askedAt = -Infinity;
 let reading: Promise<void> | null = null;
+
+/** What was said of each model an action was foreseen for, since the list was last read: what a new one may move. */
+const said = new Map<string, string>();
+const saying = (model: string): string => JSON.stringify([askedNow(), limitsNow(model), priceFor(model)]);
+
+const hearers = new Set<() => void>();
+
+/** Told when a list read moves what was said of an action: one that comes late, after the price kept had been said, or one that
+ *  changes the price, the model asked for or what it may be sent. Gives back what stops the telling. */
+export function onPrices(hear: () => void): () => void {
+  const own = () => hear();
+  hearers.add(own);
+  return () => void hearers.delete(own);
+}
 
 /** The prices of an entry, only when it says they are for a million tokens: a medium is priced by
  *  the image or by the second. One price alone prices nothing. */
@@ -106,6 +121,11 @@ async function read(): Promise<void> {
     });
     last = listOf(await Promise.race([connect().then((host) => host.llm.catalog()), late]));
     next = CATALOG_FRESH_MS;
+    const moved = [...said].some(([model, before]) => saying(model) !== before);
+    if (moved) {
+      said.clear();
+      for (const hear of [...hearers]) hear();
+    }
   } catch {
     // What the list said last still stands.
   } finally {
@@ -164,9 +184,21 @@ export function limitsNow(model = askedNow()): Limits {
 const whole = (listed: Listed | null): Price | null =>
   (listed === null || listed.price_in === null || listed.price_out === null ? null : { price_in: listed.price_in, price_out: listed.price_out });
 
+/** What is taken for a token a model has just read, of the price of one it reads, before a reply has shown it: as the host
+ *  took for ours, by whichever name it is served; as much as any other for a model nothing is known of. */
+export const againAtFirst = (model: string): number =>
+  (model.slice(model.lastIndexOf("/") + 1) === DEFAULT_MODEL ? FALLBACK_AGAIN / FALLBACK.price_in : 1);
+
+/** What the list last read says a model takes, null where it does not. */
+export const listedPrice = (model: string): Price | null => whole(inList(model));
+
 /** The price an action is foreseen at, for the model it will most likely be served by: the list's, as it was last read,
  *  else that of the model asked for, else the one kept. */
-export const priceNow = (model: string): Price =>
+export function priceNow(model: string): Price {
+  said.set(model, saying(model));
+  return priceFor(model);
+}
+const priceFor = (model: string): Price =>
   whole(inList(model)) ?? whole(inList(askedNow())) ?? { price_in: FALLBACK.price_in, price_out: FALLBACK.price_out };
 
 /** The same, for a page that may have no list yet: it is waited for, never past FORECAST_WAIT_MS, and not at all where

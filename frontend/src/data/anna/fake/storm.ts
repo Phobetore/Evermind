@@ -23,7 +23,8 @@ import { holder } from "@/engine/messageSearch";
 import { consolidationGroups, MIN_FACTS_TO_CONSOLIDATE } from "@/engine/payloads";
 import { cutRepeat } from "@/engine/repeats";
 import { BUILT_IN, stylesOf } from "@/engine/ways";
-import type { Outlook, Spending, TurnEvent } from "@/types";
+import { replyWith } from "@/lib/energy";
+import type { Energy, Outlook, Spending, TurnEvent } from "@/types";
 import type { DataSource } from "../../contract";
 import type { CharacterInput, Cut, LoreEntryInput, OriginalCard } from "../../types";
 import { CLOCK_JUMP_MS, CLOCK_RTT_MAX_MS } from "../clock";
@@ -36,7 +37,7 @@ import type { StoredMessage } from "../story";
 import { ALIVE_MS } from "../turnRoot";
 import { atWork, Books, type Lacks, type Unheard, type Writer } from "./books";
 import { fakePrepare } from "./media";
-import { restartIds, type Ask, type RunRecord, type Script } from "./model";
+import { AGAIN_SHARE, restartIds, SERVED, type Ask, type RunRecord, type Script } from "./model";
 import { apart, kept } from "./spendPage";
 import { FakeHost, FakeStore, type Call, type Fault, type Link } from "./store";
 import type { Catalog } from "../host";
@@ -217,16 +218,23 @@ type Win = Modules & {
   /** The calls to a model on their way, by their mark: when each left, oldest first. */
   left: Map<string, { at: number }[]>;
   /** What this window last said of each conversation: whether its next reply would set an automatic pass off; the same as
-   *  the reply it asks for was asked for, then as its turn was taken; and, of each reply it wrote, when it let it go and
-   *  which of these it goes by. */
+   *  the reply it asks for was asked for; the run it last led there; and each time it looked at its memory after one, in
+   *  the count of calls, with what it had said of that one. A turn it let go of since, which wrote nothing or was cut
+   *  short, is followed by no look, and its pass is not that turn's. */
   said: Map<string, boolean>;
   asking: Map<string, boolean>;
-  claimed: Map<string, boolean>;
-  wrote: Map<string, { at: number; said: boolean }[]>;
+  /** What it was last told that the reply it asks for takes, by conversation. */
+  told: Map<string, Said>;
+  led: Map<string, string>;
+  looks: Map<string, { seq: number; said: boolean }[]>;
   /** Hooks an operation sets for a while, around each call. */
   before: ((call: Call, key: string) => void | Promise<void>) | null;
   after: ((call: Call, key: string) => void) | null;
 };
+
+/** What a page was told that a reply takes, when, and of what: the operation that asks for it, the roots its prompt is made
+ *  of as they were, for how long that was said to be so, and the price of what is read it was worked out at. */
+type Said = { energy: Energy; at: number; seq: number; op: Op; roots: string; holds: number; price: number };
 
 /** What the storm sees of the turns as calls land: what each turn root said last, the replies the
  *  story holds, the sessions and what they were opened for, the stops asked of the host, and what
@@ -254,8 +262,9 @@ export type Watch = {
   takeovers: number;
   /** The marks each story held when a turn was taken, by its run: what its prompt may carry. */
   heldAtStart: Map<string, Set<string>>;
-  /** Each lease of a memory as it was taken, by its key: when, by which page, and the marks its story held. */
-  leases: Map<string, { at: number; page: unknown; marks: Set<string> }[]>;
+  /** Each lease of a memory as it was taken, by its key: when, in time and in the count of calls, by which page, and the
+   *  marks its story held. */
+  leases: Map<string, { at: number; seq: number; page: unknown; marks: Set<string> }[]>;
   /** The page whose lease each memory holds now, or null. */
   leased: Map<string, unknown>;
   /** What each memory's root said last: the operation it is held for, since when, and whether its call had left, whether a
@@ -269,9 +278,15 @@ export type Watch = {
   paid: Map<string, number>;
   /** Automatic passes whose page was gone, or had lost the storage, before it wrote what came of them. */
   lost: number;
-  /** Of each run a page asked for, by both, whether its window had said that an automatic pass would follow. None for one it
-   *  took over, which another window asked for. */
+  /** Of each run a page led, by both, whether its window had said that an automatic pass would follow: before it asked for it;
+   *  for one it took over, of another page or its own that another had taken meanwhile (`taken`), at any time up to its end. */
   comes: Map<string, boolean>;
+  taken: Set<string>;
+  /** Of each run asked for by the page that was told what it takes, by both, what that was; how many were judged by it, and how
+   *  many of those read again what their model had just read. */
+  told: Map<string, Said>;
+  foreseen: number;
+  reread: number;
   /** The whole replies after which a pass would have left, had its memory not stopped. */
   stopped: number;
   /** When each run was first named by its root, in the count of calls. */
@@ -283,6 +298,8 @@ export type Watch = {
   owners: Map<string, Map<string, string>>;
   /** Each write of a turn root, told as it lands, to play a seed again with its story. */
   trace?: (line: string) => void;
+  /** The operations as they are played. */
+  ops: readonly Op[];
 };
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -397,6 +414,41 @@ function memoryAt(store: FakeStore, key: string): MemoryAt {
   };
 }
 
+/** The roots a prompt of a conversation is made of but its story, as they are: a change of any makes it another prompt. */
+function rootsOf(store: FakeStore, conv: string): string {
+  const { character_id, persona_id } = (store.peek(`c/${conv}`) ?? {}) as { character_id?: string; persona_id?: string | null };
+  const { facts, summary, position } = (store.peek(`f/${conv}`) ?? {}) as Record<string, unknown>;
+  const { values, default_persona } = (store.peek("set/app") ?? {}) as Record<string, unknown>;
+  return JSON.stringify([facts, summary, position, values, default_persona, store.peek(`char/${character_id}`), store.peek(`per/${persona_id ?? default_persona}`)]);
+}
+
+/** What changes the story, or what any prompt is made of, as it is under way. */
+const MOVES = new Set<Kind>([
+  "charField", "saveLore", "reread", "notes", "deleteChar", "markPersona", "deletePersona", "createPersona", "setting", "way",
+  "append", "edit", "cut", "deleteConv", "fact", "summary", "pass", "choose", "remember", "condense", "send", "regenerate", "continue", "panel",
+]);
+const OF_ALL = new Set<Kind>(["charField", "saveLore", "reread", "notes", "deleteChar", "markPersona", "deletePersona", "createPersona", "setting", "way"]);
+
+/** T17: a reply is never said to take far less than what its prompt alone does: what its model reads again of it is counted on
+ *  only where it does. Judged where nothing its prompt is made of moved since it was said, while it was said to be so, and at
+ *  the price of the list: a page whose list is slow to come says it at the one kept, and is told when it has. */
+function asSaid(store: FakeStore, watch: Watch, ops: readonly Op[], run: RunRecord, said: Said): void {
+  const conv = run.conv!;
+  if (store.now() - said.at > said.holds || rootsOf(store, conv) !== said.roots) return;
+  if (ops.some((o) => o !== said.op && MOVES.has(o.kind) && (o.conv === conv || OF_ALL.has(o.kind)) && (o.end ?? Infinity) >= said.seq)) return;
+  const served = run.script.model ?? run.model ?? SERVED;
+  const price = (store.model.apply("catalog", {}, "") as Catalog).models.find(({ modelName }) => modelName === served)?.pricing as { inputCU?: number } | undefined;
+  if (price?.inputCU === undefined || Math.abs(price.inputCU - said.price) > 1e-6) return;
+  watch.foreseen++;
+  if (run.again > 0) watch.reread++;
+  const cost = (tokens: number) => ((tokens - run.again * (1 - AGAIN_SHARE)) * price.inputCU!) / 1e6;
+  const { prompt } = run.script.usage!;
+  // Its tokens are foreseen from its words, to a tenth or so: an error on all of them, where a tenth of most is taken.
+  if (said.energy.likely < cost(0.85 * prompt)) {
+    watch.violations.push(`T17 a reply of ${conv.slice(0, 6)} was said to take ${said.energy.likely.toFixed(4)}, and its prompt alone took ${cost(prompt).toFixed(4)} (${prompt} tokens, ${run.again} of them again)`);
+  }
+}
+
 /** What a call that landed says of the invariants, read in the storage at that moment. */
 function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string): void {
   const now = store.now();
@@ -412,20 +464,24 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
     // Its second ask goes by what was said before the first.
     const earlier = was ? watch.comes.get(`${w.page}|${was.run_id}`) : undefined;
     if (turn && turn.run_id !== was?.run_id) {
-      const comes = earlier ?? w.asking.get(conv) ?? false;
-      watch.comes.set(`${turn.page}|${turn.run_id}`, comes);
-      w.claimed.set(conv, comes);
+      watch.comes.set(`${turn.page}|${turn.run_id}`, earlier ?? w.asking.get(conv) ?? false);
+      // Its second ask is made of another prompt, or weighed otherwise: what was said is of the first.
+      const told = was ? undefined : w.told.get(conv);
+      if (told) watch.told.set(`${turn.page}|${turn.run_id}`, told);
+      w.told.delete(conv);
     }
-    // Let go by this page, be it after another took it over for a moment. One this page took over goes by what it said by
-    // its end, which a line read since may have changed.
-    if (was && !turn) w.wrote.set(conv, [...(w.wrote.get(conv) ?? []), { at: now, said: earlier ?? w.said.has(conv) }]);
+    if (turn && turn.page === w.page) w.led.set(conv, turn.run_id);
     const over = was && !turn && last ? store.model.runs.find((r) => r.run_id === was.run_id) : undefined;
     const memory = `f/${key.slice(2)}`;
     if (was && !turn && !last && (watch.misses.get(memory) ?? 0) >= MISSES_MOST) {
       const [read, told] = [store.peek(memory), store.peek(`c/${key.slice(2)}`)] as ({ position?: number; last_position?: number } | undefined)[];
       if (read?.position === 0 && (told?.last_position ?? 0) >= 2 * MAINTENANCE_EVERY) watch.stopped++;
     }
-    if (over && watch.knows && over.script.pieces.length === 0 && over.script.stop === "maxTokens") {
+    // T12: a reply refused for its price before a word took nothing, and is told so: never as a fault of its model. A page that
+    // takes it over once the host keeps nothing of it says only that it was lost.
+    if (over && isDear(over) && OF_ITS_MODEL.has(last!.kind ?? "")) watch.violations.push(`T12 ${key.slice(2, 8)} is told ${last!.kind} of a reply refused for its price`);
+    // One that failed is no thinking, whatever it would have written: the host says what it was.
+    if (over && watch.knows && over.script.pieces.length === 0 && over.script.stop === "maxTokens" && !over.script.fail) {
       // T12: a model known to reason that thought its room away: no Energy lacked, and nobody is told so. Told to try again
       // only while there is more room to try in: the same again would be paid for again.
       const most = over.maxTokens! >= REPLY_CEILING_MAX;
@@ -442,6 +498,8 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
       }
       if (turn.page !== was.page) {
         watch.takeovers++;
+        watch.taken.add(`${turn.page}|${turn.run_id}`);
+        watch.comes.set(`${turn.page}|${turn.run_id}`, w.said.get(conv) ?? false);
         // T8: a turn whose page lives and whose root moved less than a minute ago is never taken
         // over by a window on a fast link; a tab of its own window may, once it is under way. A
         // page knows the server's time within half the time its measure took, its attempts and its
@@ -471,7 +529,7 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
     const held = watch.leased.get(key) ?? null;
     // Renewed by its own page before each call, it is the same pass, which began when it was taken.
     if (typeof since === "string" && held !== lease!.page) {
-      watch.leases.set(key, [...leases, { at: now, page: lease!.page, marks: storyMarks(store, key.slice(2)) }]);
+      watch.leases.set(key, [...leases, { at: now, seq: watch.seq, page: lease!.page, marks: storyMarks(store, key.slice(2)) }]);
     }
     watch.leased.set(key, typeof since === "string" ? lease!.page : null);
     const [was, is] = [watch.memories.get(key), memoryAt(store, key)];
@@ -492,6 +550,8 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
   if (call === "run" && /^t\/[^/]+$/.test(key)) {
     const run = store.model.runs.findLast((r) => r.conv === key.slice(2));
     if (run) promptChecks(store, watch, `run ${run.run_id.slice(0, 6)}`, key.slice(2), `${run.system}\n${run.content}`, watch.heldAtStart.get(run.run_id));
+    const told = run && watch.told.get(`${w.page}|${run.run_id}`);
+    if (told) asSaid(store, watch, watch.ops, run, told);
   }
   // A pass is judged by the last lease taken before its call left the page; a conversation deleted
   // while the call was on its way has no story left to judge it by.
@@ -556,10 +616,9 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
     }
     if (lease?.op === "pass") {
       // T15: none leaves that the line before its reply had not said.
-      const taken = (watch.leases.get(key) ?? []).filter((l) => l.page === w.page).at(-1)?.at ?? now;
-      const reply = (w.wrote.get(key.slice(2)) ?? []).filter((r) => r.at <= taken).at(-1);
-      // A reply of its own that another window let go, as this one slept, is its own all the same: it reads its end as it wakes.
-      if (!(reply?.said ?? w.claimed.get(key.slice(2)))) watch.violations.push(`T15 an automatic pass of ${key.slice(2, 8)} left that ${w.name} had not said`);
+      const taken = (watch.leases.get(key) ?? []).filter((l) => l.page === w.page).at(-1)?.seq ?? watch.seq;
+      const look = (w.looks.get(key.slice(2)) ?? []).filter(({ seq }) => seq <= taken).at(-1);
+      if (!look?.said) watch.violations.push(`T15 an automatic pass of ${key.slice(2, 8)} left that ${w.name} had not said`);
       // T16: nor does one leave once as many as may fail were paid for, and took the memory no further.
       if ((watch.paid.get(key) ?? 0) >= MISSES_MOST) watch.violations.push(`T16 an automatic pass of ${key.slice(2, 8)} left after ${watch.paid.get(key)} that brought nothing (${w.name})`);
       if (store.model.completions.at(-1)?.mark === key && store.model.completions.at(-1)?.at === now) watch.paid.set(key, (watch.paid.get(key) ?? 0) + 1);
@@ -582,6 +641,12 @@ async function windowOn(
   const seen = books.modules(writer, () => page.spendStore!.nowHere());
   vi.doMock("@/data/anna/calls", async (real) => seen.calls(await real()));
   vi.doMock("@/data/anna/spendStore", async (real) => seen.spendStore(await real()));
+  // Each look a page takes at a memory, after the reply it has just let go of.
+  let looks: (id: string) => void = () => {};
+  vi.doMock("@/data/anna/pass", async (real) => {
+    const its = await real<typeof import("../pass")>();
+    return { ...its, scheduleIfDue: (...asked: Parameters<typeof its.scheduleIfDue>) => (looks(asked[0]), its.scheduleIfDue(...asked)) };
+  });
   const { data, host } = await openWindow(store, {
     ...(options.id ? { window: options.id } : {}), skew: device.skew, ...(device.link ? { link: device.link } : {}),
   });
@@ -594,13 +659,20 @@ async function windowOn(
   const w: Win = {
     name, data, host, kv, story, sweep, schema, memories, turnRoot, clock, spendStore, spentHere, page: turnRoot.PAGE, device: host.id,
     calls: 0, haltAt: 0, halted: false, writer, troubles: 0, full: null, leafMs: device.leafMs, fast: device.link === null, link: Promise.resolve(),
-    sleeping: false, frozen: false, sleptAt: null, left: new Map(), said: new Map(), asking: new Map(), claimed: new Map(), wrote: new Map(), before: null, after: null,
+    sleeping: false, frozen: false, sleptAt: null, left: new Map(), said: new Map(), asking: new Map(), told: new Map(), led: new Map(), looks: new Map(), before: null, after: null,
   };
+  looks = (id) => void w.looks.set(id, [...(w.looks.get(id) ?? []), {
+    seq: options.watch?.seq ?? 0, said: options.watch?.comes.get(`${w.page}|${w.led.get(id)}`) ?? false,
+  }]);
   // What its page is told of the next reply, each time it is, and what it had been told as it asks for one.
   const { conversations, turns } = data;
   const [outlook, state, start] = [conversations.outlook, turns.state, turns.start];
   const heard = (id: string, current: Outlook["current"] | null | undefined) => {
-    if (current?.energy) w.said.set(id, current.energy.memory !== null);
+    if (!current?.energy) return;
+    const comes = current.energy.memory !== null;
+    w.said.set(id, comes);
+    const led = `${w.page}|${w.led.get(id)}`;
+    if (comes && options.watch?.taken.has(led)) options.watch.comes.set(led, true);
   };
   conversations.outlook = (id, ...rest) => outlook(id, ...rest).then((read) => (heard(id, read.current), read));
   turns.state = (id, ...rest) => state(id, ...rest).then((now) => (heard(id, now.running ? null : now.glance), now));
@@ -673,11 +745,11 @@ function models(store: FakeStore, seed: number): void {
   });
   store.model.answer("complete", (ask) => {
     const content = (ask.request?.messages ?? []).map((m) => m.content).join("\n");
-    return plain(draw(`plain:${ask.request?.maxTokens}:${content}`), completeScript(draw(`complete:${content}`), content));
+    return plain(draw(`plain:${ask.request?.maxTokens}:${content}`), ask, completeScript(draw(`complete:${content}`), content));
   });
   store.model.answer("stream", (ask) => {
     const content = JSON.stringify(ask.request?.messages ?? []);
-    return plain(draw(`plain:${ask.request?.maxTokens}:${content}`), (ask.mark === null ? penScript : cardScript)(draw(`stream:${content}`)));
+    return plain(draw(`plain:${ask.request?.maxTokens}:${content}`), ask, (ask.mark === null ? penScript : cardScript)(draw(`stream:${content}`)));
   });
 }
 
@@ -693,8 +765,11 @@ function headed(r: () => number, name: string | null, script: Script): Script {
   return { ...script, pieces: [name.slice(0, at), `${name.slice(at)}${r() < 0.3 ? " " : ""}: ${first}`, ...rest] };
 }
 
+/** What a reply is told that its model did wrong. */
+const OF_ITS_MODEL = new Set(["model_error", "model_empty", "model_only_thought", "model_thinks_too_long", "model_withheld"]);
+
 /** Whether the host refused a run for its price in its stream, before a word of it. */
-const isDear = (run: RunRecord): boolean => run.script.fail?.code === "APP_QUOTA_EXCEEDED" && run.script.fail.after === 0;
+const isDear = ({ script: { fail, pieces } }: RunRecord): boolean => fail?.code === "APP_QUOTA_EXCEEDED" && (fail.after === 0 || pieces.length === 0);
 
 /** That list with our model gone from it. */
 const withoutOurs = ({ models, ...rest }: Catalog): Catalog => ({ ...rest, models: models.filter((entry) => entry.modelName !== DEFAULT_MODEL) });
@@ -740,22 +815,24 @@ const inOnePiece = (text: string, rewritten: boolean): boolean => !(rewritten ? 
 const wasRewritten = (run: RunRecord, ops: readonly Op[], watch: Watch): boolean =>
   goesOnActing(run) && ops.some((o) => o.kind === "edit" && o.conv === run.conv && (o.end === null || o.halted ? Infinity : o.end) >= (watch.claimedAt.get(run.run_id) ?? 0));
 
-/** What the host says a turn took: most often the same after its model's call and at its end; sometimes in one of the
- *  two alone, or more at the end. In one seed of three the platform is an older one, whose turns say nothing of it. */
+/** What the host says a turn took, by its list and by what its model had just read: most often the same after its model's call
+ *  and at its end; sometimes in one of the two alone, or more at the end. In one seed of three the platform is an older one,
+ *  whose turns say nothing of it, nor of anything read again. */
 function tookBy(r: () => number): Script["credits"] {
-  const [took, x] = [Math.floor(r() * 1e6) / 1e6, r()];
-  return x < 0.8 ? took : x < 0.9 ? { context: took } : x < 0.95 ? { end: took } : { context: took, end: took + 0.25 };
+  const [, x] = [r(), r()];
+  return (took) => (x < 0.8 ? took : x < 0.9 ? { context: took } : x < 0.95 ? { end: took } : { context: took, end: took + 0.25 });
 }
 
-/** What the host says of a plain call: what it read and wrote, the Energy it took one time in two, and now and
- *  then a model its list does not name, or that takes nothing. One in fifteen is refused for its price at the
+/** What the host says of a plain call: what it read, counted as it counts a turn or next to it, and wrote, the Energy it
+ *  took one time in two, and now and then a model its list does not name, or that takes nothing. One in fifteen is refused for its price at the
  *  start, and one in twenty-five runs out of its room before it made sense; asked again in another room, it is
  *  drawn again. */
-function plain(r: () => number, script: Script): Script {
+function plain(r: () => number, { request }: Ask, script: Script): Script {
   const x = r();
+  const read = [request?.systemPrompt, ...(request?.messages ?? []).map(({ content }) => content)].reduce((sum: number, text) => sum + String(text ?? "").length, 0) / 3.5;
   const told: Script = {
-    ...script, usage: { prompt: 50 + Math.floor(r() * 4000), completion: Math.ceil(script.pieces.join("").length / 4) },
-    ...(r() < 0.5 ? { credits: Math.floor(r() * 1e6) / 1e6 } : {}), ...(x < 0.05 ? { model: "fake-free" } : x < 0.1 ? { model: "fake-elsewhere" } : {}),
+    ...script, usage: { prompt: Math.ceil(read * (0.97 + 0.06 * r())), completion: Math.ceil(script.pieces.join("").length / 4) },
+    ...(r() < 0.5 ? (r(), { credits: "priced" as const }) : {}), ...(x < 0.05 ? { model: "fake-free" } : x < 0.1 ? { model: "fake-elsewhere" } : {}),
   };
   const y = r();
   if (y < 1 / 15) return { ...told, fail: { code: "APP_QUOTA_EXCEEDED", after: -1 } };
@@ -993,6 +1070,9 @@ export type Checked = {
   stopped: number;
   /** Automatic passes lost with their page, and counted as failures by another. */
   lost: number;
+  /** Replies judged by what they were said to take, and those of them that read again what their model had just read. */
+  foreseen: number;
+  reread: number;
   /** Calls asked of the model that stands in for ours, which the host's list no longer holds. */
   standIn: number;
   /** What the replies did: runs sent, turns taken over, passes of the memory paid. */
@@ -1051,7 +1131,7 @@ export async function storm(
   const faults: string[] = [];
   const watch: Watch = {
     seq: 0, roots: new Map(), replies: new Map(), sessions: new Map(), cancels: new Map(), held: new Set(),
-    knows, thought: 0, noMore: 0, violations: [], dead: new Set(), takeovers: 0, heldAtStart: new Map(), leases: new Map(), leased: new Map(), memories: new Map(), misses: new Map(), paid: new Map(), lost: 0, comes: new Map(), stopped: 0, claimedAt: new Map(), belowRead: [], owners: new Map(), trace: options.trace,
+    knows, thought: 0, noMore: 0, violations: [], dead: new Set(), takeovers: 0, heldAtStart: new Map(), leases: new Map(), leased: new Map(), memories: new Map(), misses: new Map(), paid: new Map(), lost: 0, comes: new Map(), taken: new Set(), told: new Map(), foreseen: 0, reread: 0, ops, stopped: 0, claimedAt: new Map(), belowRead: [], owners: new Map(), trace: options.trace,
   };
   /** Passes landed and operations settled, in the order they happened. */
   let events = 0;
@@ -1611,7 +1691,16 @@ export async function storm(
           };
         }
         // The page had read what the reply would take, but one time in ten, when that read failed.
-        if (asks() < 0.9) await data.conversations.outlook(a.conv, { only: "current" }).catch(() => {});
+        if (asks() < 0.9) {
+          const before = { at: store.now(), seq: watch.seq, op: rec, roots: rootsOf(store, a.conv) };
+          // Said while a reply is being written, it is of the story without that reply: its end says another to its page,
+          // which asks for nothing until then.
+          const writing = (store.peek(`t/${a.conv}`) as { turn?: unknown } | undefined)?.turn != null;
+          const { energy } = (await data.conversations.outlook(a.conv, { only: "current" }).catch(() => null))?.current ?? {};
+          const its = energy && (rec.kind === "regenerate" ? energy.redo ?? energy.reply : rec.kind === "send" ? replyWith(energy, request!.content) : energy.reply);
+          if (its && !writing) w.told.set(a.conv, { ...before, energy: its, holds: energy!.holds ?? Infinity, price: energy!.typing.price * 1e6 });
+          else w.told.delete(a.conv);
+        } else w.told.delete(a.conv);
         try {
           const out = await data.turns.start({ conversation_id: a.conv, mode: rec.kind, ...(request ?? {}) });
           if (out.user_message) rec.msgs = [out.user_message.id];
@@ -2690,7 +2779,7 @@ export async function check(result: Result): Promise<Checked> {
   return {
     dear: model.runs.filter(isDear).length, thought: result.watch.thought, noMore: result.watch.noMore,
     standIn: model.runs.filter((run) => run.model !== DEFAULT_MODEL).length,
-    repeated, echoed, named, acted, stopped: result.watch.stopped, lost: result.watch.lost, echoesShown: result.echoesShown, owed: result.owed, runs: model.runs.length, takeovers: result.watch.takeovers,
+    repeated, echoed, named, acted, stopped: result.watch.stopped, lost: result.watch.lost, foreseen: result.watch.foreseen, reread: result.watch.reread, echoesShown: result.echoesShown, owed: result.owed, runs: model.runs.length, takeovers: result.watch.takeovers,
     passes: model.completions.filter((c) => c.mark?.startsWith("f/")).length, spending,
   };
 }

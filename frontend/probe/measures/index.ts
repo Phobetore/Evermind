@@ -4,6 +4,7 @@
  *  session and no key of its own behind. */
 import type { Step } from "../steps";
 import { beatsStep } from "./beats";
+import { cacheShareStep } from "./cacheShare";
 import { catalogStep } from "./catalog";
 import { contentLengthStep } from "./contentLength";
 import { firstWordStep } from "./firstWord";
@@ -24,6 +25,6 @@ import { usageVsEstimateStep } from "./usageVsEstimate";
 
 export const measureSteps = (): Step[] => [
   catalogStep, rawFramesStep, thinkingStep, firstWordStep, systemUnitStep, contentLengthStep, maxTokensStep, overWindowStep, quotaShapeStep, leaveStreamStep,
-  turnReadoutStep, sessionWatchStep, stopWatchStep, sendAtStep, usageVsEstimateStep, storageStep, timingsStep, beatsStep,
+  turnReadoutStep, sessionWatchStep, stopWatchStep, sendAtStep, usageVsEstimateStep, cacheShareStep, storageStep, timingsStep, beatsStep,
   offlineWriteStep,
 ];

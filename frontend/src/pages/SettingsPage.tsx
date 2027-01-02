@@ -58,7 +58,9 @@ export function SettingsPage() {
   // What each update of the automatic memory takes of the person's Energy, in an edition that says it.
   const [update, setUpdate] = useState<Energy | null>(null);
   useEffect(() => {
-    data.energy?.update().then(setUpdate, () => {});
+    const read = () => void data.energy?.update().then(setUpdate, () => {});
+    read();
+    return data.energy?.onPrices(read);
   }, []);
 
   // The page scrolls inside <main>, and the line is at the top of it.

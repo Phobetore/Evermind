@@ -18,7 +18,7 @@ import { DataError } from "../errors";
 import type { ConsolidateResult, ExtractResult } from "../types";
 import { answeredBy, asCounted, forConversation, recording, type Recording, type Who } from "./calls";
 import { limitsNow, modelToAsk, priceNow, type Price } from "./catalog";
-import { energyOfPrompt, FORECAST_WRITES } from "./foreseen";
+import { energyOfPrompt, FORECAST_WRITES, priceWith, type Foreseen } from "./foreseen";
 import { age, fresh, serverMs, serverStamp, serverTime } from "./clock";
 import { learnPass, learnReasons, ratioIn, readLearned, servedBefore, showsThinking } from "./hostModel";
 import * as kv from "./kv";
@@ -192,6 +192,10 @@ function afterMiss(memory: StoredMemory, body: Failed | null): StoredMemory {
   return told ? { ...now, failed: slotsAfter(now.failed, "pass", told) } : now;
 }
 
+/** The memory once a pass or a Remember succeeded: why one had failed is told no more, and none waits. */
+const succeeded = (memory: StoredMemory, op: Operation): StoredMemory =>
+  withMisses({ ...memory, failed: slotsAfter(memory.failed, op, null), left: 0 }, 0);
+
 /** A lease as it stands once what came of its call is counted. */
 function settledLease(lease: Lease | null): Lease | null {
   if (!lease?.asked) return lease;
@@ -254,7 +258,7 @@ export function setsOff(id: string, messages: readonly Message[], next: readonly
  *  there was too little to merge, or it could not be read whole. Whoever asked is told; nothing is
  *  kept of them. A storage or a clock that did not answer is not the memory's failure either. */
 const NOT_FAILURES = new Set([
-  "memory_busy", "conversation_changed", "facts_changed", "too_few_facts", "not_found", "story_incomplete", "network",
+  "memory_busy", "conversation_changed", "facts_changed", "too_few_facts", "not_found", "story_incomplete", "network", "memory_unsaid",
 ]);
 
 const busy = () => new DataError("Another memory task is running.", { kind: "memory_busy", status: 409 });
@@ -308,9 +312,10 @@ type Answer = { text: string; thought: number; stop: string | null; model: strin
 /** The lease this page holds, as it last wrote it, and the bytes of the memory it read: what the
  *  write at its end may carry, a new set of slices with them. `asked`: whether a call of it left for the
  *  model; `took`: what the host said its calls took, null once one was not said; `energy`: what an automatic
- *  pass was foreseen to take; `kept`: whether anything of what an automatic pass wrote stands. */
+ *  pass was foreseen to take; `said`: whether the page had said that it would leave; `kept`: whether anything of what an
+ *  automatic pass wrote stands. */
 type Held = {
-  id: string; op: Operation; since: string; weight: number; asked: boolean; took: number | null; energy: Energy | null; kept: boolean;
+  id: string; op: Operation; since: string; weight: number; asked: boolean; took: number | null; energy: Energy | null; said: boolean; kept: boolean;
 };
 
 const mine = (memory: StoredMemory, held: Held) =>
@@ -334,7 +339,7 @@ async function take(id: string, op: Operation): Promise<Held> {
     return { memory: { ...afterLost(memory), running: { since, op, page: PAGE } } };
   });
   if (refused) throw busy();
-  return { id, op, since, weight: 0, asked: false, took: 0, energy: null, kept: false };
+  return { id, op, since, weight: 0, asked: false, took: 0, energy: null, said: true, kept: false };
 }
 
 /** A new date for the lease before a call that carries `bytes`, only while it is still this
@@ -389,9 +394,9 @@ const ownRoom = ({ reply_room }: Way, limits: Limits): number =>
 /** Of what is known of the models a pass may be answered by, that of the one known to reason; null when none is. */
 export const reasoningOf = (rows: readonly (ModelRow | null)[]): ModelRow | null => rows.find((row) => row?.reasons === 1) ?? null;
 
-/** What a pass is asked of: the model, what it may be sent, what is known of the one served last and of this one (`rows`),
+/** What a pass is asked of: the model, the one that will serve it, what it may be sent, what is known of the one served last and of this one (`rows`),
  *  and what the host counts of this story for each token the engine estimates. */
-export type Asked = { model: string; limits: Limits; rows: readonly (ModelRow | null)[]; ratio: number };
+export type Asked = { model: string; served: string; limits: Limits; rows: readonly (ModelRow | null)[]; ratio: number };
 
 /** The ceilings of a pass of this prompt: its own (`own`), what the window leaves beside the prompt, never past what a
  *  plain call of this model may write (`left`), the room an earlier answer showed it needs (`room`), in this page or as
@@ -399,7 +404,7 @@ export type Asked = { model: string; limits: Limits; rows: readonly (ModelRow | 
  *  give it, where the server sends it no ceiling: its thinking would fill the first one's, and every page opened since would
  *  pay for that lost answer again. */
 export function roomsFor(
-  payload: Parameters<typeof promptTokens>[0], way: Way, { model, limits, rows }: Omit<Asked, "ratio">,
+  payload: Parameters<typeof promptTokens>[0], way: Way, { model, limits, rows }: Omit<Asked, "ratio" | "served">,
 ): { own: number; left: number; room: number; first: number } {
   const own = ownRoom(way, limits);
   const left = Math.min(windowLeft(payload, limits.window), mostWritten(limits));
@@ -409,15 +414,16 @@ export function roomsFor(
 
 /** What a pass over this prompt is foreseen to take, which most often `writes` that much, its thinking in. `again`: one the
  *  person asks for, whose answer is asked for a second time when it runs out of its room: that is in what it may take at
- *  most. */
+ *  most. `later`: how long after this is said it leaves, for one that a reply sets off. */
 export function passEnergy(
-  payload: Parameters<typeof promptTokens>[0], writes: number, way: Way, asked: Asked, price: Price, again: boolean,
-): Energy {
+  payload: Parameters<typeof promptTokens>[0], writes: number, way: Way, asked: Asked, price: Price, again: boolean, later = 0,
+): Foreseen {
   const { own, left, room, first } = roomsFor(payload, way, asked);
-  const energy = energyOfPrompt(payload, writes, first, price, asked.ratio, null);
+  const its = { writes, most: first, price, ratio: asked.ratio, reasoning: null, model: asked.served, later };
+  const energy = energyOfPrompt(payload, its);
   const { second } = secondAsk(own, room, left, STOPPED_FOR_LENGTH, 0, true, false);
   if (!again || second === null) return energy;
-  return { likely: energy.likely, most: energy.most + energyOfPrompt(payload, 0, second, price, asked.ratio, null).most };
+  return { ...energy, most: energy.most + energyOfPrompt(payload, { ...its, writes: 0, most: second }).most };
 }
 
 /** What a pass most often writes, its thinking in: as its model's were counted, and never less than its replies showed of its
@@ -437,12 +443,16 @@ async function askedOf(messages: readonly Message[]): Promise<Asked & { price: P
   const model = modelToAsk();
   const served = servedBefore(messages, model);
   const rows = await Promise.all([...new Set([served, model])].map((name) => readLearned(name)));
-  return { model, limits: limitsNow(model), rows, ratio: ratioIn(messages, { model_id: model, model: served }, rows[0]), price: priceNow(served) };
+  return {
+    model, served, limits: limitsNow(model), rows, ratio: ratioIn(messages, { model_id: model, model: served }, rows[0]),
+    price: priceWith(priceNow(served), rows[0], served),
+  };
 }
 
 /** The model's answer to a pass, asked again once, with more room, if it ran out of it: the
  *  server's `_ask`. An automatic one is not: it was said to take what one ask does, and the room it lacked is kept for the
- *  next, which says it. Nor is one foreseen to take more than HEAVY asked at all: it waits for the person. The lease is
+ *  next, which says it. Nor is one foreseen to take more than HEAVY asked at all: it waits for the person, who is told so. And
+ *  one that the page had not said (`said`) goes no further: it is on the next line. The lease is
  *  renewed before each call. A call whose answer was lost throws `model_connection_lost`, its lease to be kept. An answer that does not read is of no use to anyone, whatever is asked after it. */
 async function ask(
   held: Held, payload: { system: string; messages: { role: string; content: string }[] }, way: Way,
@@ -451,10 +461,12 @@ async function ask(
   const { model, limits, rows } = to;
   const { own, left, room, first } = roomsFor(payload, way, to);
   if (held.op === "pass") {
-    held.energy = passEnergy(payload, writesOf(rows), way, to, to.price, false);
+    const { likely, most } = passEnergy(payload, writesOf(rows), way, to, to.price, false);
+    held.energy = { likely, most };
     if (held.energy.likely > HEAVY) {
       throw new DataError("This update of the memory would take a lot of Energy: it waits for the person.", { kind: "memory_heavy" });
     }
+    if (!held.said) throw new DataError("Nobody was told that this update would leave.", { kind: "memory_unsaid" });
   }
   const turns = payload.messages.map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content }) as const);
   const tokens_in = asCounted(promptTokens(payload), rows[0]);
@@ -625,8 +637,9 @@ async function standing(id: string, before: StoredMemory, written: StoredMemory,
  *  holds (`extractionWithin`): the rest is the next pass's.
  *  Whether the lease is still this page's is told by the renewal before each call and by the
  *  write at the end, not by the memory read here. */
-async function remember(id: string, op: "pass" | "extract", holdBack: number): Promise<ExtractResult> {
+async function remember(id: string, op: "pass" | "extract", holdBack: number, said = true): Promise<ExtractResult> {
   return underLease(id, op, async (held) => {
+    held.said = said;
     const inputs = await readInputs(id);
     const read = inputs.memory;
     if (!read) throw busy();
@@ -640,8 +653,15 @@ async function remember(id: string, op: "pass" | "extract", holdBack: number): P
     const to = extractionOf(inputs, read, window) && await askedOf(inputs.messages);
     const built = to && extractionWithin(inputs, read, window, way, to);
     if (to === null || built === null) {
-      await lift(held);
-      return { facts_added: [], facts_corrected: [], summary: read.summary, memories: factsOf(id, read) };
+      const none = { facts_added: [], facts_corrected: [], summary: read.summary, memories: factsOf(id, read) };
+      if (op === "pass" || !(isPaused(read) || read.failed?.pass)) {
+        await lift(held);
+        return none;
+      }
+      // Asked for by the person, to start again what had stopped or failed: nothing is left of that to wait for.
+      const { changed } = await changeMemory(id, async (now) => (mine(now, held) ? { memory: succeeded({ ...now, running: null }, op) } : undefined));
+      if (!changed) throw busy();
+      return { ...none, ...(isPaused(read) ? { restarted: true as const } : {}) };
     }
     const { existing } = built;
     const top = built.turns[built.turns.length - 1].position;
@@ -690,7 +710,7 @@ async function remember(id: string, op: "pass" | "extract", holdBack: number): P
         ({ memory, texts } = remembered(memory, top, summary === now.summary ? null : summary));
       }
       return {
-        memory: withMisses({ ...memory, running: null, failed: slotsAfter(now.failed, op, null), left: 0, edits_seen: Math.max(now.edits_seen, seen) }, 0),
+        memory: { ...succeeded({ ...memory, running: null }, op), edits_seen: Math.max(now.edits_seen, seen) },
         texts,
       };
     });
@@ -870,7 +890,7 @@ async function passIfDue(id: string, said: boolean, looked: () => void): Promise
   }
   // In the same step as the pass is in `working`: one of the two always says what the next reply will find.
   looked();
-  if (said && passDue(got.messages, memory.position, app?.value.values?.auto_memory)) await remember(id, "pass", HOLD_BACK);
+  if (passDue(got.messages, memory.position, app?.value.values?.auto_memory)) await remember(id, "pass", HOLD_BACK, said);
 }
 
 /** What a conversation says of its memory, from its root: an operation under way while its lease

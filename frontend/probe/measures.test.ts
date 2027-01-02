@@ -172,7 +172,7 @@ describe("the measures", () => {
     const { board } = await opened();
     expect(board.rows.map((row) => row.name).slice(6)).toEqual([
       "catalog", "rawFrames", "thinking", "firstWord", "systemUnit", "contentLength", "maxTokens", "overWindow", "quotaShape", "leaveStream",
-      "turnReadout", "sessionWatch", "Stop the watch", "sendAt", "usageVsEstimate", "storage", "timings", "beats", "offlineWrite",
+      "turnReadout", "sessionWatch", "Stop the watch", "sendAt", "usageVsEstimate", "cacheShare", "storage", "timings", "beats", "offlineWrite",
     ]);
   });
 

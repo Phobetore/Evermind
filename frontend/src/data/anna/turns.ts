@@ -17,11 +17,12 @@ import {
 } from "@/engine/service";
 import { joinContinuation, joinReply, replyShown, stripThought, trimReply, type PromptStats } from "@/engine/chat";
 import { codePoints, pyRound, pyStrip } from "@/engine/text";
+import { RENEWED_BEFORE_MS } from "@/lib/energy";
 import type { Message, Outlook, SpentTotal, TurnEvent, TurnFailure, TurnState } from "@/types";
 import type { DataSource } from "../contract";
 import { DataError } from "../errors";
 import type { Asking, TurnRequest } from "../types";
-import { limitsNow, modelToAsk } from "./catalog";
+import { limitsNow, listedPrice, modelToAsk, onPrices } from "./catalog";
 import { asCounted, endedByStory, forConversation, forTurn, heardBy, recording, takenOver, type Recording, type Who } from "./calls";
 import { isId, stamp } from "./characters";
 import { age, fresh, serverMs } from "./clock";
@@ -29,13 +30,14 @@ import { mono } from "./host";
 import { countedBefore, learn, learnReasons, readLearned, servedBefore, thoughtFirst } from "./hostModel";
 import * as kv from "./kv";
 import { glanceAt } from "./forecast";
-import { countsOf, measuredReplies, replyLesson, thoughtThrough, type ModelRow } from "./learning";
+import { againLesson, countsOf, measuredReplies, replyLesson, thoughtThrough, type ModelRow } from "./learning";
 import {
-  askedBounded, cancelRun, closeSession, highestCeiling, HOST_WINDOW, NO_USAGE, openSession, promptTokens, replay, runTurn, STOPPED_FOR_LENGTH, stream,
+  askedBounded, cancelRun, closeSession, highestCeiling, HOST_WINDOW, NO_USAGE, openSession, promptOf, promptTokens, replay, runTurn, STOPPED_FOR_LENGTH, stream,
   type ModelEvent, type PlainCall, type Usage,
 } from "./model";
 import { isSaidToCome, lookComing, scheduleIfDue } from "./pass";
 import { learnedFor, names, penAsk, readInputs, sessionPrompt, turnPrompt } from "./prompt";
+import { moment, readAgain, since, type Moment } from "./rereads";
 import { keys } from "./schema";
 import { nowHere } from "./spendStore";
 import { spentOn } from "./spentHere";
@@ -178,6 +180,8 @@ type Leading = {
   story: Message[];
   learned: ModelRow | null;
   ratio: number | null;
+  /** How much of its prompt its model was to read again, as far as this page knew when it left. */
+  again: number;
   /** What its asks are for, and the line the one under way leaves in Spending; null until one has left. */
   who: Who | null;
   call: Recording | null;
@@ -205,7 +209,7 @@ const led = (id: string, rec: TurnRecord, known: Partial<Leading> = {}): Leading
   raw: "", final: false, keep: null, stopped: false, dropped: false, finished: false, done: false, sent: false, sentRun: null,
   wrote: false, arrived: 0, looked: 0, repeat: null, thinking: false, began: null, said: null, nextRun: null,
   session: null, streamId: null, model: null, ceiling: null, highest: Infinity, window: HOST_WINDOW, reserve: 0, stats: null, historyLimit: 0, replyLength: "medium",
-  story: [], learned: null, ratio: null, who: null, call: null, shown: "", prefix: "", resumed: false, reader: new AbortController(),
+  story: [], learned: null, ratio: null, again: 0, who: null, call: null, shown: "", prefix: "", resumed: false, reader: new AbortController(),
   accepted: deferred(), ended: deferred(), failure: null, userMessage: null, readers: new Set(), wake: () => {},
   unhold: root.hold(id, "turn"),
   ...known,
@@ -218,8 +222,22 @@ const leading = new Map<string, Leading>();
 const ending = new Map<string, { run_id: string; last: TurnRoot["last"]; unsent: boolean; attempt: Promise<boolean> | null; unhold: () => void }>();
 /** Conversations whose turn this page saw end, and what their next turn would read then, worked out
  *  by the first look at how the turn stands after it: carried with that end while the story is the
- *  one it was worked out on, as the server carries it, so that the page asks nothing more for it. */
-const glances = new Map<string, "due" | { revision: number; glance: Outlook["current"] | null }>();
+ *  one it was worked out on, as the server carries it, so that the page asks nothing more for it. And for as long as what it
+ *  says of the person's Energy is so, from when it was worked out (`at`). */
+const glances = new Map<string, "due" | { revision: number; glance: Outlook["current"] | null; at: Moment }>();
+
+// What was worked out at another price is not told again.
+onPrices(() => {
+  for (const id of glances.keys()) glances.set(id, "due");
+});
+
+/** A glance told again: what of it is so for a while is for that much less. Null once it is about to be so no more. */
+function stillSo(glance: Outlook["current"] | null, at: Moment): { glance: Outlook["current"] | null } | null {
+  const holds = glance?.energy?.holds;
+  if (!glance?.energy || holds === undefined) return { glance };
+  const left = holds - since(at);
+  return left > RENEWED_BEFORE_MS ? { glance: { ...glance, energy: { ...glance.energy, holds: left } } } : null;
+}
 
 /** How many characters at the end of `text` may be the start of a cut mark: held back until more
  *  comes, so that no window ever shows a line the reply will lose. */
@@ -609,7 +627,8 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
       if (cut) ending.truncated = { ...cut, version: T.rec.base.index, model_id: T.rec.model, model: served };
       // One cut at its ceiling writes that much at least: it teaches a length longer than was known, never a shorter one.
       const shorter = (current: ModelRow) => atCeiling && (counts?.[1] ?? 0) < ((measuredReplies(current) as Record<string, number | null>)[T.replyLength] ?? 0);
-      lessonOf = (current) => replyLesson(call, T.learned ?? {}, current, counts, shorter(current) ? { ...told, length: null } : told).sets;
+      const again = againLesson(usage, listedPrice(served), T.again);
+      lessonOf = (current) => ({ ...replyLesson(call, T.learned ?? {}, current, counts, shorter(current) ? { ...told, length: null } : told).sets, ...again });
     }
     reply = {
       body, ending, atCeiling, sent: atCeiling ? T.ceiling : null,
@@ -737,6 +756,7 @@ async function reading(T: Leading, system: string, content: string, again: Again
   T.sent = true;
   T.sentRun = T.rec.run_id;
   T.call = recording(T.who!, { id: T.rec.run_id, model: T.rec.model, session: T.session, ...T.rec.asked! });
+  T.again = readAgain(servedBefore(T.story, T.rec.model), promptOf({ system, content }), T.ratio ?? 1).tokens;
   const events = runTurn({
     session: T.session, runId: T.rec.run_id, system, content, model: T.rec.model, maxTokens: T.ceiling!,
     signal: T.reader.signal, mark: keys.turn(T.id), reasons: T.learned?.reasons === 1,
@@ -872,7 +892,8 @@ async function keepSession(
   T: Leading, session: string | null, more: Pick<Parameters<typeof root.beat>[2], "run_id" | "stream_id" | "capped"> = {},
 ): Promise<"kept" | "lost" | "ended" | "gone" | "full" | { failed: unknown }> {
   let error: unknown = null;
-  const asked = { ...nowHere(), attempt: T.rec.asked ? T.rec.asked.attempt + 1 : 0, tokens_in: asCounted(T.stats!.used_tokens, T.learned), ceiling: T.ceiling! };
+  const estimate = T.stats!.used_tokens;
+  const asked = { ...nowHere(), attempt: T.rec.asked ? T.rec.asked.attempt + 1 : 0, tokens_in: asCounted(estimate, T.learned), ceiling: T.ceiling!, estimate };
   for (let i = 0; i < 3; i++) {
     try {
       const change = { session, base: T.rec.base, names: T.rec.names, cut_at: T.rec.cut_at, asked, ...more };
@@ -985,7 +1006,8 @@ async function takeBack(id: string, seen: TurnRecord, stopped: boolean, began: n
     try {
       // The prompt again, from the story as it is now: how the reply ends is told as the page that
       // sent it would have. A reply is written only while the message it answers, or the reply it
-      // writes into, is the last, so the story that gets it is the one its prompt was built of.
+      // writes into, is the last, so the story that gets it is the one its prompt was built of, but for a message
+      // or a fact changed since: what that prompt was estimated at is as its root says it.
       const shape = turnShape(inputs.messages as TurnMessage[], rec.mode, "", rec.client_id, "say");
       // Read as the page that sent it read it: what was learned is written before a turn is let go.
       const { learned } = await learnedFor(inputs.messages, rec.model);
@@ -994,8 +1016,10 @@ async function takeBack(id: string, seen: TurnRecord, stopped: boolean, began: n
         inputs, "refused" in shape || rec.mode === "send" ? inputs.messages : historyOf(inputs.messages, shape) as Message[], limits, learned,
         { continuing: rec.mode === "continue" },
       );
+      const { stats } = prompt.payload;
       Object.assign(T, {
-        ceiling: rec.asked?.ceiling ?? prompt.sent, highest: highestCeiling(limits), window: limits.window, reserve: prompt.reserve, stats: prompt.payload.stats,
+        ceiling: rec.asked?.ceiling ?? prompt.sent, highest: highestCeiling(limits), window: limits.window, reserve: prompt.reserve,
+        stats: { ...stats, used_tokens: rec.asked?.estimate ?? stats.used_tokens },
         historyLimit: prompt.way.history_limit, replyLength: prompt.way.reply_length,
         story: inputs.messages, learned, ratio: prompt.ratio,
       });
@@ -1365,14 +1389,18 @@ async function state(id: string, asking?: Asking): Promise<TurnState> {
   const noted = glances.get(id);
   if (noted === undefined || got.revision === null) return got;
   if (noted !== "due") {
-    if (noted.revision === got.revision) return { ...got, glance: noted.glance, ...(await spentOf(id)) };
-    // The story moved since: what was worked out was for another.
-    glances.delete(id);
-    return got;
+    if (noted.revision !== got.revision) {
+      // The story moved since: what was worked out was for another.
+      glances.delete(id);
+      return got;
+    }
+    const still = stillSo(noted.glance, noted.at);
+    if (still) return { ...got, ...still, ...(await spentOf(id)) };
+    glances.set(id, "due");
   }
   // Side by side. A glance that fails is read by the page itself.
   const [glance, spent] = await Promise.all([glanceAt(id).catch(() => null), spentOf(id)]);
-  if (glances.get(id) === "due") glances.set(id, { revision: got.revision, glance });
+  if (glances.get(id) === "due") glances.set(id, { revision: got.revision, glance, at: moment() });
   return { ...got, glance, ...spent };
 }
 

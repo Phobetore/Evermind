@@ -923,8 +923,10 @@ describe("the automatic memory says what it takes, and knows when to stop", () =
     expect((await c.memory()).misses).toBeUndefined();
     await settled(b.kv.idle());
 
-    // Once one was counted whole, the next is said at what it took, in the same room.
+    // Once one was counted whole, the next is said at what it took, in the same room; and nothing of that one is read again by
+    // then, which would take less.
     await c.talk(8, b);
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
     const after = await ahead();
     expect(after.memory!.likely).toBeLessThan(after.memory!.most);
     expect(after.memory!.most - after.memory!.likely).toBeCloseTo(((8192 - 2_600) * OUT) / 1e6, 6);
@@ -938,7 +940,11 @@ describe("the automatic memory says what it takes, and knows when to stop", () =
     c.store.model.answer("complete", ({ request }) => ({
       pieces: [], stop: "maxTokens", usage: { prompt: 1_500, completion: request!.maxTokens!, reasoning: request!.maxTokens! },
     }));
-    for (let n = 0; n < 3; n++) await next(c);
+    for (let n = 0; n < 3; n++) {
+      // Long enough apart for nothing of one to be read again by the next, which would take less.
+      await vi.advanceTimersByTimeAsync(5 * MINUTE);
+      await next(c);
+    }
     expect(said.map(({ likely, most }) => likely === most)).toEqual([false, true, true]);
     expect((await c.memory()).failed!.pass!.kind).toBe("memory_paused");
   });
@@ -957,6 +963,29 @@ describe("the automatic memory says what it takes, and knows when to stop", () =
     await next(c);
     expect(await c.memory()).toMatchObject({ running: null, failed: null, left: 0 });
     expect((await c.memory()).facts.map((f) => f.content)).toEqual(["Renewed."]);
+  });
+
+  test.each([["the story was cut back to where it had read", true], ["nothing of it was ever read, and no one speaks", false]])("stopped after three failures, a memory with nothing left to read starts again as the person asks for it, and takes nothing: %s", async (_, cut) => {
+    const c = await scene(4);
+    const last = (await settled(c.a.data.conversations.get(c.id))).messages!.at(-1)!.position;
+    const paused = { pass: { error: "Stopped.", kind: "memory_paused", operation: "pass" as const }, last: "pass" as const };
+    const root = await c.memory();
+    await c.s.put(`f/${c.id}`, { ...root, position: last, misses: 3, left: 5, failed: paused });
+    expect((await settled(c.a.data.conversations.get(c.id))).memory_error!.kind).toBe("memory_paused");
+    const got = await settled(c.a.data.memories.extract(c.id));
+    expect(got).toMatchObject({ facts_added: [], restarted: true });
+    expect(c.store.model.completions).toEqual([]);
+    expect(await c.memory()).toMatchObject({ running: null, failed: null, left: 0 });
+    expect((await c.memory()).misses).toBeUndefined();
+    expect((await settled(c.a.data.conversations.get(c.id))).memory_error).toBeNull();
+    // Pressed again, with nothing stopped, it says nothing of it.
+    expect((await settled(c.a.data.memories.extract(c.id))).restarted).toBeUndefined();
+    // And the next that is due leaves.
+    if (!cut) return;
+    c.store.model.answer("complete", () => pass(["Kept."]));
+    await c.talk(8);
+    await next(c);
+    expect(c.store.model.completions).toHaveLength(1);
   });
 
   test("one that asks nothing says nothing, unless the conversation now says why", async () => {

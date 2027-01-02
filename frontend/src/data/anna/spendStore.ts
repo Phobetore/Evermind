@@ -182,8 +182,13 @@ const begins = new Map<string, Promise<void>>();
 /** How a call is ended. `over`: another page made it, and this one takes it over. `first`: only if nobody
  *  has ended it, as an estimate never takes the place of what the host said. `begun`: only where its
  *  beginning is kept, for a call the host never had. `alive`: of one taken over, the host's time when the
- *  page that made it was last heard of, after its call had begun: when its root was last written. */
-export type Ending = { over?: boolean; first?: boolean; begun?: boolean; alive?: number | null };
+ *  page that made it was last heard of, after its call had begun: when its root was last written. `sure`: asked as
+ *  the storage is about to be written, for a line that says what was guessed by a page that could hear nothing; null
+ *  when nothing more is known, and throws while nothing can be. */
+export type Ending = {
+  over?: boolean; first?: boolean; begun?: boolean; alive?: number | null;
+  sure?: () => Promise<({ line: Line } & Pick<Ending, "first" | "begun">) | null>;
+};
 
 /** The ends not written yet. */
 const owed = new Map<string, { line: Line; how: Ending }>();
@@ -480,6 +485,14 @@ async function takeAway(line: Line): Promise<boolean> {
 async function settled(id: string): Promise<Line | null> {
   const end = owed.get(id);
   if (!end) return null;
+  if (end.how.sure) {
+    const known = await end.how.sure();
+    delete end.how.sure;
+    if (known) {
+      end.line = known.line;
+      Object.assign(end.how, { first: known.first, begun: known.begun });
+    }
+  }
   const { line, how } = end;
   // Refused until a clear covered it: it goes with that clear where it is, as it would have had it landed. Found
   // nowhere, it is written as any other: a beginning still on its way would land after it, and count.

@@ -45,14 +45,15 @@ export type TurnRecord = {
   capped?: boolean;
   /** When this ask left and the day it was on its device, which ask of its turn it is, and what its prompt
    *  was counted to be: what a page that takes the turn over ends the line of its call by. And the most tokens it
-   *  was sent (`ceiling`), by which that page judges how it ended, as what is known of its model may have moved
+   *  was sent (`ceiling`), by which that page judges how it ended, and what the engine estimated of its prompt
+   *  (`estimate`), which the host's count of it is set beside: what is known of its model, and its story, may have moved
    *  since. Absent until its session is kept, and from a root written before calls left one. */
   asked?: Asked;
   beat: number;
   page: string;
   window: string;
 };
-export type Asked = { at: string; day: string; attempt: number; tokens_in: number; ceiling?: number };
+export type Asked = { at: string; day: string; attempt: number; tokens_in: number; ceiling?: number; estimate?: number };
 /** `last`: how the last turn ended, with the message it left as it was when nothing of it was kept. */
 export type TurnRoot = {
   turn: TurnRecord | null; last: (TurnFailure & { mode: TurnMode; unwritten?: string | null }) | null;

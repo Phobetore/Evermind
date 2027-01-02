@@ -113,9 +113,12 @@ export function ChatInput({
   const [sending, setSending] = useState(onTheWay !== undefined);
   const [penSince, setPenSince] = useState<number | null>(null);
   const ghostwriting = penSince !== null;
-  // What was pressed, while what it takes is worked out: nothing else is asked for, and the message stays as it was. Not
-  // while the person is asked about it, after which a no gives the focus back to its button.
+  // What was pressed, while what it takes is worked out: nothing else is asked for. Not while the person is asked about it,
+  // after which a no gives the focus back to its button.
   const [weighed, setWeighed] = useState<"reply" | "pen" | null>(null);
+  // From the press to what the person answers, whatever that takes: the message stays as it was, which is what was weighed
+  // and what is sent.
+  const [asked, setAsked] = useState(false);
   // The pen's advice on what to change, which takes reading: it stays under the box until the next
   // try or the next turn, whoever starts it, where anything else is only said in passing.
   const [advice, setAdvice] = useState<string | null>(null);
@@ -255,8 +258,11 @@ export function ChatInput({
     saveDraft(conversationId, text);
   }
 
-  const agreed = (to: "reply" | "pen", typed: string) =>
-    agree === undefined || agree(to, typed, (waiting) => setWeighed(waiting ? to : null));
+  const agreed = (to: "reply" | "pen", typed: string) => {
+    if (agree === undefined) return true;
+    setAsked(true);
+    return agree(to, typed, (waiting) => setWeighed(waiting ? to : null)).finally(() => setAsked(false));
+  };
 
   async function submit() {
     const content = value.trim();
@@ -411,7 +417,7 @@ export function ChatInput({
         <textarea
           ref={ref}
           value={value}
-          readOnly={sending || weighed !== null}
+          readOnly={sending || asked}
           onChange={(e) => {
             change(e.target.value);
             onTyped?.();

@@ -13,6 +13,7 @@ import * as kv from "./kv";
 import { ratioOf, type ModelRow } from "./learning";
 import { codeOf, count, hadBy, hadRun, NO_USAGE, STOPPED_FOR_LENGTH, tookBy, type Had, type ModelEvent, type Usage } from "./model";
 import type { TurnInputs } from "./prompt";
+import { keys } from "./schema";
 import { ENERGY, type Line, type Purpose } from "./spendLines";
 import { begin, end, LANDED_SOON_MS, nowHere } from "./spendStore";
 import { callBegins, callEnds, onItsWay } from "./spentHere";
@@ -54,6 +55,10 @@ export const asCounted = (tokens: number, learned: ModelRow | null): number =>
 /** How long a line waits for what it asks of the host: as its call begins, to be there while it runs; and once
  *  it is over, when nothing else hangs on it. Past it, the line does without. */
 const ASKING_MS = { begins: 2_000, ended: 10_000 };
+/** A storage that answers within this hears the host too: a page asleep, or whose link is cut, hears neither. */
+const HEARS_MS = 5_000;
+/** How many times a page that hears again puts its question to the host, where that link never answers in time. */
+const HEARING_TRIES = 3;
 /** How long the line of a turn taken over waits to know what its root says of the call once the turn is let go, when the
  *  host could not say whether it had it: the end of the turn is written in the story first. */
 const LETTING_GO_MS = 60_000;
@@ -104,6 +109,29 @@ function askedOf(session: string, run: string): { inTime: Promise<Had>; said: Pr
   return { inTime, said };
 }
 
+const tells = (had: Had | null): had is "had" | "never" | "closed" => had !== null && had !== "nothing";
+
+/** What the host says of a run by the time its line can be written, for a page that heard nothing as it first asked (`said`:
+ *  that answer, should it come). The ten seconds it waited count only where it could hear: a phone that slept, or was cut
+ *  off, waited for nothing, and the answer comes as it wakes. Throws while the storage does not answer either: the line,
+ *  which could not be written, waits with it. */
+async function hearing(session: string, run: string, said: Promise<Had>): Promise<Had> {
+  for (let tries = 0; tries < HEARING_TRIES; tries++) {
+    await kv.listed(keys.spending);
+    const before = await settledAs(said);
+    if (tells(before)) return before;
+    const asking = askedOf(session, run);
+    const had = await Promise.race([asking.inTime, said.then((late) => (tells(late) ? late : asking.inTime))]);
+    if (tells(had)) return had;
+    said = asking.said;
+    if (await hears()) break;
+  }
+  return "nothing";
+}
+
+/** Whether this page hears: the storage answers it at once. */
+const hears = (): Promise<boolean> => kv.asked(() => kv.answers(), { within: HEARS_MS }).catch(() => false);
+
 /** What the host says a turn took, for one whose reading was left before its end; null when it does not say in time. */
 const tookOf = (session: string, run: string, stream: string | null): Promise<Usage | null> =>
   kv.asked((gone) => tookBy(session, run, stream, gone), { within: ASKING_MS.ended }).catch(() => null);
@@ -152,8 +180,10 @@ function recorder(who: Who, { id, model, tokens_in, session, at, day, attempt }:
    *  without a word of it. The host says what it took all the same, once it has let its model go. */
   const isLeft = (how: How): boolean => session !== null && (last === null || how.unheard === true);
 
-  /** What the host says of a call taken over, once it does, after its line stopped waiting for it. */
+  /** What the host says of a call taken over, once it does, after its line stopped waiting for it; and whether this page
+   *  could hear it by then. */
   let late: Promise<Had> | null = null;
+  let heard = true;
 
   /** Whether the host had a call taken over, which may never have left the page that is gone: a word of it, or its
    *  name, says so; the end that was read may; and the host is asked when it was not read back, as one stopped. */
@@ -163,7 +193,9 @@ function recorder(who: Who, { id, model, tokens_in, session, at, day, attempt }:
     if (session === null) return "nothing";
     const asking = askedOf(session, id);
     late = asking.said;
-    return asking.inTime;
+    const had = await asking.inTime;
+    heard = had !== "nothing" || (await hears());
+    return had;
   }
 
   /** Its line. `known`: whether the host had it, as it said too late for the first look. */
@@ -174,7 +206,8 @@ function recorder(who: Who, { id, model, tokens_in, session, at, day, attempt }:
     const took = had === "had" && isLeft(how) ? await tookOf(session!, id, stream) : null;
     const said = { text, named, took, end: lost ? NEVER_HAD : last ?? (how.error === undefined ? null : thrown(asError(how.error))) };
     const figures = figuresOf(said);
-    told();
+    // Its session stays open while the host may still say that it never had it.
+    if (heard) told();
     const outcome = how.discarded ? "discarded"
       : outcomeOf(errorOf(said), figures, { stopped: !lost && how.stopped === true, wrote: how.wrote ?? pyStrip(text) !== "" });
     const line = await running(served ?? model, ASKING_MS.ended);
@@ -209,13 +242,25 @@ function recorder(who: Who, { id, model, tokens_in, session, at, day, attempt }:
       over = true;
       const ending = whole(how);
       const kept = (async () => {
-        let { line, heard, had } = await ending;
+        let { line, heard: toItsEnd, had } = await ending;
         let none = await isNone(had, how.turn);
         // The host may have said since that it never had it: that stands in place of nothing.
         if (had === "nothing" && late && (await settledAs(late)) === "never") {
-          ({ line, heard, had } = await whole(how, "never"));
+          ({ line, heard: toItsEnd, had } = await whole(how, "never"));
           none = true;
         }
+        /** Of one this page has no word of because it could hear none: what the host says of it once its line can be written. */
+        const sure = had !== "nothing" || none || heard ? undefined : async () => {
+          const said = await hearing(session!, id, late!);
+          heard = true;
+          if (!tells(said) || said === "closed") {
+            told();
+            return null;
+          }
+          const again = await whole(how, said);
+          if (said === "never") kv.later(() => neverHad(who.conversation_id!, id));
+          return { line: again.line, first: !again.heard, begun: said === "never" };
+        };
         if (had === "never") kv.later(() => neverHad(who.conversation_id!, id));
         // Its own page ends a line where it put it down, when that was soon after the call began: another
         // looks for it only after that, be it another tab of the same window, which need not wait for a turn
@@ -227,7 +272,9 @@ function recorder(who: Who, { id, model, tokens_in, session, at, day, attempt }:
         // An estimate never takes the place of an end, which may say what the host did. And a call the host
         // never had has a line only if one was put down.
         const said = thrownAway ? { ...line, outcome: "discarded" as const } : line;
-        const standing = end(said, { over: taken !== null, first: !heard, begun: none, ...(taken?.alive != null ? { alive: taken.alive } : {}) });
+        const standing = end(said, {
+          over: taken !== null, first: !toItsEnd, begun: none, ...(taken?.alive != null ? { alive: taken.alive } : {}), ...(sure ? { sure } : {}),
+        });
         written = standing.then(() => said);
         return standing;
       })();

@@ -48,6 +48,7 @@ export function ChatSidePanel({
   energyBefore = null,
   counting = false,
   agree,
+  changing = (change) => change(),
   onPromptChange,
   sentFacts = null,
   takeFocus = false,
@@ -86,6 +87,9 @@ export function ChatSidePanel({
   counting?: boolean;
   /** Whether the person agrees to what this takes of their Energy, asked before anything is. Absent, nothing is asked. */
   agree?: (to: "remember" | "condense") => Promise<boolean>;
+  /** Makes a change of what the next actions read, for the page to know that it is on its way: once it is kept it is told by
+   *  `onPromptChange`, or `onConversationChange` for another persona. */
+  changing?: <T>(change: () => Promise<T>) => Promise<T>;
   /** What the next actions read, or take, was changed here: by the facts, the summary or the directive, or by what was asked
    *  of the memory, whatever came of it. */
   onPromptChange?: () => void;
@@ -421,7 +425,7 @@ export function ChatSidePanel({
     fail("directive", null);
     if (value !== (conversation.author_note ?? "")) {
       try {
-        await data.conversations.update(conversation.id, { author_note: value });
+        await changing(() => data.conversations.update(conversation.id, { author_note: value }));
       } catch (e) {
         fail("directive", describeError(e, t));
         return;
@@ -492,7 +496,7 @@ export function ChatSidePanel({
     if (!content) return;
     fail("memory", null);
     try {
-      const saved = await data.memories.create(conversation.id, { content, is_pinned: true });
+      const saved = await changing(() => data.memories.create(conversation.id, { content, is_pinned: true }));
       // The model's fact of the same words, if it had one, is theirs now. It goes where the server
       // lists it, which may be far up a long list: drawn out there, while the box stays in view for
       // the next, and the line under it offers to go and see it.
@@ -541,7 +545,7 @@ export function ChatSidePanel({
   async function togglePin(memory: Memory) {
     fail("memory", null);
     try {
-      const updated = await data.memories.update(memory.id, { is_pinned: !memory.is_pinned });
+      const updated = await changing(() => data.memories.update(memory.id, { is_pinned: !memory.is_pinned }));
       setMemories((prev) => prev.map((m) => (m.id === memory.id ? updated : m)));
     } catch (e) {
       failedMemory(e);
@@ -551,7 +555,7 @@ export function ChatSidePanel({
   async function removeFact(memory: Memory) {
     fail("memory", null);
     try {
-      await data.memories.remove(memory.id);
+      await changing(() => data.memories.remove(memory.id));
       setMemories((prev) => prev.filter((m) => m.id !== memory.id));
       if (editing?.id === memory.id) setEditing(null);
       // Where the source keeps it, it can be had back: at once, and from the forgotten after.
@@ -572,7 +576,7 @@ export function ChatSidePanel({
     const undone = forgotHere?.forgot.id === memory.id ? forgotHere : null;
     setTold((now) => (now && "forgot" in now && now.forgot.id === memory.id ? null : now));
     try {
-      const back = await data.memories.restore!(memory.id);
+      const back = await changing(() => data.memories.restore!(memory.id));
       // The server tells apart the facts of the same turn and second, which a pass writes several
       // of, by an order the page lacks. Undone where it stood, the fact goes back between the same
       // facts; put back from the forgotten, it goes where the server lists it.
@@ -616,7 +620,7 @@ export function ChatSidePanel({
     if (text === memory.content) return stopEditing();
     fail("memory", null);
     try {
-      const updated = await data.memories.update(memory.id, { content: text });
+      const updated = await changing(() => data.memories.update(memory.id, { content: text }));
       // Another fact that said these words is one with it now: it goes.
       setMemories((prev) => inListOrder(prev
         .filter((m) => m.id === memory.id || m.content !== updated.content)
@@ -640,12 +644,12 @@ export function ChatSidePanel({
     // What the last change did stays true until this one is saved; why it was refused does not.
     setPersonaSaid((said) => (said === "changed" ? said : null));
     try {
-      const saved = await data.conversations.update(conversation.id, { persona_id: personaId }).catch(async (error) => {
+      const saved = await changing(() => data.conversations.update(conversation.id, { persona_id: personaId }).catch(async (error) => {
         // No answer came: the server may have taken the change all the same, and says what it holds.
         const held = isUnanswered(error) ? await data.conversations.withoutMessages(conversation.id).catch(() => null) : null;
         if (held?.persona_id !== personaId) throw error;
         return held;
-      });
+      }));
       write({ persona_id: saved.persona_id });
       setPersonaSaid("changed");
     } catch (e) {
@@ -658,7 +662,7 @@ export function ChatSidePanel({
   async function saveSummary() {
     fail("summary", null);
     try {
-      await data.conversations.update(conversation.id, { summary, summary_was: summaryDraft?.over });
+      await changing(() => data.conversations.update(conversation.id, { summary, summary_was: summaryDraft?.over }));
     } catch (e) {
       fail("summary", describeError(e, t));
       return;

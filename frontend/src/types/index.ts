@@ -328,7 +328,11 @@ export interface OutlookEntry {
 
 /** What an action takes of the person's Energy, in the browser edition. `likely`: what it most often takes, and what the
  *  page says. `most`: what its request may take at most, which is what the host weighs it by. */
-export interface Energy { likely: number; most: number }
+export interface Energy {
+  likely: number; most: number;
+  /** For how many ms it is so, where that is not for as long as nothing changes (`EnergyAhead.holds`). */
+  holds?: number;
+}
 
 /** What the engine reads to say which entries of a lorebook the next message calls (`matchLore`): the `entries` and the
  *  `rules` they are called by, the newest turns (`recent`), the names of both, and the room the entries have (`budget`).
@@ -345,13 +349,23 @@ export interface LoreAhead {
 
 /** What may be asked of a conversation next, and what each would take. */
 export interface EnergyAhead {
-  /** Sent, written again or gone on with. */
+  /** Sent, or gone on with. */
   reply: Energy;
+  /** The last reply written again, or that of the last message when it still waits for one: the model may have just read its
+   *  whole prompt. Absent when there is none. */
+  redo?: Energy;
   /** What tells how much a message typed for that reply adds to it (`replyWith`), in the tokens the host counts: the
    *  `price` of one that is read, how many it counts for each the engine estimates (`ratio`), how many more the prompt
    *  holds before older words leave it (`room`), and how many of those there are to leave (`story`). `lore`: what tells
-   *  which entries of the lorebook it would call; absent for a card with none. */
-  typing: { price: number; ratio: number; room: number; story: number; lore?: LoreAhead };
+   *  which entries of the lorebook it would call; absent for a card with none. `again`: what is spared in `reply` by the
+   *  model reading again what it has just read, and no longer is once an entry comes into the prompt before it (`lore`), or
+   *  once older words leave it (`older`); absent when nothing is. */
+  typing: {
+    price: number; ratio: number; room: number; story: number; again?: { lore: number; older: number }; lore?: LoreAhead;
+    /** The same of the pen, which is sent what is typed in the words of an instruction (`begun`, in the engine's tokens), before
+     *  the turns of the story: what was spared of those in `pen` no longer is (`again`). */
+    pen?: { begun: number; again: number };
+  };
   /** The update of the memory that this reply will set off; null when it sets none off. */
   memory: Energy | null;
   pen: Energy;
@@ -359,6 +373,9 @@ export interface EnergyAhead {
   remember: Energy | null;
   /** Null with too few facts, so that nothing is asked. */
   condense: Energy | null;
+  /** For how many ms from when it was worked out all of this is so: what a model has just read takes a tenth to be read
+   *  again, for a few minutes. Absent: until something else changes it. */
+  holds?: number;
 }
 
 /** The conversation's AI under its way, then every AI under its way, then every way with its AI. */
