@@ -616,6 +616,57 @@ describe("the host's list", () => {
     expect(glance!.energy!.reply.likely).toBeCloseTo(taken(glance!.used_tokens, 80), 3);
   });
 
+  test("comes once the page has said what it takes at the price kept: the page is told, and says it at the list's", async () => {
+    const s = await scene({ catalog: priced(600, 1_200) });
+    slowly(s, () => new Promise((resolve) => setTimeout(resolve, 4 * SECOND)));
+    let told = 0;
+    const stop = s.data.energy!.onPrices(() => void told++);
+    const { used_tokens, energy } = await s.current();
+    expect(energy!.reply.likely).toBeCloseTo(taken(used_tokens, 400), 9);
+    expect(told).toBe(0);
+    await vi.advanceTimersByTimeAsync(3 * SECOND);
+    expect(told).toBe(1);
+    expect((await s.ahead()).reply.likely).toBeCloseTo((used_tokens * 600 + 400 * 1_200) / 1e6, 9);
+
+    // Read again an hour later: told only when what was said of it has moved.
+    await vi.advanceTimersByTimeAsync(61 * MINUTE);
+    await s.ahead();
+    await vi.advanceTimersByTimeAsync(5 * SECOND);
+    expect(told).toBe(1);
+    s.store.model.setCatalog(priced(900, 1_200));
+    await vi.advanceTimersByTimeAsync(61 * MINUTE);
+    await s.ahead();
+    await vi.advanceTimersByTimeAsync(5 * SECOND);
+    expect(told).toBe(2);
+    stop();
+    s.store.model.setCatalog(priced(300, 1_200));
+    await vi.advanceTimersByTimeAsync(61 * MINUTE);
+    await s.ahead();
+    await vi.advanceTimersByTimeAsync(5 * SECOND);
+    expect(told).toBe(2);
+  });
+
+  test("that comes in time, or says what was kept of our model, tells nobody of anything", async () => {
+    for (const [after, catalog] of [[SECOND, priced(600, 1_200)], [4 * SECOND, priced(IN, OUT)]] as const) {
+      const s = await scene({ catalog });
+      slowly(s, () => new Promise((resolve) => setTimeout(resolve, after)));
+      let told = 0;
+      s.data.energy!.onPrices(() => void told++);
+      await s.current();
+      await vi.advanceTimersByTimeAsync(10 * SECOND);
+      expect(told, `a list after ${after} ms`).toBe(0);
+    }
+  });
+
+  test("moves what the end of a turn told before it came: told again, it is worked out at the new price", async () => {
+    const s = await scene({ catalog: priced(600, 1_200) });
+    slowly(s, () => new Promise((resolve) => setTimeout(resolve, 20 * SECOND)));
+    await heard(s);
+    const before = (await s.glance()).energy!.reply.likely;
+    await vi.advanceTimersByTimeAsync(30 * SECOND);
+    expect((await s.glance()).energy!.reply.likely / before).toBeGreaterThan(5);
+  });
+
   test("comes while the page works out what it says, without our model: the one to be asked for is the one it says it of", async () => {
     const { models } = priced(200, 900, { modelName: "maker/next" });
     const s = await scene({ catalog: { models } });

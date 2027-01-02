@@ -39,6 +39,20 @@ let due = -Infinity;
 let askedAt = -Infinity;
 let reading: Promise<void> | null = null;
 
+/** What was said of each model an action was foreseen for, since the list was last read: what a new one may move. */
+const said = new Map<string, string>();
+const saying = (model: string): string => JSON.stringify([askedNow(), limitsNow(model), priceFor(model)]);
+
+const hearers = new Set<() => void>();
+
+/** Told when a list read moves what was said of an action: one that comes late, after the price kept had been said, or one that
+ *  changes the price, the model asked for or what it may be sent. Gives back what stops the telling. */
+export function onPrices(hear: () => void): () => void {
+  const own = () => hear();
+  hearers.add(own);
+  return () => void hearers.delete(own);
+}
+
 /** The prices of an entry, only when it says they are for a million tokens: a medium is priced by
  *  the image or by the second. One price alone prices nothing. */
 export function pricesOf(pricing: unknown): Pick<Listed, "price_in" | "price_out"> {
@@ -107,6 +121,11 @@ async function read(): Promise<void> {
     });
     last = listOf(await Promise.race([connect().then((host) => host.llm.catalog()), late]));
     next = CATALOG_FRESH_MS;
+    const moved = [...said].some(([model, before]) => saying(model) !== before);
+    if (moved) {
+      said.clear();
+      for (const hear of [...hearers]) hear();
+    }
   } catch {
     // What the list said last still stands.
   } finally {
@@ -175,7 +194,11 @@ export const listedPrice = (model: string): Price | null => whole(inList(model))
 
 /** The price an action is foreseen at, for the model it will most likely be served by: the list's, as it was last read,
  *  else that of the model asked for, else the one kept. */
-export const priceNow = (model: string): Price =>
+export function priceNow(model: string): Price {
+  said.set(model, saying(model));
+  return priceFor(model);
+}
+const priceFor = (model: string): Price =>
   whole(inList(model)) ?? whole(inList(askedNow())) ?? { price_in: FALLBACK.price_in, price_out: FALLBACK.price_out };
 
 /** The same, for a page that may have no list yet: it is waited for, never past FORECAST_WAIT_MS, and not at all where

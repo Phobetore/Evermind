@@ -377,7 +377,8 @@ that will build it: a way whose oldest turns leave, a fact added, a summary writ
 called stop what is read again there by themselves. A page just opened keeps none, and says the whole
 price. What is said so holds for four minutes, two less than the platform was seen to keep a prompt:
 `holds` says for how long, and the page works it out again shortly before, or waits as it does when it
-opens (`src/lib/useHolding.ts`). What a token read again costs is not in the list: a reply that read some
+opens (`src/lib/useHolding.ts`). So it does when the host's list comes after what was said at the price kept,
+or changes it (`onPrices` in `src/data/anna/catalog.ts`). What a token read again costs is not in the list: a reply that read some
 teaches it (`againLesson`), and `src/data/anna/fallback.ts` says it of our model until one has, with how
 to measure it again. A model whose replies show none is said at the whole price.
 

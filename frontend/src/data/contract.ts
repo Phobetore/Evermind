@@ -246,6 +246,9 @@ export interface DataSource {
     update(): Promise<Energy>;
     /** What is left, as the host last said it; null when it does not. `fresh`: asked again past a minute. */
     left(options?: { fresh?: boolean }): Promise<number | null>;
+    /** Told when what an action was said to take has moved, whatever it is: the host's list came only once it was said, or has
+     *  changed the price. Gives back what stops the telling. */
+    onPrices(hear: () => void): () => void;
     /** Told of each automatic update of a memory this page makes, as it leaves and once it is over: `took`, what the host
      *  said it took, null when it did not say of all of it. Gives back what stops the telling. */
     onUpdate(

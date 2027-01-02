@@ -22,7 +22,7 @@ import type { Message, Outlook, SpentTotal, TurnEvent, TurnFailure, TurnState } 
 import type { DataSource } from "../contract";
 import { DataError } from "../errors";
 import type { Asking, TurnRequest } from "../types";
-import { limitsNow, listedPrice, modelToAsk } from "./catalog";
+import { limitsNow, listedPrice, modelToAsk, onPrices } from "./catalog";
 import { asCounted, endedByStory, forConversation, forTurn, heardBy, recording, takenOver, type Recording, type Who } from "./calls";
 import { isId, stamp } from "./characters";
 import { age, fresh, serverMs } from "./clock";
@@ -225,6 +225,11 @@ const ending = new Map<string, { run_id: string; last: TurnRoot["last"]; unsent:
  *  one it was worked out on, as the server carries it, so that the page asks nothing more for it. And for as long as what it
  *  says of the person's Energy is so, from when it was worked out (`at`). */
 const glances = new Map<string, "due" | { revision: number; glance: Outlook["current"] | null; at: Moment }>();
+
+// What was worked out at another price is not told again.
+onPrices(() => {
+  for (const id of glances.keys()) glances.set(id, "due");
+});
 
 /** A glance told again: what of it is so for a while is for that much less. Null once it is about to be so no more. */
 function stillSo(glance: Outlook["current"] | null, at: Moment): { glance: Outlook["current"] | null } | null {

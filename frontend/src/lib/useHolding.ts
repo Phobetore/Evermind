@@ -1,3 +1,4 @@
+import { data } from "@/data";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RENEWED_BEFORE_MS } from "./energy";
 
@@ -41,8 +42,8 @@ export function watchTerm(holds: number, { renew, over }: { renew: () => void; o
   };
 }
 
-/** Whether what a page says of the person's Energy is still so, where it is for a while only: what a model has just read takes
- *  less to be read again for a few minutes. `over`: it is not, and is being worked out again (`renew`): the page is then as it
+/** Whether what a page says of the person's Energy is still so: what a model has just read takes less to be read again, for a few
+ *  minutes only, and the host's list may come after it was said, or change its price. `over`: it is not, and is being worked out again (`renew`): the page is then as it
  *  was before anything was said. `holds`: the same as something is asked for, which then is not. */
 export function useHolding<Said extends { holds?: number }>(said: Said | null, renew: () => void): { over: boolean; holds: () => boolean } {
   const [past, setPast] = useState<Said | null>(null);
@@ -55,5 +56,10 @@ export function useHolding<Said extends { holds?: number }>(said: Said | null, r
       term.current = null;
     };
   }, [said, renew]);
+  // Worked out again even where nothing is said yet: what is on its way may be of the old price.
+  useEffect(() => data.energy?.onPrices(() => {
+    setPast(said);
+    renew();
+  }), [said, renew]);
   return { over: said !== null && past === said, holds: useCallback(() => !term.current?.isOver(), []) };
 }

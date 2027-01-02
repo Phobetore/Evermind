@@ -10,7 +10,7 @@ import { estimateOfEntry, lengthGuessed, REPLY_GUESS, replyTokensOf, type Reader
 import type { Energy, EnergyAhead, LoreAhead, Message, Outlook } from "@/types";
 import type { DataSource } from "../contract";
 import { cardAsk } from "./assist";
-import { askedNow, forecastPrice, limitsNow, priceNow, quotaOf, type Price } from "./catalog";
+import { askedNow, forecastPrice, limitsNow, onPrices, priceNow, quotaOf, type Price } from "./catalog";
 import { energyOf, energyOfPrompt, FORECAST_WRITES, priceWith, spared, type Foreseen } from "./foreseen";
 import { ratioIn, readLearned, wroteLately } from "./hostModel";
 import { marginFor, measuredReplies, ratioOf, thinkingTaken, type ModelRow } from "./learning";
@@ -276,4 +276,5 @@ export const energy: NonNullable<DataSource["energy"]> = {
   update,
   left: async (options) => (await quotaOf(options))?.remainingCU ?? null,
   onUpdate: pass.onUpdate,
+  onPrices,
 };
