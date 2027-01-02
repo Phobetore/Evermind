@@ -5,13 +5,25 @@ import { RENEWED_BEFORE_MS } from "./energy";
 /** How early a timer may fire, by the clocks it is looked at with. */
 const EARLY_MS = 50;
 
+/** How many ms more something said now is so that is for `holds`: by both clocks of the device, as a phone that sleeps stops
+ *  one of them. */
+function leftOf(holds: number): () => number {
+  const from = { now: Date.now(), mono: performance.now() };
+  return () => holds - Math.max(Math.abs(Date.now() - from.now), performance.now() - from.mono);
+}
+
+/** Gives what says whether something said now still is so, which is for that many ms, or until something changes it. */
+export function stillSo(holds = Infinity): () => boolean {
+  const left = leftOf(holds);
+  return () => left() > EARLY_MS;
+}
+
 /** Watches over something said that is so for `holds` ms from now: `renew` is called once shortly before its term, for what
  *  comes next to take its place with nothing seen of it, and `over` at that term, should nothing have by then. A phone that
  *  sleeps stops its timers, and one of its clocks with them: it is looked at again as the page is come back to, and as
  *  something is about to be asked for on it (`isOver`). */
 export function watchTerm(holds: number, { renew, over }: { renew: () => void; over: () => void }): { isOver: () => boolean; stop: () => void } {
-  const from = { now: Date.now(), mono: performance.now() };
-  const left = () => holds - Math.max(Math.abs(Date.now() - from.now), performance.now() - from.mono);
+  const left = leftOf(holds);
   let asked = false;
   let ended = false;
   const look = () => {

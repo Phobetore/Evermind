@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { RENEWED_BEFORE_MS } from "./energy";
-import { watchTerm } from "./useHolding";
+import { stillSo, watchTerm } from "./useHolding";
 
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
@@ -34,6 +34,20 @@ function watched(holds: number) {
   const on = { renew: vi.fn(), over: vi.fn() };
   return { ...on, term: watchTerm(holds, on) };
 }
+
+test("something said is so for as long as it was said to be, by whichever clock went on, and for good where nothing says", () => {
+  const [forAWhile, always] = [stillSo(3 * MINUTE), stillSo()];
+  pass(3 * MINUTE - SECOND);
+  expect([forAWhile(), always()]).toEqual([true, true]);
+  pass(SECOND);
+  expect([forAWhile(), always()]).toEqual([false, true]);
+  const slept = stillSo(3 * MINUTE);
+  vi.setSystemTime(Date.now() + 20 * MINUTE);
+  expect(slept()).toBe(false);
+  const set = stillSo(3 * MINUTE);
+  mono += 20 * MINUTE;
+  expect(set()).toBe(false);
+});
 
 describe("a figure that is so for a while", () => {
   test("is worked out again shortly before its term, once, and is over at it where nothing took its place", () => {

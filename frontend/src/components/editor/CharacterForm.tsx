@@ -25,9 +25,9 @@ import { energyText } from "@/lib/energy";
 import { savePortrait } from "@/lib/portraitSizes";
 import { keptByThePage } from "@/lib/spending";
 import { taking } from "@/lib/taking";
-import { HELD_MOST_MS, useCounting } from "@/lib/useCounting";
-import { useEnergyAsk } from "@/lib/useEnergyAsk";
-import { useHolding } from "@/lib/useHolding";
+import { HELD_MOST_MS, useCounting, WEIGHED_LEAST_MS } from "@/lib/useCounting";
+import { agreedAsItLeaves, useEnergyAsk, type Takes } from "@/lib/useEnergyAsk";
+import { stillSo, useHolding } from "@/lib/useHolding";
 import { describeError, isUnanswered } from "@/lib/errors";
 import { downloadBlob, isolated, newId } from "@/lib/utils";
 import type { Ai, CharacterWithLore, Energy, LoreEntry, NoteRole } from "@/types";
@@ -90,8 +90,6 @@ const costOf = ({ brief, draft, loreEntries, loreDraft }: { brief: string; draft
 
 /** How long after the last letter typed what the card takes is worked out again. */
 const COSTED_AFTER_MS = 400;
-/** The least a press waits for it, when it is not known by then: a storage that did not answer may now. */
-const WEIGHED_LEAST_MS = 1_000;
 
 /** How long the read of a card's conversations may hold back the question that deletes it: past
  *  that, on a slow link, the question is asked without their number. */
@@ -336,10 +334,10 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
   // What a card asked for now takes of the person's Energy, in an edition that says it: worked out as the form opens,
   // then each time the typing pauses, and as the assistant ends, which may have shown more of what its model takes; and again
   // once what was said is so no more (`recosted`), as a card just written has its model read the most of the next one again for
-  // a few minutes. What was said last stays until then. `of`: the form it is the cost of.
+  // a few minutes. What was said last stays until then. `of`: the form it is the cost of; `isSo`: whether its minutes last.
   const [recosted, setRecosted] = useState(0);
   const form = useMemo(() => ({ brief, draft, loreEntries, loreDraft, generating, recosted }), [brief, draft, loreEntries, loreDraft, generating, recosted]);
-  const [costKept, setCost] = useState<{ of: typeof form; energy: Energy } | null>(null);
+  const [costKept, setCost] = useState<{ of: typeof form; energy: Energy; isSo: () => boolean } | null>(null);
   const { over, holds } = useHolding(costKept?.energy ?? null, useCallback(() => setRecosted((n) => n + 1), []));
   const cost = over ? null : costKept;
   const uncosted = useCounting(cost !== null);
@@ -356,7 +354,7 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
     const asked = setTimeout(() => {
       costOf(form).then(
         (energy) => {
-          if (!old) setCost({ of: form, energy });
+          if (!old) setCost({ of: form, energy, isSo: stillSo(energy.holds) });
         },
         // Said again at the next letter.
         () => {},
@@ -369,23 +367,26 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
     };
   }, [form]);
 
-  /** Whether the person agrees to what this form takes as it is pressed. What was said may be of a form from before, or so no
-   *  more: it is then worked out first, for no longer than its button is held for it in all. */
+  /** Whether the person agrees to what this form takes as it leaves. What was said may be of a form from before, or so no
+   *  more, as it is pressed or once the question was read: it is then worked out first, for no longer than its button is held
+   *  for it in all. */
   async function allowed(): Promise<boolean> {
-    if (cost?.of === form && holds()) {
-      if (!(await agreed(cost.energy))) return false;
-      // The question may have been read for longer than that was so.
-      if (holds()) return true;
-    }
-    setWeighing(true);
-    const most = Math.max(WEIGHED_LEAST_MS, typedAt.current + HELD_MOST_MS - performance.now());
-    const late = new Promise<null>((resolve) => setTimeout(() => resolve(null), most));
-    const energy = await Promise.race([costOf(form).catch(() => null), late]);
+    let said = cost?.of === form ? { ...cost, isSo: () => cost.isSo() && holds() } : null;
+    const known = async (): Promise<Takes> => {
+      if (said?.isSo()) return said.energy;
+      setWeighing(true);
+      const most = Math.max(WEIGHED_LEAST_MS, typedAt.current + HELD_MOST_MS - performance.now());
+      const late = new Promise<null>((resolve) => setTimeout(() => resolve(null), most));
+      const energy = await Promise.race([costOf(form).catch(() => null), late]);
+      if (!here.current) return "unknown";
+      setWeighing(false);
+      if (!energy) return "unknown";
+      said = { of: form, energy, isSo: stillSo(energy.holds) };
+      setCost(said);
+      return energy;
+    };
     // Nothing is asked of who has gone to another page meanwhile.
-    if (!here.current) return false;
-    setWeighing(false);
-    if (energy) setCost({ of: form, energy });
-    return agreed(energy ?? "unknown");
+    return agreedAsItLeaves(known, async (takes) => here.current && agreed(takes));
   }
 
   const costSaid = cost && t("anna.cost.one", { amount: energyText(cost.energy.likely, locale, t) });
