@@ -162,6 +162,17 @@ test("the minutes of a figure that end make no reading under way one of before a
   expect(held.take(ahead(2), reading)).toBe(true);
 });
 
+test("a press made once nobody could say any more waits a moment for what has just been asked for again", async () => {
+  const held = energyNow();
+  await vi.advanceTimersByTimeAsync(60_000);
+  const got: unknown[] = [];
+  void held.now(1_000).then((figures) => got.push(figures));
+  await vi.advanceTimersByTimeAsync(999);
+  expect(got).toEqual([]);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(got).toEqual([null]);
+});
+
 test("as the page opens, nothing is known, and an edition that says nothing of it never knows", async () => {
   const held = energyNow();
   expect(held.known()).toBe(false);

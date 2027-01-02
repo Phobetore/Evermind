@@ -72,8 +72,9 @@ export function energyNow() {
     /** Whether a change is on its way, and waited for. */
     changing: () => waited > 0,
     known: () => known() !== null,
-    /** At once, or once they have been worked out again; null when that has taken too long, counted from when they were last known. */
-    now(): Promise<EnergyAhead | null> {
+    /** At once, or once they have been worked out again; null when that has taken too long, counted from when they were last
+     *  known, and in no less than `least`, for what has just been asked for again. */
+    now(least = 0): Promise<EnergyAhead | null> {
       if (known()) return Promise.resolve(held);
       return new Promise((resolve) => {
         const press = (now: EnergyAhead | null) => {
@@ -81,7 +82,7 @@ export function energyNow() {
           presses.delete(press);
           resolve(now);
         };
-        const late = setTimeout(() => press(null), Math.max(0, since + HELD_MOST_MS - performance.now()));
+        const late = setTimeout(() => press(null), Math.max(least, since + HELD_MOST_MS - performance.now()));
         presses.add(press);
       });
     },

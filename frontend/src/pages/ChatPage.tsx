@@ -38,7 +38,7 @@ import { memoryFailed } from "@/lib/memoryMark";
 import { TITLE_MAX } from "@/lib/oneLineText";
 import { personaPlayed } from "@/lib/persona";
 import { holdSizes, wantSizes } from "@/lib/portraitSizes";
-import { useCounting } from "@/lib/useCounting";
+import { HELD_MOST_MS, useCounting, WEIGHED_LEAST_MS } from "@/lib/useCounting";
 import { agreedAsItLeaves, useEnergyAsk, type Takes } from "@/lib/useEnergyAsk";
 import { useEnergyLeft, useReadAfterRefusal } from "@/lib/useEnergyLeft";
 import { useHolding } from "@/lib/useHolding";
@@ -327,21 +327,32 @@ function ChatView({ id }: { id: string }) {
   }, [figures]);
   const glanceAsked = useRef(0);
   const glanceFailed = useRef(0);
+  // Since when the last read sent has had no answer; null once it has one.
+  const glanceSince = useRef<number | null>(null);
   /** A read about to be sent: whether it is still the last once it is answered, and as of what. */
   const glanceSent = useCallback(() => {
     const sent = ++glanceAsked.current;
-    return { asOf: figures.asOf(), isLast: () => sent === glanceAsked.current };
+    glanceSince.current = performance.now();
+    return {
+      asOf: figures.asOf(),
+      isLast: () => sent === glanceAsked.current,
+      answered: () => {
+        if (sent === glanceAsked.current) glanceSince.current = null;
+      },
+    };
   }, [figures]);
   const readGlance = useCallback(function read() {
-    const { asOf, isLast } = glanceSent();
+    const { asOf, isLast, answered } = glanceSent();
     data.conversations.outlook(id, { only: "current" }).then(
       (got) => {
+        answered();
         glanceFailed.current = 0;
         if (isLast()) takeGlance(got.current, asOf);
       },
       // The chip keeps what it said, or the way's name: nothing to tell. But what each action takes comes with it
       // where the edition says it, and is said before anything is asked for: it is read again.
       () => {
+        answered();
         if (!data.energy || ++glanceFailed.current > COUNTED_AGAIN) return;
         setTimeout(() => {
           if (isLast()) read();
@@ -351,6 +362,26 @@ function ChatView({ id }: { id: string }) {
   }, [id, glanceSent, takeGlance]);
   // No read follows a page that has gone.
   useEffect(() => () => void (glanceAsked.current += 1), []);
+  /** What each action takes is needed: where it is not known it is read, unless it is being, or will be once a change is kept.
+   *  The page stops reading it by itself after a few failures, and a read sent as the link went may never be answered. */
+  const readUnknown = useCallback(() => {
+    const since = glanceSince.current;
+    if (!data.energy || glanceAsked.current === 0 || figures.known() || figures.changing()) return;
+    if (since !== null && performance.now() - since < HELD_MOST_MS) return;
+    glanceFailed.current = 0;
+    readGlance();
+  }, [figures, readGlance]);
+  useEffect(() => {
+    const back = () => {
+      if (document.visibilityState === "visible") readUnknown();
+    };
+    window.addEventListener("online", back);
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      window.removeEventListener("online", back);
+      document.removeEventListener("visibilitychange", back);
+    };
+  }, [readUnknown]);
   // What each action of the conversation takes of the person's Energy, in an edition that says it; null until it does, and
   // from a change of the way until it is worked out under the new one. What was said before keeps its room meanwhile. Some of
   // it may be so for a few minutes only: it is worked out again before they are past, and said no more after.
@@ -361,7 +392,9 @@ function ChatView({ id }: { id: string }) {
   const replyCost = energy ? energyText(replyInAll(energy).likely, locale, t) : undefined;
   const redoCost = energy ? energyText(redoInAll(energy).likely, locale, t) : undefined;
   const { left, read: readLeft, took } = useEnergyLeft(energy?.reply.likely);
-  const counting = useCounting(conversation === null || energy !== null);
+  // While a press waits for it too, were the buttons given back before it was known.
+  const [weighed, setWeighed] = useState(false);
+  const counting = useCounting(conversation === null || energy !== null) || weighed;
   const agreed = useEnergyAsk();
   const costLine = useId();
   const costId = data.energy ? costLine : undefined;
@@ -419,16 +452,18 @@ function ChatView({ id }: { id: string }) {
    *  meanwhile. It says the chip's pair too, newer than a short read sent before it. */
   function readWhole() {
     const sent = ++wholeAsked.current;
-    const { asOf, isLast } = glanceSent();
+    const { asOf, isLast, answered } = glanceSent();
     setWholeReading(true);
     data.conversations.outlook(id).then(
       (read) => {
+        answered();
         if (isLast()) takeGlance(read.current, asOf);
         if (sent !== wholeAsked.current) return;
         setWhole(read);
         setWholeReading(false);
       },
       (error) => {
+        answered();
         if (sent !== wholeAsked.current) return;
         setWholeReading(false);
         // What each action takes was to come with it, where the edition says it: it is read by itself.
@@ -622,6 +657,7 @@ function ChatView({ id }: { id: string }) {
     const isOfNow = !data.energy || turnAsOf.current === figures.asOf();
     if (ended.glance && isOfNow && !(waySheetShown.current || aiSheetShown.current)) {
       glanceAsked.current += 1; // a short read sent before does not overwrite it
+      glanceSince.current = null;
       setWhole(null);
       takeGlance(ended.glance, figures.asOf());
     } else outlookChanged();
@@ -975,15 +1011,18 @@ function ChatView({ id }: { id: string }) {
       holds();
       if (!figures.known()) {
         setOutdated(true);
+        setWeighed(true);
         waits(true);
+        readUnknown();
       }
-      const now = await figures.now();
+      const now = await figures.now(WEIGHED_LEAST_MS);
+      setWeighed(false);
       waits(false);
       return now ? takes(now) : "unknown";
     };
     // Nothing is asked of who has gone to another page meanwhile, nor by it.
     return (await agreedAsItLeaves(known, async (its) => !gone.current && agreed(its))) && !gone.current;
-  }, [agreed, figures, holds]);
+  }, [agreed, figures, holds, readUnknown]);
 
   /** A reply asked for with no message of the person's: written again, or gone on with. In an edition that says what it
    *  takes of their Energy, once they agree to it; in the other, at once. */

@@ -341,6 +341,52 @@ test("a change made while the end of a reply is worked out is in what the page t
   }
 });
 
+test.describe("once the storage has stopped answering", () => {
+  /** What works it out fails for as long as the link is lost, past every try the page makes by itself. */
+  async function lost(page: Page): Promise<() => Promise<void>> {
+    await page.evaluate(() => {
+      let tries = 0;
+      Object.assign(window, { tries: () => tries });
+      window.evermindFake!.host.beforeCall = (call, key) => {
+        if (call !== "list" || !key.startsWith("char/")) return;
+        tries++;
+        throw Object.assign(new Error("Not now."), { code: "invalid_path" });
+      };
+    });
+    return () => page.evaluate(() => void (window.evermindFake!.host.beforeCall = null));
+  }
+  const tries = (page: Page) => page.evaluate(() => (window as unknown as { tries: () => number }).tries());
+
+  for (const how of ["a press", "the link coming back"] as const) {
+    test(`what each action takes is worked out again by ${how}`, async ({ page }) => {
+      await page.clock.install();
+      await listing(page);
+      await chat(page);
+      await openPanel(page);
+      const back = await lost(page);
+      // Of what the page reads again by itself as the link comes back, a fact changes nothing.
+      await page.getByPlaceholder(t("chat.panel.facts.addPlaceholder")).fill("She keeps the lamp lit.");
+      await page.getByPlaceholder(t("chat.panel.facts.addPlaceholder")).press("Enter");
+      for (let n = 0; n < 40; n++) await page.clock.runFor(1_000);
+      const before = await tries(page);
+      for (let n = 0; n < 20; n++) await page.clock.runFor(1_000);
+      expect(await tries(page)).toBe(before);
+      await back();
+      await shutPanel(page);
+      const held = how === "a press" ? null : await counted(page);
+      if (held) {
+        await page.evaluate(() => void window.dispatchEvent(new Event("online")));
+        await expect.poll(() => caught(page)).toBe(true);
+        await held();
+      }
+      // Known in time, it takes little: nothing is asked.
+      await redo(page).click();
+      await expect.poll(() => asked(page)).toBe(1);
+      expect(await page.getByRole("alertdialog").count()).toBe(0);
+    });
+  }
+});
+
 test.describe("what an action takes is worked out again", () => {
   test("once the pen is over, whatever came of it: one whose model only thought says what the next takes", async ({ page }) => {
     await listing(page);
