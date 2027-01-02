@@ -1022,10 +1022,9 @@ describe("the pen after what is typed", () => {
     const ahead = await s.ahead();
     expect(penWith(ahead, "")).toEqual(ahead.pen);
     expect(penWith(ahead, "  \n ")).toEqual(ahead.pen);
-    s.store.model.answer("stream", (ask) => counting("Where else?", readBy(ask), 300));
+    const { FORECAST_WRITES } = await import("./foreseen");
+    s.store.model.answer("stream", (ask) => counting("Where else?", readBy(ask), FORECAST_WRITES.pen));
     for (const chars of [20, 250, 1_000, 4_000, 12_000]) {
-      // Apart from one another, for none to be read again by the next.
-      await vi.advanceTimersByTimeAsync(7 * MINUTE);
       const typed = prose(4_000).slice(0, chars);
       const said = penWith(ahead, typed);
       await settled(s.data.turns.impersonate(s.id, typed));
@@ -1037,11 +1036,12 @@ describe("the pen after what is typed", () => {
     }
   });
 
-  test("loses what was spared of the story, which comes after it", async () => {
+  test("takes the whole price of the story, which comes after it, as it does with nothing typed", async () => {
     const s = await scene({ card: { description: `A baker. ${prose(300)}` } });
     await s.talk(12, () => prose(80));
     await s.reply();
-    s.store.model.answer("stream", (ask) => counting("Where else?", readBy(ask), 300));
+    const { FORECAST_WRITES } = await import("./foreseen");
+    s.store.model.answer("stream", (ask) => counting("Where else?", readBy(ask), FORECAST_WRITES.pen));
     await settled(s.data.turns.impersonate(s.id));
     const ahead = await s.ahead();
     const took = async (draft: string) => {
@@ -1216,7 +1216,7 @@ describe("against what the platform took", () => {
     expect(said / took).toBeLessThan(1.5);
   };
 
-  test("a card written from a brief of 130 characters took 0.27, a pass over eight exchanges 0.18, the pen after nine 0.14, a reply 0.125", async () => {
+  test("a card written from a brief of 130 characters took 0.27, a pass over eight exchanges 0.18, a reply 0.125", async () => {
     const card = juno();
     const s = await scene({ card, greeting: card.scenario });
     near((await settled(s.data.energy!.card({ prompt: "x".repeat(130), kind: "character", existing: {} }))).likely, 0.27);
@@ -1225,7 +1225,11 @@ describe("against what the platform took", () => {
     near((await s.ahead()).reply.likely, 0.125);
     await s.talk(4);
     near((await s.ahead()).memory!.likely, 0.18);
-    await s.talk(1);
-    near((await s.ahead()).pen.likely, 0.14);
+  });
+
+  // On 2 January 2027, but for the first, which was of the day above: it wrote some sentences, and its prompt is worked out.
+  test.each([[1_500, 0.14], [1_654, 0.1061], [1_978, 0.1272], [1_978, 0.1314], [3_741, 0.2218]])("the pen over a prompt of %i tokens took %f", async (read, took) => {
+    const { energyOf, FORECAST_WRITES } = await import("./foreseen");
+    near(energyOf(read, FORECAST_WRITES.pen, 500, { price_in: IN, price_out: OUT } as never).likely, took);
   });
 });

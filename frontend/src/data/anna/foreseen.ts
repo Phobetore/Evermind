@@ -12,8 +12,9 @@ import { countAhead } from "./rereads";
  *  platform, read in Spending what it took and what its prompt counted, and divide what is left by the price of a token
  *  written. */
 export const FORECAST_WRITES = {
-  /** 0.14 Energy on a story of nine exchanges: a few sentences, over half the room the pen has. */
-  pen: 300,
+  /** From a line, 3 to 98 tokens in the seven asked for on 2 January 2027, to some sentences, about 300 in the one of before:
+   *  far enough from neither for what it takes, most of which is the story it reads. */
+  pen: 200,
   /** 0.18 over eight exchanges, a little less over short ones: some facts and a paragraph. */
   pass: 400,
   /** Never taken yet: the facts of a few passes, said again in fewer words, are about as long as a pass. */
