@@ -341,11 +341,29 @@ by the most its model can, and takes what that costs. A reply has its way's room
 prompt keeps for it when the way sets none, and, for a model known to reason, what its thinking
 was measured to take, up to what the window leaves; the pen of such a model has a reply's. One
 whose thinking filled that room and wrote nothing is given twice as much at the next try, up to
-half the window, or each try would fail and be paid for alike (`thoughtThrough`). A card
+half the window, or each try would fail and be paid for alike (`thoughtThrough`). Once it has
+filled that half too, the page no longer says to try again, which would take as much for the same
+end (`model_thinks_too_long`). A card
 is given what the window leaves such a model, up to the most a plain call may write
 (`COMPLETE_MAX`), and a pass the room of its second ask: either, refused for its price before a
 word, is asked once more in its ordinary room. A reply and the pen are not: they were sent no more
 than that. No ceiling is past what the platform's list says its model writes at once.
+
+An automatic pass is paid for by a person who did not ask for it, so four things hold it that no
+server needs. None leaves that the page had not said as its reply was asked for (`sayToCome` in
+`src/data/anna/pass.ts`): one that becomes due behind its back waits for the next reply. One that
+runs out of its room is not asked a second time, as a Remember is: the next has the room it
+lacked, and says what that may take. The lease says that its call has left (`asked`): one whose
+page closes, or loses the storage, before it writes what came of it counts as a failure once the
+lease has lapsed, and the third failure in a row stops the memory until the person asks. One
+refused for lack of Energy took nothing, and is none of them. A pass, asked for or not, reads the
+oldest turns the window holds beside its answer, and leaves the others to the next
+(`extractionWithin`).
+
+What an action will take is worked out with the prompt it will send (`src/data/anna/forecast.ts`).
+A reply is foreseen by the longest of what its model's replies took on average and of the newest of
+its own story, in the host's count of that story, with its thinking, and with the lorebook entries
+that the message in the box calls, by the engine's own rule (`replyWith` in `src/lib/energy.ts`).
 
 Between the press and the model, a turn makes five calls of the storage one after the other the first
 time, four afterwards, and opens its session: each needs what the one before it gave
@@ -496,7 +514,8 @@ What it does not do yet:
 - **Choose a model.** It asks for one default, named in one place (`DEFAULT_MODEL` in
   `src/data/anna/model.ts`); once the platform's list no longer holds it, for the cheapest
   that writes (`askedNow` in `src/data/anna/catalog.ts`), never for the platform's own
-  default. Whatever the model asked reads at once, it is counted at 16,384 tokens at most
+  default. Where that list holds none to stand in for it, nothing is asked of any model, and
+  the page says so (`modelToAsk`). Whatever the model asked reads at once, it is counted at 16,384 tokens at most
   (`HOST_WINDOW`), to spare the person's Energy; the list only lowers that.
 - **Import what a self-hosted Evermind holds.** What a person has there goes to one, and not
   the other way round. A card is exported to a file and imported from one, in both.
