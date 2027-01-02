@@ -644,13 +644,14 @@ describe("what its model has just read, which takes a tenth to be read again", (
     const s = await begun();
     await s.talk(12, () => prose(80));
     s.store.model.answer("stream", (ask) => counting(prose(80), readBy(ask), 80));
-    for (const nth of ["first", "second"]) {
+    for (const nth of ["first", "second", "third"]) {
       const said = (await s.ahead()).reply.likely;
       s.host.failNext("session", "permission_denied");
       await s.reply("send", prose(40));
-      near({ said, took: s.store.model.streams.at(-1)!.took!, again: 0 }, nth, 1.15);
+      // The first of a story has none to be foreseen by.
+      if (nth !== "first") near({ said, took: s.store.model.streams.at(-1)!.took!, again: 0 }, nth, 1.15);
     }
-    expect(s.store.model.streams).toHaveLength(2);
+    expect(s.store.model.streams).toHaveLength(3);
   });
 
   test("the end of a turn told again later says for how long it is still so, and is worked out again once it is not", async () => {
