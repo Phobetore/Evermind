@@ -4,7 +4,7 @@ import { FakeHost, FakeStore } from "./fake/store";
 import { againShare, priceWith } from "./foreseen";
 import { againLesson } from "./learning";
 import { NO_USAGE, type Usage } from "./model";
-import { BLOCK, KEPT_MS, leaves, readAgain } from "./rereads";
+import { BLOCK, countAhead, KEPT_MS, leaves, readAgain } from "./rereads";
 
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
@@ -161,6 +161,30 @@ describe("what the model reads again of a prompt", () => {
     expect(readAgain(MODEL, first, 1).tokens).toBe(2 * BLOCK);
     sent({ system: "one more", messages: [] });
     expect(readAgain(MODEL, first, 1).tokens).toBe(0);
+  });
+});
+
+describe("what the host will count of a prompt", () => {
+  const all = (text: string) => ({ system: text, messages: [] });
+
+  test("is what it is taken for until the host has counted one of this page's for the same model", () => {
+    const first = all("x".repeat(7_000 + names));
+    expect(countAhead("m2", first, 1_234)).toBe(1_234);
+    leaves("m2", first)();
+    expect(countAhead("m2", first, 1_234)).toBe(1_234);
+    leaves("m2", first)({ counted: 2_000 });
+    expect(countAhead("m2", first, 1_234)).toBeCloseTo(2_000, 9);
+    expect(countAhead("m3", first, 1_234)).toBe(1_234);
+  });
+
+  test("is as much for each character as of the same kind before, and as much as a tokenizer may make of the others", () => {
+    leaves("m4", all("x".repeat(8_000)))({ counted: 2_000 });
+    expect(countAhead("m4", all("y".repeat(4_000)), 0)).toBeCloseTo(1_000, 9);
+    expect(countAhead("m4", all("7".repeat(4_000)), 0)).toBeCloseTo(5_000, 9);
+    // By the one that tells it best: of numbers too, none of which is counted for more than it was.
+    leaves("m4", all("7".repeat(8_000)))({ counted: 8_000 });
+    expect(countAhead("m4", all("7".repeat(4_000)), 0)).toBeCloseTo(4_000, 9);
+    expect(countAhead("m4", all("y".repeat(4_000)), 0)).toBeCloseTo(1_000, 9);
   });
 });
 

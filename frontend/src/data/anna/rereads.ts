@@ -50,17 +50,16 @@ function kindsIn(text: string, from: number, to: number): number[] {
 }
 /** How much denser still the rest may be than it is taken to be. */
 const DENSER = 1.1;
-/** The least share of a text's tokens that its beginning may hold, whatever the tokenizer. One makes as much of a kind of
- *  character in the beginning as in the rest: so the kinds the rest has more of are taken at their most, the others at their
- *  least, and where the one begins and the other ends is where that share is the smallest. */
-function leastShare(beginning: readonly number[], rest: readonly number[]): number {
-  const found = KINDS.flatMap(([least, most], kind) => (beginning[kind] + rest[kind] > 0 ? [{ least, most, before: beginning[kind], after: rest[kind] }] : []))
-    .sort((a, b) => a.before * b.after - b.before * a.after);
-  const shares = [...found.keys(), found.length].map((dense) => {
-    const weigh = (part: "before" | "after") => found.reduce((sum, kind, i) => sum + kind[part] * (i < dense ? kind.most : kind.least), 0);
-    return weigh("before") / (weigh("before") + DENSER * weigh("after"));
-  });
-  return Math.min(1, ...shares);
+/** The most tokens one part of a text may make for each that another does, whatever the tokenizer. One makes as much of a
+ *  kind of character in either: so the kinds the first has more of are taken at their most, the others at their least, and
+ *  where the one ends and the other begins is where that is the greatest. */
+function mostBeside(one: readonly number[], other: readonly number[]): number {
+  const found = KINDS.flatMap(([least, most], kind) => (one[kind] + other[kind] > 0 ? [{ least, most, one: one[kind], other: other[kind] }] : []))
+    .sort((a, b) => a.other * b.one - b.other * a.one);
+  return Math.max(...[...found.keys(), found.length].map((dense) => {
+    const weigh = (part: "one" | "other") => found.reduce((sum, kind, i) => sum + kind[part] * (i < dense ? kind.most : kind.least), 0);
+    return weigh("one") / weigh("other");
+  }));
 }
 /** The tokens a count may be off by where a text changes, and in what the host puts around it. */
 const SLACK = 6;
@@ -73,8 +72,9 @@ const NEVER_COUNTED = 0.85;
 export type Prompt = { system: string; messages: readonly { content?: string | null }[] };
 
 /** `model`: the one it was asked of, then the one that served it, once the host says which. `read`: whether that one has read
- *  it, which a call refused, or dropped from its line, never is. `counted`: its tokens, as the host said them. */
-type Sent = { model: string; text: string; at: Moment; read: boolean; counted: number | null };
+ *  it, which a call refused, or dropped from its line, never is. `counted`: its tokens, as the host said them. `kinds`: its
+ *  characters by kind, once they were asked for. */
+type Sent = { model: string; text: string; at: Moment; read: boolean; counted: number | null; kinds?: number[] };
 
 /** What was sent last, oldest first. */
 const sent: Sent[] = [];
@@ -132,9 +132,21 @@ export function readAgain(model: string, prompt: Prompt, ratio: number, { later 
     if (one.model !== model || holds <= RENEWED_BEFORE_MS) continue;
     const shared = Math.min(alike(one.text, text), upTo);
     const whole = one.counted ?? estimateTokens(one.text) * ratio * (ratio === 1 ? NEVER_COUNTED : UNCOUNTED);
-    const sure = whole * leastShare(kindsIn(one.text, 0, shared), kindsIn(one.text, shared, one.text.length)) - SLACK;
+    const beside = mostBeside(kindsIn(one.text, shared, one.text.length), kindsIn(one.text, 0, shared));
+    const sure = whole / (1 + DENSER * beside) - SLACK;
     const tokens = Math.max(0, Math.floor(sure / BLOCK)) * BLOCK;
     if (tokens > best.tokens || (tokens > 0 && tokens === best.tokens && holds > best.holds)) best = { tokens, holds };
   }
   return best;
+}
+
+/** What the host will count of a prompt at most, by the one that tells it best of those this page sent to the same model: a
+ *  prompt most of which is the story is counted for more than its length says beside one that began with a card in English.
+ *  `estimated`: what it is taken for where the host has counted none. */
+export function countAhead(model: string, prompt: Prompt, estimated: number): number {
+  const counted = sent.filter((one) => one.model === model && one.counted);
+  if (!counted.length) return estimated;
+  const text = textOf(prompt);
+  const its = kindsIn(text, 0, text.length);
+  return Math.min(...counted.map((one) => one.counted! * mostBeside(its, (one.kinds ??= kindsIn(one.text, 0, one.text.length)))));
 }

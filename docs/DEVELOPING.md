@@ -439,6 +439,9 @@ The host counts a prompt whole, and the part read again is a share of that count
 share a text out alike, so each kind of character has the least and the most it may make beside a letter
 of plain English (`KINDS`), and the beginning is given the least share they allow: a block counted that
 was not read again would say an action far under what it takes, where one left out says it a little over.
+By the same bounds, what the pen, an update of the memory and a card will read is foreseen by what the
+host counted of the prompts the page sent before (`countAhead`): a pass reads the story alone, which may
+make far more tokens for its length than a reply's prompt, whose card is in English.
 A count is set beside what the engine estimated of the same prompt, which a turn's root keeps
 (`asked.estimate` in `src/data/anna/turnRoot.ts`) for the page that may end it, as its story may have
 changed by then.

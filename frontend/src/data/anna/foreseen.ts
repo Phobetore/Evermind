@@ -5,7 +5,7 @@ import { roundHalfEven } from "@/engine/ways";
 import { againAtFirst, type Price } from "./catalog";
 import { thinkingTaken, type ModelRow } from "./learning";
 import { promptTokens } from "./model";
-import { readAgain, type Again } from "./rereads";
+import { countAhead, readAgain, type Again } from "./rereads";
 
 /** The tokens a model writes for what is not a reply, whose length nothing here measures: worked out from what the
  *  platform took for each on 28 December 2026, at the price of our model then. To set them again, ask for each on the
@@ -46,13 +46,13 @@ export const energyOf = (read: number, written: number, most: number, price: Pri
 export type Foreseen = Energy & { holds: number };
 
 /** What a prompt of ours takes. `writes`: what a model most often writes for it; `most`: its ceiling; `ratio`: what the host
- *  counts for each token the engine estimates; `reasoning`: what is known of the model that reasons, whose thinking is
+ *  counts for each token the engine estimates, where this page has sent it nothing it has counted; `reasoning`: what is known of the model that reasons, whose thinking is
  *  written too, null when none does; `model`: the one that will serve it, which has read what was sent to it lately; `later`:
  *  how many ms from now it leaves at most, when it does not leave at once. */
 export function energyOfPrompt(prompt: Parameters<typeof promptTokens>[0], { writes, most, price, ratio, reasoning, model, later = 0 }: {
   writes: number; most: number; price: Price; ratio: number; reasoning: ModelRow | null; model: string; later?: number;
 }): Foreseen {
   const { tokens, holds }: Again = readAgain(model, prompt, ratio, { later });
-  const energy = energyOf(roundHalfEven(promptTokens(prompt) * ratio), writes + thinkingTaken(reasoning ?? {}), most, price, tokens);
+  const energy = energyOf(roundHalfEven(countAhead(model, prompt, promptTokens(prompt) * ratio)), writes + thinkingTaken(reasoning ?? {}), most, price, tokens);
   return { ...energy, holds: spared(tokens, price) > 0 ? holds : Infinity };
 }

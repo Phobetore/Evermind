@@ -282,10 +282,15 @@ describe("a reply", () => {
     s.store.model.queue("stream", { pieces: ["I nod."] });
     await settled(s.data.turns.impersonate(s.id));
     const { FORECAST_WRITES } = await import("./foreseen");
-    expect(pen.likely).toBeCloseTo(taken(readBy({ window: "", request: s.store.model.streams.at(-1)!.request }) * 1.6, FORECAST_WRITES.pen), 2);
+    /** A little over at most: as much as the host may count of other characters than those of the reply it counted last. */
+    const over = (said: number, took: number) => {
+      expect(said / took).toBeGreaterThan(0.98);
+      expect(said / took).toBeLessThan(1.06);
+    };
+    over(pen.likely, taken(readBy({ window: "", request: s.store.model.streams.at(-1)!.request }) * 1.6, FORECAST_WRITES.pen));
     s.store.model.queue("complete", { pieces: [FACTS] });
     await settled(s.data.memories.extract(s.id));
-    expect(remember!.likely).toBeCloseTo(taken(readBy({ window: "", request: s.store.model.completions.at(-1)!.request }) * 1.6, FORECAST_WRITES.pass), 2);
+    over(remember!.likely, taken(readBy({ window: "", request: s.store.model.completions.at(-1)!.request }) * 1.6, FORECAST_WRITES.pass));
   });
 
   const said = (keys: string[], more: object = {}) => ({ keys, content: words(300), enabled: true, ...more });
@@ -611,7 +616,10 @@ describe("what its model has just read, which takes a tenth to be read again", (
     const again = { ...(await s.ahead()), card: await settled(s.data.energy!.card(prompt)) };
     for (const what of ["pen", "remember", "card"] as const) {
       expect(first[what]!.likely - again[what]!.likely, what).toBeGreaterThan(0.05);
-      expect(again[what]!.most, what).toBeCloseTo(first[what]!.most, 9);
+      // Never in the most it takes: that moves only as the host has counted a prompt by now, for a tenth less here than it was
+      // estimated.
+      expect(again[what]!.most / first[what]!.most, what).toBeGreaterThan(0.9);
+      expect(again[what]!.most, what).toBeLessThanOrEqual(first[what]!.most);
     }
     expect(again.card.holds).toBeGreaterThan(3 * MINUTE);
     await settled(s.data.turns.impersonate(s.id));
@@ -751,7 +759,8 @@ describe("the update of the memory that a reply sets off", () => {
         const read = readBy({ window: "", request }) * COUNTED;
         const wrote = s.passes() === 1 ? 400 : Math.round(estimateTokens(FACTS) * COUNTED);
         for (const off of [memory.likely / taken(read, wrote), memory.most / taken(read, request.maxTokens!)]) {
-          expect(Math.abs(off - 1), `the update of reply ${n + 1}`).toBeLessThan(0.02);
+          expect(off, `the update of reply ${n + 1}`).toBeGreaterThan(0.98);
+          expect(off, `the update of reply ${n + 1}`).toBeLessThan(1.05);
         }
       }
       expect(reply.likely / tookLast(s), `reply ${n + 1}`).toBeGreaterThan(0.85);
@@ -898,7 +907,7 @@ describe("the update of the memory that a reply sets off", () => {
   });
 
   // Its price is such that the update is foreseen just over 20, until the reply that would set it off is counted.
-  test.each([6_400, 6_800, 7_200, 7_600, 9_000])("one foreseen over 20 Energy is not on the line, and does not leave though it takes less by then: a price of %i", async (price) => {
+  test.each([6_400, 6_800, 7_300, 7_600, 9_000])("one foreseen over 20 Energy is not on the line, and does not leave though it takes less by then: a price of %i", async (price) => {
     const s = await scene({ catalog: priced(price, price * 3) });
     await learned(s, { token_ratio: 1.15, token_ratio_n: 20, reply_tokens_avg: { medium: { avg: 80, n: 20 } } });
     await s.talk(7);
@@ -1025,6 +1034,32 @@ describe("the pen after what is typed", () => {
   });
 });
 
+test("the pen and a Remember are foreseen near what they take in a story the host counts for more than its card, as one full of numbers", async () => {
+  const s = await scene({ card: { description: `A keeper. ${prose(1_200)}` } });
+  await settled(s.data.settings.update({ auto_memory: false } as never));
+  // A token for each digit, and one for four of any other character.
+  const count = (ask: Ask) => {
+    const text = ask.request ? [ask.request.systemPrompt ?? "", ...ask.request.messages.map(({ content }) => content)].join("\n") : `${ask.system}\n${ask.content}`;
+    const digits = text.replace(/\D/g, "").length;
+    return { prompt: Math.round(digits + (text.length - digits) / 4) };
+  };
+  const scores = (n: number) => `The dice fall. HP: ${1_000 + n * 37}/${9_000 + n}, MP: ${2_000 + n * 91}/${8_000 + n}, gold: ${100_000 + n * 7_919}. She waits.`;
+  let turn = 0;
+  s.store.model.answer("run", (ask) => ({ pieces: [scores(++turn)], usage: { ...count(ask), completion: 80 }, credits: "priced" }));
+  s.store.model.answer("stream", (ask) => ({ pieces: ["I nod."], usage: { ...count(ask), completion: 300 }, credits: "priced" }));
+  s.store.model.answer("complete", (ask) => ({ pieces: [FACTS], usage: { ...count(ask), completion: 400 }, credits: "priced" }));
+  await s.talk(12, scores);
+  await s.reply();
+  await s.reply();
+  const { pen, remember } = await s.ahead();
+  await settled(s.data.turns.impersonate(s.id));
+  await settled(s.data.memories.extract(s.id));
+  for (const [said, took] of [[pen, s.store.model.streams.at(-1)!.took!], [remember!, s.store.model.completions.at(-1)!.took!]] as const) {
+    expect(said.likely / took).toBeGreaterThan(0.85);
+    expect(said.likely / took).toBeLessThan(1.25);
+  }
+});
+
 describe("what is asked for by hand", () => {
   test("nothing to read, and too few facts, take nothing", async () => {
     const s = await scene();
@@ -1054,8 +1089,11 @@ describe("what is asked for by hand", () => {
     const near = (energy: { likely: number; most: number }, writes: number, again = 0) => {
       const { most, ...prompt } = asked();
       const read = Math.round(prompt.read * 0.9);
-      expect(energy.likely).toBeCloseTo(taken(read, writes), 9);
-      expect(energy.most).toBeCloseTo(taken(read, most) + (again ? taken(read, again) : 0), 9);
+      // By what the host counted of the last of them, which is of much the same characters.
+      for (const off of [energy.likely / taken(read, writes), energy.most / (taken(read, most) + (again ? taken(read, again) : 0))]) {
+        expect(off).toBeGreaterThan(0.99);
+        expect(off).toBeLessThan(1.05);
+      }
     };
     s.store.model.queue("stream", { pieces: ["I nod."] });
     await settled(s.data.turns.impersonate(s.id));
