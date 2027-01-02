@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { answer, changeStore, makeCard, open, picture, seed } from "./fixtures";
+import { answer, changeStore, makeCard, open, picture, seed, type Entry } from "./fixtures";
 
 /** The pictures of the home page. Each card is listed with a copy of its portrait of 160 px at most, drawn at once; the
  *  portrait itself, of 768 px, is read for the cards on the screen or close to it, and takes its place. */
@@ -14,7 +14,7 @@ const drawn = (tile: Locator) => tile.evaluate((card) => {
 declare global {
   interface Window {
     /** The images read from the store by this page, in order, and what becomes of the next ones. */
-    images?: { read: string[]; go: Promise<void> | null; release: () => void; fail: boolean };
+    images?: { read: string[]; go: Promise<void> | null; release: () => void; fail: boolean; decoded?: number };
   }
 }
 
@@ -59,6 +59,15 @@ async function portrayed(page: Page, count: number, size: [number, number] = [60
 test("a card draws its small copy at once, and its whole portrait takes that place with no frame without a picture", async ({ page }) => {
   const [id] = await portrayed(page, 1);
   await watchImages(page, { hold: true });
+  // A phone takes its time to decode a picture: what is drawn meanwhile is what is looked at here.
+  await page.addInitScript(() => {
+    const decode = HTMLImageElement.prototype.decode;
+    HTMLImageElement.prototype.decode = async function () {
+      await decode.call(this);
+      await new Promise((later) => setTimeout(later, 300));
+      window.images!.decoded = performance.now();
+    };
+  });
   await open(page, "/");
   const tile = tileOf(page, id);
   await expect.poll(() => drawn(tile)).toBe(160);
@@ -66,7 +75,7 @@ test("a card draws its small copy at once, and its whole portrait takes that pla
   await page.waitForTimeout(700); // the card has risen into its place
 
   const frames = await tile.evaluate(async (card) => {
-    const seen: { pictures: number; height: number; box: string }[] = [];
+    const seen: { pictures: number; height: number; box: string; early: boolean }[] = [];
     const end = performance.now() + 1_500;
     requestAnimationFrame(() => window.images!.release());
     while (performance.now() < end) {
@@ -74,13 +83,14 @@ test("a card draws its small copy at once, and its whole portrait takes that pla
       const shown = [...card.querySelectorAll("img")]
         .filter((img) => img.checkVisibility({ visibilityProperty: true }) && img.complete && img.naturalWidth > 0);
       const at = shown[0]?.getBoundingClientRect();
-      seen.push({ pictures: shown.length, height: shown[0]?.naturalHeight ?? 0, box: at ? [at.x, at.y, at.width, at.height].map(Math.round).join(" ") : "" });
+      seen.push({ pictures: shown.length, height: shown[0]?.naturalHeight ?? 0, early: shown[0]?.naturalHeight === 768 && window.images!.decoded === undefined, box: at ? [at.x, at.y, at.width, at.height].map(Math.round).join(" ") : "" });
     }
     return seen;
   });
   expect(new Set(frames.map((frame) => frame.pictures)), "one picture drawn at every frame").toEqual(new Set([1]));
   expect(new Set(frames.map((frame) => frame.box)).size, "the picture never moves").toBe(1);
   expect([...new Set(frames.map((frame) => frame.height))]).toEqual([160, 768]);
+  expect(frames.some((frame) => frame.early), "the portrait drawn before it was decoded").toBe(false);
   await expect(tile.locator("img")).toHaveCount(1);
 });
 
@@ -117,7 +127,7 @@ test("only the cards on the screen or close to it have their portraits read, eac
   expect(new Set(all).size).toBe(all.length);
 });
 
-test("a portrait that cannot be read, or is gone meanwhile, leaves the small copy and says nothing", async ({ page }) => {
+test("a portrait that cannot be read, is gone meanwhile or is no picture leaves the small copy and says nothing", async ({ page }) => {
   const [failing] = await portrayed(page, 1);
   await makeCard(page, { name: "Plain" });
   await watchImages(page, { fail: true });
@@ -128,14 +138,20 @@ test("a portrait that cannot be read, or is gone meanwhile, leaves the small cop
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(page.locator("[data-slow]")).toBeEmpty();
 
-  await page.goto("/seed.html");
-  await changeStore(page, (entries) => [...entries.keys()].filter((key) => key.startsWith("media/")).forEach((key) => entries.delete(key)));
   await page.addInitScript(() => (window.images!.fail = false));
-  await open(page, "/");
-  await expect.poll(async () => (await read(page)).length).toBe(1);
-  await page.waitForTimeout(500);
-  expect(await drawn(tileOf(page, failing))).toBe(160);
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  const changed: ((entries: Map<string, Entry>, key: string) => void)[] = [
+    (entries, key) => entries.set(key, { ...entries.get(key)!, value: { type: "image/webp", data: "AAAA" } }),
+    (entries, key) => entries.delete(key),
+  ];
+  for (const change of changed) {
+    await page.goto("/seed.html");
+    await changeStore(page, (entries) => [...entries.keys()].filter((key) => key.startsWith("media/")).forEach((key) => change(entries, key)));
+    await open(page, "/");
+    await expect.poll(async () => (await read(page)).length).toBe(1);
+    await page.waitForTimeout(700);
+    expect(await drawn(tileOf(page, failing))).toBe(160);
+    await expect(page.getByRole("alert")).toHaveCount(0);
+  }
 });
 
 test("a card whose portrait is changed shows the new one, and one deleted leaves its place to none", async ({ page }) => {
