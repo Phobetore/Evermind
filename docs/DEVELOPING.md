@@ -250,9 +250,12 @@ services, keys, access password or update check: the platform brings its own
 models and accounts, and updates the app itself. Which edition a build is gets
 chosen once, in `vite.config.ts`, and the other one's code never reaches
 the bundle. The language files are shared: the browser edition's bundle has them
-whole, and the self-hosted build leaves out, as it reads them, the sentences that
-edition says in its own words (`@anna`, about 22 kB; `withoutAnnaWords` in
-`vite.config.ts`).
+whole, and the self-hosted build leaves out, as it reads them, what that edition
+alone says, which nobody there would ever read (about 28 kB; `withoutAnnaWords` in
+`vite.config.ts`): the common sentences it says in its own words (`@anna`), and the
+block `anna` at the head of each file, whose sentences have no common one beside
+them: what an action takes of the person's Energy, what is left of it, and the
+updates of the memory.
 
 ```bash
 cd frontend && npm run build:anna               # into frontend/dist-anna
@@ -264,10 +267,10 @@ fake of the platform's SDK (`vite.fake-sdk.config.ts`, from `frontend/e2e-anna/`
 at the address the page imports it from, and serves the folder with
 `vite preview` on `E2E_ANNA_PORT` (3097 by default). The fake keeps the store in
 the page's `localStorage`, so a reload finds it, and every test has a browser
-context, so a store, of its own: the files run side by side, in two to three minutes.
+context, so a store, of its own: the files run side by side, in a quarter of an hour.
 A test sets up its data through the edition's own store, in `seed.html` on the
 same origin (`seed` in `e2e-anna/fixtures.ts`), never by clicking. CI runs the
-suite as "Anna edition".
+suite in two parts at once, under the check "Anna edition".
 
 The preview serves every page with the platform's security policy
 (`integrations/anna/platform.json`), except `frame.html`, which stands for the
@@ -334,21 +337,117 @@ says which model was served. With none kept, or one cut short or stopped for rep
 for the model an earlier reply names, or for the one asked for: that one is taught it too, or the
 next turn would send the same ceiling, for the thinking to fill again. A pen, a card and a memory
 pass keep nothing that names their model, so they always teach both the one served and the one
-their next ask is built for. The host counts the thinking only when it can: a room that ran out
-before a word was written shows it too. A server sends a model that reasons no ceiling, and so
-does a reply or the pen here; a card is given what the window leaves, up to the most a plain call
-may write (`COMPLETE_MAX`), and a pass the room of its second ask. The platform weighs a request
-by the most it may write, one with no ceiling by the most its model can: any of them refused for
-its price before a word is asked once more, under a ceiling. A card and a pass then have their
-ordinary room. A reply has its way's, or what its prompt keeps for it when the way sets none, and,
-for a model known to reason, what its thinking was measured to take, up to what the window leaves;
-the pen of such a model has a reply's. When that model still does nothing but think, the same ask
-would be paid for at each try: the person is told that more Energy is needed, not to try again.
+their next ask is built for. The platform counts a token of thinking for a model it kept from it: fewer than
+sixteen are none (`thoughtOf` in `src/data/anna/model.ts`). The host counts the thinking only when it can: a room that ran out
+before a word was written shows it too. A server sends a model that reasons no ceiling. Here every
+call carries one, as the platform weighs a request by the most it may write, one with no ceiling
+by the most its model can, and takes what that costs. A reply has its way's room, or what its
+prompt keeps for it when the way sets none, and, for a model known to reason, what its thinking
+was measured to take, up to what the window leaves; the pen of such a model has a reply's. One
+whose thinking filled that room and wrote nothing is given twice as much at the next try, up to
+half the window, or each try would fail and be paid for alike (`thoughtThrough`). Once it has
+filled that half too, the page no longer says to try again, which would take as much for the same
+end (`model_thinks_too_long`). A card
+is given what the window leaves such a model, up to the most a plain call may write
+(`COMPLETE_MAX`), and a pass the room of its second ask: either, refused for its price before a
+word, is asked once more in its ordinary room. A reply and the pen are not: they were sent no more
+than that. No ceiling is past what the platform's list says its model writes at once.
+
+An automatic pass is paid for by a person who did not ask for it, so five things hold it that no
+server needs. None leaves that the page had not said as its reply was asked for (`sayToCome` in
+`src/data/anna/pass.ts`): one that becomes due behind its back waits for the next reply. One that
+runs out of its room is not asked a second time, as a Remember is: the next has the room it
+lacked, and says what that may take. The lease says that its call has left (`asked`): one whose
+page closes, or loses the storage, before it writes what came of it counts as a failure once the
+lease has lapsed, and the third failure in a row stops the memory until the person asks. One
+refused for lack of Energy took nothing, and is none of them. And one foreseen over 20 Energy
+(`HEAVY` in `src/lib/energy.ts`) does not leave at all: it waits for the person's press. A pass,
+asked for or not, reads the oldest turns the window holds beside its answer, and leaves the others
+to the next (`extractionWithin`).
+
+The page is told of each as it leaves and once it is over (`energy.onUpdate` in
+`src/data/contract.ts`): what the host said it took, and whether anything of it stands. A message
+changed while the model read takes the memory back to before it, which the pass does itself
+(`standing`): with nothing of it left, what it took is said all the same, and never that the memory
+was updated. One that waits for the person, or the last a closed page may lose, is told of too, so
+that the header marks it at once.
+
+What an action will take is worked out with the prompt it will send (`src/data/anna/forecast.ts`).
+A reply is foreseen by the longest of what its model's replies took on average and of the newest of
+its own story, in the host's count of that story, with its thinking, and with the lorebook entries
+that the message in the box calls, by the engine's own rule (`replyWith` in `src/lib/energy.ts`).
+What is not a reply is foreseen at the lengths of `FORECAST_WRITES` (`foreseen.ts`, which says how
+they were measured), an update of the memory at those of its model once some were counted. The
+figures of a conversation come with its outlook (`Outlook.current.energy`), from the same reading, so
+that they add no trip. Until they are there, as the page opens and from a change of the way of
+playing, the line under the box says that they are being worked out and the buttons wait for them,
+twelve seconds at most (`useCounting`). They are rounded up, and an action over `HEAVY` is asked about
+first (`useEnergyAsk`). After any other change of what a prompt reads, or of what is known of the
+model, they are read again behind, and the old ones stay drawn meanwhile; but no press goes by them:
+one made before the new ones are there waits for them (`src/lib/energyNow.ts`; the card's form does
+the same of its own). A press nobody can tell the figures of, twelve seconds on, is asked about too,
+with that said: nothing is taken that the page has not spoken of.
+
+A change made by hand counts from when it is sent, and not from when the storage has it, seconds later
+on a phone: whoever makes one that a prompt reads passes it to `changing` (`ChatPage.tsx`), and says
+that it is kept with `promptChanged`. Nothing read before it landed is taken after, the end of a reply
+worked out meanwhile among it. One that fails has the figures read again. One never answered is waited
+for twelve seconds: the figures are then drawn as they are without it, and a press is asked about as
+one nobody can tell of, since it may still land. The page reads them again by itself three times after
+a failure, then at a press, or as the link comes back. What a question says may be so no more once it
+is answered: the person is asked again where the page would then write more, and only there
+(`agreedAsItLeaves`).
+
+What holds them: `forecast.test.ts` compares each figure with what the stand-in of the host then
+takes, and with what the platform once took; `roundTrips.test.ts` counts the trips; the storm fails
+on an automatic pass that leaves unsaid; `e2e-anna/energy.spec.ts` presses each button of the
+interface that asks a model, and opens every state of these sentences in the four languages, at 390
+and 320 px, with ordinary text and with the largest; `e2e-anna/energy-press.spec.ts` changes what a
+prompt reads, then presses. A new call to a model needs its figure there, and its line in the table
+of gestures.
+
+The price is that of the platform's list (`catalog.ts`), read once an hour at most. Where no list
+comes within two seconds, an amount said ahead goes by `src/data/anna/fallback.ts`: what the list said
+of our model on a day written there, its price and its sizes. It grows old as prices move, and no
+amount that was taken is ever counted by it. To write it again, press the measure `catalog` of the
+probe (below), which reads the list and asks no model, copy the entry of `DEFAULT_MODEL` from the
+`[probe]` line it writes, and change the date.
+
+What a person does by hand (a message changed, a title, a card saved) shows nothing of itself until
+the storage has it: after three seconds the page says that the platform is slow to answer (`onSlow`).
+The wait is counted from the press to the end of what was done, however many calls that takes one
+after the other (`waitedFor` in `src/data/anna/host.ts`), and a single call that goes unanswered as
+long is told of too. What the page does by itself, such as its daily sweep, is no wait of theirs.
 
 Between the press and the model, a turn makes five calls of the storage one after the other the first
 time, four afterwards, and opens its session: each needs what the one before it gave
 (`roundTrips.test.ts` says what, and counts them). A call takes the platform a quarter of a second and
 a session about two: one more to wait for is felt at every reply.
+
+The platform takes a tenth for what its model has just read for a turn: the beginning a prompt shares with
+one sent some minutes before, in whole blocks of tokens, whatever session it goes in. A plain call takes the
+whole price, asked again within seconds: so nothing is taken off what the pen, an update of the memory and a
+card are said to take (the `cacheShare` measure of the probe asks the same by each of the three). The page
+keeps the last prompts it sent, as they left (`src/data/anna/rereads.ts`), and builds the one to come with the functions
+that will build it: a way whose oldest turns leave, a fact added, a summary written over or an entry
+called stop what is read again there by themselves. A page just opened keeps none, and says the whole
+price. What is said so holds for four minutes, two less than the platform was seen to keep a prompt:
+`holds` says for how long, and the page works it out again shortly before, or waits as it does when it
+opens (`src/lib/useHolding.ts`). So it does when the host's list comes after what was said at the price kept,
+or changes it (`onPrices` in `src/data/anna/catalog.ts`). What a token read again costs is not in the list: a reply that read some
+teaches it (`againLesson`), and `src/data/anna/fallback.ts` says it of our model until one has, with how
+to measure it again. A model whose replies show none is said at the whole price.
+
+The host counts a prompt whole, and the part read again is a share of that count. No two tokenizers
+share a text out alike, so each kind of character has the least and the most it may make beside a letter
+of plain English (`KINDS`), and the beginning is given the least share they allow: a block counted that
+was not read again would say an action far under what it takes, where one left out says it a little over.
+By the same bounds, what the pen, an update of the memory and a card will read is foreseen by what the
+host counted of the prompts the page sent before (`countAhead`): a pass reads the story alone, which may
+make far more tokens for its length than a reply's prompt, whose card is in English.
+A count is set beside what the engine estimated of the same prompt, which a turn's root keeps
+(`asked.estimate` in `src/data/anna/turnRoot.ts`) for the page that may end it, as its story may have
+changed by then.
 
 A turn gone quiet is read back; a plain stream cannot be, and is taken for lost after two minutes
 without a frame. No frame of one says that its model reasons: one known to is given five minutes
@@ -492,9 +591,15 @@ and followed from there, when the page is come back to, not before
 What it does not do yet:
 
 - **Choose a model.** It asks for one default, named in one place (`DEFAULT_MODEL` in
-  `src/data/anna/model.ts`). The platform does not say how much that model reads at
-  once: it is counted at 16,384 tokens (`HOST_WINDOW`), and the ways say how many
-  messages are reread, never pages, a capacity or a price.
+  `src/data/anna/model.ts`); once the platform's list no longer holds it, for the cheapest
+  that writes (`askedNow` in `src/data/anna/catalog.ts`), never for the platform's own
+  default. Where that list holds none to stand in for it, nothing is asked of any model, and
+  the page says so (`modelToAsk`).
+- **Reread more than about thirty pages.** Whatever the model asked reads at once, it is
+  counted at 16,384 tokens at most (`HOST_WINDOW` in `src/data/anna/model.ts`), and the list
+  only lowers that. It is what keeps a reply of a long story under one Energy, a little over at
+  most, whatever the way: counted on all a model of a million tokens reads, the way that rereads
+  everything would take five after some two hundred messages, and twenty after eight hundred.
 - **Import what a self-hosted Evermind holds.** What a person has there goes to one, and not
   the other way round. A card is exported to a file and imported from one, in both.
 
@@ -628,9 +733,9 @@ it was skipped. If the host serves it after all, it leaves the stream at the
 first piece written. `sendAt` sends through the edition's own turn, so it prices
 every run a turn may ask for one message (`ASKS_PER_TURN_MAX` in
 `src/data/anna/turns.ts`), each at the most the edition may ask a reply to write
-(`REPLY_CEILING_MAX` in `src/data/anna/model.ts`) or the list's most for the
-model, whichever is more; and it refuses a conversation whose reply could start
-the automatic memory pass, a call it has not priced.
+(`REPLY_CEILING_MAX` in `src/data/anna/model.ts`), as it sends none without a
+ceiling; and it refuses a conversation whose reply could start the automatic
+memory pass, a call it has not priced.
 
 The page shows each measure's name and state; what it found goes to the
 console, one `[probe]` line of JSON each, and under the `probe/` keys of the
@@ -1318,8 +1423,9 @@ edition runs on it: its prompts, its turns, its memory and its cards. What that
 edition answers of the server's rules outside the engine (what a body is refused for,
 how a list is ordered, what a reply teaches of its model) is played from the same
 files by `frontend/src/data/anna/cases.test.ts`. What a reply teaches of a cache
-(`cache`, in `replyLesson`) is for now played there alone: the platform says
-nothing of one, so a turn of that edition gives none.
+(`cache`, in `replyLesson`) is played there alone: the platform does say what its
+models read again, but that edition counts on the very text its page has just sent
+(`rereads.ts`), and learns of a reply only what reading it again costs.
 
 The two engines owe each other the same answer on typed input, and on anything a
 model answers. Typed input is what the server stores: the header of

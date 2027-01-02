@@ -1,5 +1,5 @@
 import type {
-  Ai, Character, CharacterTile, CharacterWithLore, Conversation, ConversationFound, Installation, LibraryItem, Memory,
+  Ai, Character, CharacterTile, CharacterWithLore, Conversation, ConversationFound, Energy, Installation, LibraryItem, Memory,
   Message, Outlook, Persona, ProbeResult, Service, Settings, Spending, SpendingDetail, SpentTotal, TurnEvent,
   TurnState, WayFields, WayListed, Ways,
 } from "@/types";
@@ -34,8 +34,8 @@ export interface DeviceStore {
 
 /** Everything the interface asks of where its data lives. An edition brings one of these; the
  *  interface never learns whether it is a server across the network or something else.
- *  `connections`, `access`, `updates`, `spending`, `backup` and `restore` are the six things an
- *  edition may not have: the interface asks before it draws any of them. */
+ *  `connections`, `access`, `updates`, `spending`, `energy`, `onSlow`, `backup` and `restore` are the
+ *  eight things an edition may not have: the interface asks before it draws any of them. */
 export interface DataSource {
   /** Which edition this is: the self-hosted server, or the app on Anna. */
   readonly edition: "http" | "anna";
@@ -236,6 +236,36 @@ export interface DataSource {
      *  without the name. */
     forget(cut: "conversation" | "card", key: string): Promise<{ forgotten: number }>;
   };
+
+  /** What the actions of no conversation will take of the person's Energy, said before they are asked for: those of a
+   *  conversation come with its outlook (`Outlook.current.energy`). Absent, nothing of it is drawn anywhere. */
+  energy?: {
+    /** What a card asked for now would take. */
+    card(input: Pick<AssistInput, "prompt" | "kind" | "existing">): Promise<Energy>;
+    /** What an automatic update of the memory takes, on a long story under the way offered. */
+    update(): Promise<Energy>;
+    /** What is left, as the host last said it; null when it does not. `fresh`: asked again past a minute. */
+    left(options?: { fresh?: boolean }): Promise<number | null>;
+    /** Told when what an action was said to take has moved, whatever it is: the host's list came only once it was said, or has
+     *  changed the price. Gives back what stops the telling. */
+    onPrices(hear: () => void): () => void;
+    /** Told of each automatic update of a memory this page makes, as it leaves, with what it is foreseen to take, and once it
+     *  is over: `took`, what the host said it took, null when it did not say of all of it; `kept`, whether anything of it
+     *  was written and still stands. One that leaves why it stopped in the conversation (`memory_error`) is told of as over
+     *  whether or not it was told of as it left: so is one too dear to leave by itself, and the last that a closed page may
+     *  lose. Gives back what stops the telling. */
+    onUpdate(
+      hear: (said: { conversation_id: string } & (
+        { over: false; energy: Energy } | { over: true; took: number | null; kept: boolean }
+      )) => void,
+    ): () => void;
+  };
+
+  /** Told when what the person did is not done after three seconds, however many calls of the storage it takes, or when one
+   *  call has gone unanswered that long; and when nothing is waited for any more: one sign for whatever was written that
+   *  shows nothing of itself meanwhile. Gives back what stops the telling. Absent where a
+   *  call is answered in a few milliseconds. */
+  onSlow?(hear: (slow: boolean) => void): () => void;
 
   /** Everything the person has here, made into files they take to an Evermind of their own. Absent
    *  where it is on a machine of theirs already. */

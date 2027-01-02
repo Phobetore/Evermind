@@ -1,4 +1,7 @@
-import { SYSTEM_MAX, type Catalog, type Frame, type LlmAnswer, type LlmFrame, type LlmRequest, type RunState, type TaskComplete } from "../host";
+import {
+  SYSTEM_MAX, type Catalog, type CatalogEntry, type Frame, type ListedThinking, type LlmAnswer, type LlmFrame, type LlmRequest, type RunState,
+  type TaskComplete,
+} from "../host";
 
 /** What the host's models do in a test, as the platform was measured to do it: a turn runs by the
  *  host's clock whether a window reads it or not, its frames can be read back for a while after
@@ -26,8 +29,9 @@ export type Script = {
   usage?: { prompt: number; completion: number; reasoning?: number };
   /** The Energy the host says it took. A turn says it twice, in the frame `context` that follows each
    *  call to its model and in the count of its end, the same in both unless told one by one here; one
-   *  with none is an older platform's, which has no such frame. */
-  credits?: number | Told;
+   *  with none is an older platform's, which has no such frame. `priced`: what its list makes of what was read, read
+   *  again and written (`taken`), or what a function makes of that. */
+  credits?: number | Told | "priced" | ((taken: number) => number | Told);
   /** Pieces still written after a cancel; `cancelLag` by default. */
   afterCancel?: number;
   /** The model the host says it served; the hint asked for, or `SERVED`, by default. */
@@ -64,7 +68,9 @@ export type RunRecord = {
    *  when none did. */
   conv: string | null;
   reply_id: string | null;
-  script: Required<Pick<Script, "pieces" | "firstAfter" | "every">> & Script;
+  script: Running;
+  /** How many of the tokens it read its model had read lately (`FakeModel.again`). */
+  again: number;
   at: number;
   cancelledAt: number | null;
   /** When its end frame comes, and what it wrote by then: kept up to date as it is read. */
@@ -73,7 +79,13 @@ export type RunRecord = {
   status: RunState["status"];
 };
 
-export type LlmRecord = { window: string; mark: string | null; request: LlmRequest; at: number; until: number };
+/** `read`: when its model had read it, null for one turned away by then; `served`: that model; `took`: the Energy it took. */
+export type LlmRecord = {
+  window: string; mark: string | null; request: LlmRequest; at: number; until: number; read?: number | null; served?: string; took?: number | null;
+};
+
+/** A script as its call runs, what it took worked out. */
+type Running = Required<Pick<Script, "pieces" | "firstAfter" | "every">> & Omit<Script, "credits"> & { credits?: number | Told };
 
 /** A call the host turned away before any model had it: in none of the lists of those it took. */
 export type RefusedRecord = { call: ModelCall; window: string; run_id: string | null; mark: string | null; at: number };
@@ -81,12 +93,15 @@ export type RefusedRecord = { call: ModelCall; window: string; run_id: string | 
 /** `at`: when it was made; `last`: when a call last named it. */
 type Session = { window: string; system: string; revoked: boolean; at: number; last: number };
 type Dated = { seq: number; t: number; payload: Frame; done: boolean };
-type Started = { id: string; at: number; script: RunRecord["script"]; served: string };
+type Started = { id: string; at: number; script: Running; served: string };
 
 /** What the host adds to a turn's count, in a unit it never says: no Energy, whatever it looks like. */
 const ESTIMATED = 0.0123;
 /** What the host says its model reads at once. */
 const WINDOW = 1_048_576;
+/** What the platform takes for a token its model has just read, of the price of one it reads: 6.0 Energy a million for
+ *  57.47, worked out from what it took for prompts of a known count, one after the other, on 2 January 2027. */
+export const AGAIN_SHARE = 6 / 57.47;
 /** The model a host serves when the call names none. */
 export const SERVED = "fake-default";
 /** Documented: past about 48 KB of text, the last frame of a stream leaves the text out. */
@@ -100,14 +115,33 @@ const HISTORY_MOST = 200;
 const FORBIDDEN = ["<system>", "</system>", "<safety"];
 
 const perMillion = (inputCU: number, outputCU: number) => ({ unit: "per_million_tokens", inputCU, outputCU });
-/** The host's list, shaped as it was seen: one model the hint asks for, the one served to a call that
- *  names none, one that takes nothing, and a medium, priced in a unit of its own. */
+/** An entry of the list that writes, whole as the platform gives one. */
+const writer = (
+  modelName: string, displayName: string, pricing: CatalogEntry["pricing"], thinking: ListedThinking, maxOutputTokens = 131_072, contextLength = WINDOW,
+): CatalogEntry => ({
+  modelName, displayName, serviceTypes: ["text"], isUserPreferred: false, isPlatformDefault: false,
+  capabilities: { contextLength, maxOutputTokens, supportsFunctionCalling: true, supportsStructuredOutput: true, supportsVision: true, thinking },
+  pricing,
+});
+/** What the list says of thinking that stops when it is asked to, and of thinking that never does. */
+const CUT: ListedThinking = { supported: true, canDisable: true, defaultEnabled: true, supportsBudget: true };
+const NEVER_CUT: ListedThinking = { supported: true, canDisable: false, defaultEnabled: true, supportsBudget: false, levels: ["low", "medium", "high"], defaultLevel: "medium" };
+/** The host's list, shaped as it was read: the model the hint asks for, the one served to a call that names none, one
+ *  that takes nothing, a medium, priced in a unit of its own, and what the platform's own list holds that a page could
+ *  take for a cheap model that writes: one that draws and is marked as writing, one that never stops thinking, one that
+ *  reads for next to nothing and writes very dearly, and the default and the person's own, which say neither what they
+ *  take nor what they read. `maker/fake-plain` is the cheapest that writes, after the one asked for. */
 const CATALOG: Catalog = {
   models: [
-    { modelName: "qwen3.8-flash", displayName: "Qwen 3.8 Flash", isPlatformDefault: true, pricing: perMillion(129, 405) },
-    { modelName: SERVED, displayName: "Fake Default", pricing: perMillion(200, 800) },
-    { modelName: "fake-free", displayName: "Fake Free", pricing: perMillion(0, 0) },
-    { modelName: "fake-image", displayName: "Fake Image", serviceTypes: ["image_gen"], pricing: { unit: "per_image", cuPerImage: 40 } },
+    writer("maker/fake-painter", "Fake Painter", perMillion(20, 40), { supported: false }, 8_192),
+    writer("qwen3.8-flash", "Qwen 3.8 Flash", perMillion(129, 405), CUT),
+    writer("maker/fake-talker", "Fake Talker", perMillion(1, 6_000), { ...CUT, levels: ["low", "high", "max"], defaultLevel: "high" }),
+    writer("maker/fake-thinker", "Fake Thinker", perMillion(30, 60), NEVER_CUT),
+    writer("maker/fake-plain", "Fake Plain", perMillion(150, 300), CUT, 65_536),
+    writer(SERVED, "Fake Default", perMillion(200, 800), CUT),
+    writer("fake-free", "Fake Free", perMillion(0, 0), CUT),
+    { modelName: "maker/fake-listener", displayName: "Fake Listener", serviceTypes: ["stt", "text"], isUserPreferred: true, isPlatformDefault: true, capabilities: {} },
+    { modelName: "fake-image", displayName: "Fake Image", serviceTypes: ["image_gen", "image_edit"], isUserPreferred: false, isPlatformDefault: true, pricing: { unit: "per_image", cuPerImage: 40 } },
   ],
   quota: { remainingCU: 1000 },
 };
@@ -139,8 +173,15 @@ export function restartIds(): void {
   counter = 0;
 }
 
-function filled(script: Script): RunRecord["script"] {
-  return { ...script, pieces: [...script.pieces], firstAfter: script.firstAfter ?? 200, every: script.every ?? 50 };
+/** A prompt as its model reads it, the system prompt first. */
+const wholeOf = (system: string, contents: readonly string[]) => [system, ...contents].join("\u0000");
+
+/** How far two texts are the same from their beginning. */
+function alike(a: string, b: string): number {
+  const most = Math.min(a.length, b.length);
+  let n = 0;
+  while (n < most && a.charCodeAt(n) === b.charCodeAt(n)) n++;
+  return n;
 }
 
 const hintOf = (preferences: unknown): string | null => {
@@ -163,6 +204,13 @@ export class FakeModel {
   /** Pieces written after a cancel: the host stops at its next checkpoint, documented as every
    *  thirty events or so. The most, so that nothing counts on a cancel being quick. */
   cancelLag = 30;
+  /** What its models read again is counted by whole blocks: of 1,024 tokens, or of 256 on some of its servers. */
+  blockTokens = 1_024;
+  /** How its models count a text, for a test whose words are not all of one language: as the count of the whole shares them
+   *  out, character by character, when it is not told. */
+  tokensOf: ((text: string) => number) | null = null;
+  /** How long what was read is kept to be read again: six minutes was, seven was not. */
+  readKeptMs = 6 * 60_000;
   fallback: Script = { pieces: ["Hel", "lo."] };
 
   /** Every turn sent: one sent twice is in it twice. */
@@ -233,6 +281,41 @@ export class FakeModel {
     return this.queues[kind].shift() ?? this.answers[kind]?.(ask) ?? this.fallback;
   }
 
+  /** The prompts of turns this model has read by now and still holds: each since its first word, or since it would have come. */
+  private held(model: string): string[] {
+    const now = this.now();
+    const fresh = (at: number, read: number | null | undefined) => read != null && read <= now && now <= at + this.readKeptMs;
+    const runs = this.runs.filter((run) => {
+      const first = run.at + run.script.firstAfter;
+      const { fail } = run.script;
+      const turnedAway = fail !== undefined && fail.after === 0 && fail.code !== "empty_completion" && fail.code !== "transport";
+      return (run.script.model ?? run.model ?? SERVED) === model && fresh(run.at, turnedAway || (run.cancelledAt !== null && run.cancelledAt < first) ? null : first);
+    });
+    return runs.map(({ system, content }) => wholeOf(system, [content]));
+  }
+
+  /** How many of a prompt's tokens its model reads again: those of the longest beginning it shares with one it holds, as
+   *  the count of the whole shares them out, by whole blocks. */
+  private again(model: string, text: string, tokens: number): number {
+    const shared = Math.max(0, ...this.held(model).map((other) => alike(other, text)));
+    const same = this.tokensOf ? this.tokensOf(text.slice(0, shared)) : (tokens * shared) / Math.max(text.length, 1);
+    return Math.floor(Math.min(same, tokens) / this.blockTokens) * this.blockTokens;
+  }
+
+  /** A script as its call begins: with what it takes by the list, where it says that it is priced. `text`: the prompt of a
+   *  turn; none of a plain call, which takes the whole price of what it reads, asked again within seconds. */
+  private begun(script: Script, model: string, text?: string): { script: Running; again: number } {
+    const { credits, ...rest } = script;
+    const { prompt = 0, completion = 0 } = script.usage ?? {};
+    const again = text === undefined ? 0 : this.again(model, text, prompt);
+    const { inputCU, outputCU } = (this.catalog.models.find(({ modelName }) => modelName === model)?.pricing ?? {}) as { inputCU?: number; outputCU?: number };
+    const taken = inputCU === undefined || outputCU === undefined ? null
+      : ((prompt - again) * inputCU + again * inputCU * AGAIN_SHARE + completion * outputCU) / 1e6;
+    const its = typeof credits === "function" ? (taken === null ? undefined : credits(taken)) : credits === "priced" ? taken ?? undefined : credits;
+    const running: Running = { ...rest, pieces: [...script.pieces], firstAfter: script.firstAfter ?? 200, every: script.every ?? 50 };
+    return { script: its === undefined ? running : { ...running, credits: its }, again };
+  }
+
   /** Why a session takes no more calls, as the platform's code, or null while it lives. */
   private ended(uuid: unknown): "APP_SESSION_REVOKED" | "APP_SESSION_EXPIRED" | null {
     const session = typeof uuid === "string" ? this.sessions.get(uuid) : undefined;
@@ -288,7 +371,7 @@ export class FakeModel {
         token_usage: {
           total_prompt_tokens: prompt, total_completion_tokens: completion, total_estimated_cost: ESTIMATED,
           ...(took ? {
-            total_calls: 1, total_tokens: prompt + completion, total_cache_creation_tokens: 0, total_cache_read_tokens: 0,
+            total_calls: 1, total_tokens: prompt + completion, total_cache_creation_tokens: 0, total_cache_read_tokens: run.again,
             total_reasoning_tokens: reasoning, ...(took.end === undefined ? {} : { total_quota_consumed: took.end }),
           } : {}),
         },
@@ -297,7 +380,7 @@ export class FakeModel {
     };
     /** What its call to the model took, said once that call is over, however it ended. */
     const context = (): Frame => {
-      const counted = { input_tokens: prompt, output_tokens: completion, cache_read_tokens: 0, cache_write_tokens: 0, credits: took!.context };
+      const counted = { input_tokens: prompt, output_tokens: completion, cache_read_tokens: run.again, cache_write_tokens: 0, credits: took!.context };
       return {
         event: "context", ...ids, call: 1, model: served, window: WINDOW,
         usage: { ...counted, reasoning_tokens: reasoning, thinking_credits: 0 }, totals: { calls: 1, ...counted },
@@ -400,12 +483,14 @@ export class FakeModel {
       }
       const runId = String(args.run_id);
       const maxTokens = typeof max === "number" ? max : null;
-      const script = filled(this.scriptFor("run", { window, run_id: runId, content, system: session.system, maxTokens }));
-      if (script.fail?.after === -1) throw refusal(script.fail.code, script.fail.message, script.fail.data);
+      const asked = this.scriptFor("run", { window, run_id: runId, content, system: session.system, maxTokens });
+      if (asked.fail?.after === -1) throw refusal(asked.fail.code, asked.fail.message, asked.fail.data);
+      const model = hintOf(args.modelPreferences);
+      const { script, again } = this.begun(asked, asked.model ?? model ?? SERVED, wholeOf(session.system, [content]));
       const root = this.rootNaming(runId);
       const run: RunRecord = {
         window, session: String(args.app_session_uuid), run_id: runId, stream_id: uid("strm"),
-        system: session.system, content, model: hintOf(args.modelPreferences),
+        system: session.system, content, model, again,
         maxTokens, thinking: args.thinking ?? null,
         conv: root?.conv ?? null, reply_id: root?.reply_id ?? null,
         script, at: now, cancelledAt: null, until: now, written: "", status: "queued",
@@ -473,13 +558,18 @@ export class FakeModel {
     }
     if (call === "complete" || call === "stream") {
       const request = args.request as LlmRequest;
-      const script = filled(this.scriptFor(call, { window, request, mark: (args.mark as string | null) ?? null }));
-      if (script.fail?.after === -1) throw refusal(script.fail.code, script.fail.message, script.fail.data);
+      const asked = this.scriptFor(call, { window, request, mark: (args.mark as string | null) ?? null });
+      if (asked.fail?.after === -1) throw refusal(asked.fail.code, asked.fail.message, asked.fail.data);
+      const served = asked.model ?? hintOf(request.modelPreferences) ?? SERVED;
+      const { script } = this.begun(asked, served);
       const until = now + script.firstAfter + script.every * Math.max(script.pieces.length - 1, 0);
-      const record = { window, mark: (args.mark as string | null) ?? null, request, at: now, until };
+      const record: LlmRecord = {
+        window, mark: (args.mark as string | null) ?? null, request, at: now, until, served,
+        read: script.fail?.after === 0 ? null : now + script.firstAfter, took: typeof script.credits === "number" ? script.credits : null,
+      };
       (call === "complete" ? this.completions : this.streams).push(record);
       const id = uid(call === "complete" ? "cpl" : "str");
-      this.started.set(id, { id, at: now, script, served: script.model ?? hintOf(request.modelPreferences) ?? SERVED });
+      this.started.set(id, { id, at: now, script, served });
       return { id, until };
     }
     throw new Error(`No model call ${call}.`);
@@ -532,7 +622,7 @@ export class FakeModel {
       dated.push({
         t: end,
         frame: {
-          event: "complete", model: started.served, stopReason: s.stop ?? "endTurn", usage: usageOf(s),
+          event: "complete", model: started.served, stopReason: s.stop ?? "endTurn", usage: { ...UNTHOUGHT, ...usageOf(s) },
           ...(omitted ? {} : { content: { type: "text", text } }),
           ...(omitted || s.credits !== undefined
             ? { _meta: { ...creditsOf(s), ...(omitted ? { textOmitted: true, textLength: text.length } : {}) } } : {}),
@@ -548,7 +638,7 @@ export class FakeModel {
   dump(): ModelDump {
     return {
       framesKeptMs: this.framesKeptMs, sessionsKeptMs: this.sessionsKeptMs, sessionIdleMs: this.sessionIdleMs,
-      sessionMaxMs: this.sessionMaxMs, cancelLag: this.cancelLag,
+      sessionMaxMs: this.sessionMaxMs, cancelLag: this.cancelLag, blockTokens: this.blockTokens, readKeptMs: this.readKeptMs,
       fallback: this.fallback, runs: this.runs, completions: this.completions, streams: this.streams, refused: this.refused,
       sessions: [...this.sessions], closedAt: [...this.closedAt], queues: this.queues,
       frameCalls: this.frameCalls, started: [...this.started], catalog: this.catalog,
@@ -561,6 +651,8 @@ export class FakeModel {
     this.sessionIdleMs = d.sessionIdleMs;
     this.sessionMaxMs = d.sessionMaxMs;
     this.cancelLag = d.cancelLag;
+    this.blockTokens = d.blockTokens ?? this.blockTokens;
+    this.readKeptMs = d.readKeptMs ?? this.readKeptMs;
     this.fallback = d.fallback;
     this.runs = d.runs;
     this.completions = d.completions;
@@ -580,6 +672,7 @@ export class FakeModel {
 
 export type ModelDump = {
   framesKeptMs: number; sessionsKeptMs: number; sessionIdleMs: number; sessionMaxMs: number; cancelLag: number;
+  blockTokens?: number; readKeptMs?: number;
   fallback: Script;
   runs: RunRecord[]; completions: LlmRecord[]; streams: LlmRecord[]; refused?: RefusedRecord[];
   sessions: [string, Session][]; closedAt: [string, number][]; queues: Record<ModelCall, Script[]>;
@@ -587,12 +680,14 @@ export type ModelDump = {
 };
 
 /** What each of the two places of a turn says it took; null for a platform that says none. */
-const toldOf = (credits: Script["credits"]): Told | null =>
+const toldOf = (credits: Running["credits"]): Told | null =>
   (credits === undefined ? null : typeof credits === "object" ? credits : { context: credits, end: credits });
 
-const creditsOf = (s: Script) => (typeof s.credits === "object" || s.credits === undefined ? {} : { quotaConsumed: s.credits });
+const creditsOf = (s: Running) => (typeof s.credits === "object" || s.credits === undefined ? {} : { quotaConsumed: s.credits });
 
-function usageOf(s: Script) {
+/** What the platform was seen to say of a stream whose model was asked not to think, and did not. */
+const UNTHOUGHT = { reasoningTokens: 1 };
+function usageOf(s: Running) {
   return {
     inputTokens: s.usage?.prompt ?? 0, outputTokens: s.usage?.completion ?? 0,
     ...(s.usage?.reasoning !== undefined ? { reasoningTokens: s.usage.reasoning } : {}),

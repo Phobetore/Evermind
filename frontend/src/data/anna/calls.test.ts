@@ -177,23 +177,13 @@ describe("a reply", () => {
     expect(has(lines, "message_id")[0]).toBe(has(lines, "message_id")[1]);
   });
 
-  test("refused for its price, then silent, then written: three lines, the first for nothing", async () => {
+  test("silent, then refused in its stream for its price: two lines, the second for nothing", async () => {
     const { store, a, id } = await scene();
-    await settled(a.data.ways.update("balanced", { reply_room: null } as never));
-    await reply(store, a, id, { pieces: [], fail: { code: "quota_exceeded", after: -1 } }, { pieces: [] }, { pieces: ["Bread."], usage: COUNTED });
+    await reply(store, a, id, { pieces: [] }, { pieces: [], fail: { code: "APP_QUOTA_EXCEEDED", after: 0 } }, { pieces: ["Bread."], usage: COUNTED });
     await quiet();
-    const lines = await onceEach(store);
-    expect(lines.map(({ attempt, outcome, cost_source }) => [attempt, outcome, cost_source])).toEqual([[0, "refused", "none"], [1, "empty", "computed"], [2, "whole", "computed"]]);
+    expect((await onceEach(store)).map(({ attempt, outcome, tokens_in, cost, cost_source }) => [attempt, outcome, tokens_in === 0, cost === 0, cost_source]))
+      .toEqual([[0, "empty", false, false, "computed"], [1, "refused", true, true, "none"]]);
     expect(store.model.runs).toHaveLength(2);
-  });
-
-  test("refused in its stream for its price, it is for nothing too, and asked again it has another line", async () => {
-    const { store, a, id } = await scene();
-    await settled(a.data.ways.update("balanced", { reply_room: null } as never));
-    await reply(store, a, id, { pieces: [], fail: { code: "APP_QUOTA_EXCEEDED", after: 0 } }, { pieces: ["Bread."], usage: COUNTED });
-    await quiet();
-    expect((await onceEach(store)).map(({ attempt, outcome, tokens_in, cost }) => [attempt, outcome, tokens_in, cost]))
-      .toEqual([[0, "refused", 0, 0], [1, "whole", 2_091, PAID]]);
   });
 
   test("refused at its start and asked no more is one line, for nothing", async () => {
@@ -344,10 +334,10 @@ describe("a reply", () => {
 
   test("is at what the host says it took, with what it thought, where the platform says it", async () => {
     const { store, a, id } = await scene();
-    await reply(store, a, id, { pieces: ["Fresh ", "bread."], usage: { ...COUNTED, reasoning: 12 }, credits: 0.31 });
+    await reply(store, a, id, { pieces: ["Fresh ", "bread."], usage: { ...COUNTED, reasoning: 20 }, credits: 0.31 });
     await quiet();
     expect(await onceEach(store)).toMatchObject([{
-      ...TOOK, outcome: "whole", tokens_reasoning: 12, price_in: 129, usage_raw: { total_prompt_tokens: 2_091, total_quota_consumed: 0.31 },
+      ...TOOK, outcome: "whole", tokens_reasoning: 20, price_in: 129, usage_raw: { total_prompt_tokens: 2_091, total_quota_consumed: 0.31 },
     }]);
     // Said by the host: nothing of it is worked out, nor estimated.
     expect(await settled(a.data.spending!.summary({}))).toMatchObject({ total: 0.31, sources: { reported: 0.31, computed_read: 0, estimated: 0 } });
@@ -571,13 +561,12 @@ describe("the pen", () => {
     expect((await onceEach(store)).map(({ outcome, cut }) => [outcome, cut])).toEqual([["whole", true], ["whole", false]]);
   });
 
-  test("refused for its price and asked again is two lines", async () => {
+  test("refused for its price is one line, for nothing", async () => {
     const { store, a, id } = await scene();
-    await settled(a.data.ways.update("balanced", { reply_room: null } as never));
     store.model.queue("stream", { pieces: [], fail: { code: "quota_exceeded", after: -1 } }, { pieces: ["I wave."] });
-    await settled(a.data.turns.impersonate(id));
+    await expect(settled(a.data.turns.impersonate(id))).rejects.toMatchObject({ kind: "model_no_credit" });
     await quiet();
-    expect((await onceEach(store)).map(({ attempt, outcome, cost }) => [attempt, outcome, cost === 0])).toEqual([[0, "refused", true], [1, "whole", false]]);
+    expect((await onceEach(store)).map(({ attempt, outcome, cost }) => [attempt, outcome, cost === 0])).toEqual([[0, "refused", true]]);
   });
 });
 
@@ -1772,19 +1761,43 @@ describe("the line of a turn taken over, beside the root that lets the turn go",
     expect(await onceEach(store)).toEqual([]);
   });
 
-  test("is none for a call that never left its window, when the host says so only as the phone that asked wakes, long after it stopped waiting", async () => {
+  test.each([
+    ["a minute later, long after it stopped waiting", 67 * SECOND, false],
+    ["minutes later, its line on its way to be written by then", 9 * MINUTE, false],
+    ["minutes later, its first answer lost, and as it may close its session", 9 * MINUTE, true],
+  ] as const)("is none for a call that never left its window, when the host says so only as the phone that asked wakes, %s", async (_, asleep, lost) => {
     const { store, id, b } = await left("before its call left");
     let slept = 0;
-    // Asleep from its question on: that call, and all it asks meanwhile, wait for it to wake, a minute later.
+    let questions = 0;
+    // Asleep from its question on, or from the second where the first was answered by nobody: that call, and all it asks
+    // meanwhile, wait for it to wake, the host's answer last of all.
     b.before = (call) => {
+      if (call === "runStatus" && ++questions === 1 && lost) return b.host.failNext("runStatus", "transport");
       if (call === "runStatus" && !slept) slept = Date.now();
-      return slept && Date.now() < slept + 67 * SECOND ? new Promise((resolve) => setTimeout(resolve, slept + 67 * SECOND - Date.now())) : undefined;
+      const wakes = slept + asleep + (call === "runStatus" ? 300 : 0);
+      return slept && Date.now() < wakes ? new Promise((resolve) => setTimeout(resolve, wakes - Date.now())) : undefined;
     };
     void b.data.turns.stop(id).catch(() => {});
-    await vi.advanceTimersByTimeAsync(3 * MINUTE);
+    await vi.advanceTimersByTimeAsync(asleep + 2 * MINUTE);
     await quiet();
     expect(slept).toBeGreaterThan(0);
     expect(await onceEach(store)).toEqual([]);
+    // Nothing is left open at the host for it.
+    expect([...store.model.sessions.values()].filter(({ revoked }) => !revoked)).toEqual([]);
+  });
+
+  test("is there for a call the host had, when it says so only as the phone that asked wakes: at what it took", async () => {
+    const { store, id, b } = await left("as the host had it");
+    store.model.runs[0].script.credits = 0.31;
+    let slept = 0;
+    b.before = (call) => {
+      if (call === "runStatus" && !slept) slept = Date.now();
+      const wakes = slept + 2 * MINUTE + (call === "runStatus" ? 300 : 0);
+      return slept && Date.now() < wakes ? new Promise((resolve) => setTimeout(resolve, wakes - Date.now())) : undefined;
+    };
+    void b.data.turns.stop(id).catch(() => {});
+    await vi.advanceTimersByTimeAsync(4 * MINUTE);
+    expect(await onceEach(store)).toMatchObject([{ outcome: "stopped", cost_source: "reported", cost: 0.31 }]);
   });
 
   test.each([

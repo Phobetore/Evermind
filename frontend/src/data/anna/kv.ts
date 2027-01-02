@@ -5,7 +5,7 @@
  *  carries, so nothing is done twice and nothing still named is deleted. */
 import { DataError } from "../errors";
 import type { Asking } from "../types";
-import { connect, now, type AnnaStorage, type Meta } from "./host";
+import { awaited, connect, now, type AnnaStorage, type Meta } from "./host";
 import { isLeaf, opened, wellFormed } from "./schema";
 
 /** Measured on the platform: a value of 262,144 bytes of JSON is accepted, one more is not. */
@@ -191,17 +191,20 @@ class Unanswered extends Error {}
  *  that does not carry four values in five minutes carries no export; a page's own may have forty. */
 const withinOf = (lane: Lane) => (lane === "passing" || lane === "light" ? FIVE_MINUTES : TWENTY_MINUTES);
 
-/** One call to the storage, its place already held. Nobody answering it `within` so long is nobody
- *  answering it: an error without a code, so that nothing waits for ever on a call that hangs. */
-async function onTheLine<T>(s: AnnaStorage, call: (s: AnnaStorage) => Promise<T>, within = TWENTY_MINUTES): Promise<T> {
+/** One call to the storage, its place already held. Nobody answering it for as long as its lane waits is
+ *  nobody answering it: an error without a code, so that nothing waits for ever on a call that hangs.
+ *  Slow to answer, it is said to be (`awaited`), but for one read in passing: whoever reads everything
+ *  tells how far they are. */
+async function onTheLine<T>(s: AnnaStorage, call: (s: AnnaStorage) => Promise<T>, lane: Lane = "other"): Promise<T> {
   let late: ReturnType<typeof setTimeout> | undefined;
   try {
-    return await Promise.race([
+    const answer = Promise.race([
       call(s),
       new Promise<never>((_, reject) => {
-        late = setTimeout(() => reject(new Unanswered("No answer from the storage in all this time.")), within);
+        late = setTimeout(() => reject(new Unanswered("No answer from the storage in all this time.")), withinOf(lane));
       }),
     ]);
+    return await (lane === "passing" || lane === "light" ? answer : awaited(answer));
   } finally {
     clearTimeout(late);
   }
@@ -219,7 +222,7 @@ async function sent<T>(
   const giveBack = await place(lane);
   try {
     if (gone?.()) throw failed("network", "Nobody waits for the answer any longer.");
-    return await onTheLine(s, call, withinOf(lane));
+    return await onTheLine(s, call, lane);
   } finally {
     giveBack();
   }

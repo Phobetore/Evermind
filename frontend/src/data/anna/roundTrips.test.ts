@@ -27,8 +27,9 @@ async function settled<T>(work: Promise<T>): Promise<T> {
   return work;
 }
 
-/** A page that has just opened a conversation, each call to the host taking what it takes; and how many calls one
- *  after the other, the session apart, it makes from an ask until its run leaves. */
+/** A page that has just opened a conversation, each call to the host taking what it takes. `waits`: how many calls one
+ *  after the other, the session apart, it makes from an ask until its run leaves; `timed`: how many a work of the page
+ *  takes, and which. */
 async function opened() {
   const store = new FakeStore();
   const made = await openWindow(store);
@@ -38,7 +39,9 @@ async function opened() {
   made.host.halt();
   const { data, host } = await openWindow(store);
   const sent: number[] = [];
-  host.beforeCall = async (call: Call) => {
+  let asked: string[] = [];
+  host.beforeCall = async (call: Call, key: string) => {
+    asked.push(call === "catalog" ? call : `${call} ${key.split("/")[0]}`);
     if (call === "run") sent.push(Date.now());
     else await new Promise((resolve) => setTimeout(resolve, call === "session" ? SESSION : CALL));
   };
@@ -52,11 +55,41 @@ async function opened() {
     expect(sent).toHaveLength(before + 1);
     return (sent[before] - from - SESSION) / CALL;
   };
-  return waits;
+  const timed = async (work: () => Promise<unknown>): Promise<{ inARow: number; calls: string[] }> => {
+    asked = [];
+    const from = Date.now();
+    await settled(work());
+    return { inARow: (Date.now() - from) / CALL, calls: asked.sort() };
+  };
+  return { waits, timed, data, id };
 }
 
 test("the first ask of a page leaves after five calls of the storage in a row and a session opened, and the next ones after four", async () => {
-  const waits = await opened();
+  const { waits } = await opened();
   expect(await waits("send")).toBeCloseTo(5, 0);
   for (const mode of ["send", "regenerate", "continue"] as const) expect(await waits(mode), mode).toBeCloseTo(4, 0);
+});
+
+test("the forecast adds no trip: what an action takes is worked out of what the outlook reads, and the list of models comes beside it", async () => {
+  const { timed, data, id } = await opened();
+  const outlook = () => timed(() => data.conversations.outlook(id, { only: "current" }));
+  const reads = ["list c", "list char", "list f", "list hm", "list per", "list set"];
+  const first = await outlook();
+  expect(first.calls).toEqual(["catalog", "get char", "get per", ...reads]);
+  expect(first.inARow).toBeCloseTo(3, 0);
+  const next = await outlook();
+  expect(next.calls).toEqual(reads);
+  expect(next.inARow).toBeCloseTo(2, 0);
+});
+
+// The revision of the story, the root of the turn, listed then dated, and the two of an outlook: whether the next reply sets
+// an update of the memory off is told of what they read, though the page has yet to look at that memory itself.
+test("the end of a turn is told after five calls in a row, what its next reply takes adding none", async () => {
+  const { waits, timed, data, id } = await opened();
+  await waits("send");
+  let ended = false;
+  void data.turns.follow(id, (event) => void (ended ||= "end" in event));
+  while (!ended) await vi.advanceTimersByTimeAsync(10);
+  const { inARow } = await timed(() => data.turns.state(id));
+  expect(inARow).toBeCloseTo(5, 0);
 });

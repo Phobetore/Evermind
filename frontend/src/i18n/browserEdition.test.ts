@@ -61,8 +61,9 @@ const WRONG_THERE: Record<string, string> = {
   "display.settingsTitle": "kept by kind of screen, not by device",
   "display.perDevice": "kept by kind of screen, not by device",
   "ways.reminders.hint": "no old passage is looked for",
-  "ways.made.readingAll": "read up to what the AI reads at once, which nothing else on the page says",
-  "ways.card.askedAll": "read up to what the AI reads at once, which nothing else on the page says",
+  "ways.made.readingAll": "read up to what spares the person's Energy, which nothing else on the page says",
+  "ways.card.askedAll": "read up to what spares the person's Energy, which nothing else on the page says",
+  "settings.autoMemoryHint.after": "what each update takes of the person's Energy, and where it is said, go with how often it comes",
   "ai.free": "an amount is Energy there, nothing of it included",
   "spending.cut.model": "there is one AI, Anna's, and what is told apart is its models",
   "spending.detail.models": "there is one AI, Anna's, and what is told apart is its models",
@@ -213,7 +214,7 @@ describe("what the browser edition says", () => {
     for (const name of ["service.ts", "cardJob.ts"]) files.push(new URL(`../engine/${name}`, import.meta.url));
     const words = files.flatMap((file) => [...readFileSync(file, "utf8").matchAll(/"([a-z]+(?:_[a-z]+)*)"/g)].map(([, word]) => word));
     const said = new Set(words.map((kind) => describeFailure({ kind }, (key) => key)));
-    for (const key of ["errors.modelNoCredit", "errors.windowClosed", "errors.briefTooLong", "errors.replyRepeats", "errors.unreachable"]) {
+    for (const key of ["anna.memory.paused", "anna.memory.heavy", "errors.modelNoCredit", "errors.windowClosed", "errors.briefTooLong", "errors.replyRepeats", "errors.unreachable"]) {
       expect([...said]).toContain(key);
     }
     expect([...said].filter(neverShown)).toEqual([]);

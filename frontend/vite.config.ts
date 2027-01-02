@@ -132,12 +132,17 @@ function brotliCopies(): Plugin {
 
 type Words = { [key: string]: string | Words };
 
-/** A language file without the sentences the browser edition says in its own words (`<key>@anna`), each
- *  other as it is. */
+/** Words without the sentences the browser edition says in its own (`<key>@anna`), each other as it is. */
+const withoutVariants = (words: Words): Words => Object.fromEntries(Object.entries(words)
+  .filter(([key]) => !key.endsWith("@anna"))
+  .map(([key, said]) => [key, typeof said === "object" ? withoutVariants(said) : said]));
+
+/** A language file without what the browser edition alone says: those, and the block `anna` at its head, whose
+ *  sentences have no common one beside them. */
 export function withoutAnnaWords<T extends object>(words: T): T {
-  return Object.fromEntries(Object.entries(words as Words)
-    .filter(([key]) => !key.endsWith("@anna"))
-    .map(([key, said]) => [key, typeof said === "object" ? withoutAnnaWords(said) : said])) as T;
+  const { anna: itsOwn, ...common } = words as Words;
+  void itsOwn;
+  return withoutVariants(common) as T;
 }
 
 /** The language files of the self-hosted edition, which never reads a sentence of the browser edition's own

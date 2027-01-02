@@ -17,7 +17,7 @@ import * as kv from "./kv";
 import * as media from "./media";
 import { branched, empty, memoryRoot, readMemory, seed, settle, summarySaved, type StoredMemory, type Texts } from "./memories";
 import { memoryState } from "./pass";
-import { outlook } from "./prompt";
+import { outlook } from "./forecast";
 import * as turnRoot from "./turnRoot";
 import { keys } from "./schema";
 import { search as searched } from "./search";

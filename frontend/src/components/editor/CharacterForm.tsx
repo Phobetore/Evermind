@@ -1,6 +1,7 @@
 import { AlternateGreetings } from "@/components/editor/AlternateGreetings";
 import { AssistFailure } from "@/components/editor/AssistFailure";
 import { AssistProgress } from "@/components/editor/AssistProgress";
+import { InItsRoom } from "@/components/chat/InItsRoom";
 import { Field } from "@/components/editor/Field";
 import { LorebookSection } from "@/components/editor/LorebookSection";
 import { NumberField, ROLES } from "@/components/editor/LoreEntrySettings";
@@ -12,7 +13,7 @@ import { keptOnDelete } from "@/components/spending/keptOnDelete";
 import { Avatar } from "@/components/ui/Avatar";
 import { useConfirm } from "@/components/ui/Confirm";
 import { data, DataError, type AssistField, type AssistState, type CharacterInput, type OriginalCard } from "@/data";
-import { useT } from "@/i18n/useT";
+import { useI18n } from "@/i18n/I18nProvider";
 import {
   addedSince, addedToAFullCard, clientIdFor, describeOutcome, fieldsToTake, follow, forgetJob, forgetJobIds, jobIdsOf, keepJobId,
   moveJob, nothingMissing, outcome, rememberJob, rememberedJob, scopeOf, toldOf, withoutTwins,
@@ -20,12 +21,16 @@ import {
 import { cardFile, findOriginal, rereadPlan, type ExportWarning, type FoundCard, type RereadMode } from "@/lib/cards";
 import { draftHeld, newLoreEntry, NO_LORE_DRAFT, readLoreDraft, type LoreDraft } from "@/lib/loreEntry";
 import { usePlaceholderRoom } from "@/lib/placeholderRoom";
+import { energyText } from "@/lib/energy";
 import { savePortrait } from "@/lib/portraitSizes";
 import { keptByThePage } from "@/lib/spending";
 import { taking } from "@/lib/taking";
+import { HELD_MOST_MS, useCounting, WEIGHED_LEAST_MS } from "@/lib/useCounting";
+import { agreedAsItLeaves, useEnergyAsk, type Takes } from "@/lib/useEnergyAsk";
+import { useHolding } from "@/lib/useHolding";
 import { describeError, isUnanswered } from "@/lib/errors";
 import { downloadBlob, isolated, newId } from "@/lib/utils";
-import type { Ai, CharacterWithLore, LoreEntry, NoteRole } from "@/types";
+import type { Ai, CharacterWithLore, Energy, LoreEntry, NoteRole } from "@/types";
 import { clsx } from "clsx";
 import {
   BookOpenText, ChevronDown, FileDown, ImagePlus, Loader2, Sparkles, Trash2, UserRound,
@@ -64,6 +69,28 @@ const EMPTY: Draft = {
 const edited = (draft: Draft): Draft =>
   Object.fromEntries(Object.keys(EMPTY).map((key) => [key, draft[key as keyof Draft]])) as Draft;
 
+/** What the assistant is told is written already. */
+function existingOf(draft: Draft, loreEntries: LoreEntry[], loreDraft: LoreDraft): Record<string, unknown> {
+  const existing: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(draft)) {
+    if (typeof value === "string" && value.trim()) existing[key] = value;
+    if (Array.isArray(value) && value.length > 0) existing[key] = value;
+  }
+  delete existing.kind;
+  existing.lore_entries = loreEntries.length > 0 ? loreEntries : undefined;
+  // The entry being typed, apart from the book's: a subject the assistant leaves to the person.
+  const held = draftHeld(loreDraft);
+  if (held) existing.lore_draft = held;
+  return existing;
+}
+
+/** What a card asked for from the form as it stands would take, in an edition that says it. */
+const costOf = ({ brief, draft, loreEntries, loreDraft }: { brief: string; draft: Draft; loreEntries: LoreEntry[]; loreDraft: LoreDraft }) =>
+  data.energy!.card({ prompt: brief, kind: draft.kind, existing: existingOf(draft, loreEntries, loreDraft) });
+
+/** How long after the last letter typed what the card takes is worked out again. */
+const COSTED_AFTER_MS = 400;
+
 /** How long the read of a card's conversations may hold back the question that deletes it: past
  *  that, on a slow link, the question is asked without their number. */
 const COUNT_PATIENCE_MS = 3000;
@@ -90,7 +117,7 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
   initial?: CharacterWithLore; onReload?: () => Promise<void>; reloaded?: boolean;
 }) {
   const navigate = useNavigate();
-  const t = useT();
+  const { t, locale } = useI18n();
   const confirm = useConfirm();
   const editing = Boolean(initial);
   const scope = scopeOf(initial?.id);
@@ -304,6 +331,65 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
     };
   }, [remembered, watch]);
 
+  // What a card asked for now takes of the person's Energy, in an edition that says it: worked out as the form opens,
+  // then each time the typing pauses, and as the assistant ends, which may have shown more of what its model takes; and again
+  // once its price has changed (`recosted`). What was said last stays until then. `of`: the form it is the cost of.
+  const [recosted, setRecosted] = useState(0);
+  const form = useMemo(() => ({ brief, draft, loreEntries, loreDraft, generating, recosted }), [brief, draft, loreEntries, loreDraft, generating, recosted]);
+  const [costKept, setCost] = useState<{ of: typeof form; energy: Energy } | null>(null);
+  const { over, holds } = useHolding(costKept?.energy ?? null, useCallback(() => setRecosted((n) => n + 1), []));
+  const cost = over ? null : costKept;
+  const uncosted = useCounting(cost !== null);
+  const agreed = useEnergyAsk();
+  const costLine = useId();
+  // Pressed before the page knows what the form takes as it is now: worked out first, its button turning.
+  const [weighing, setWeighing] = useState(false);
+  const costed = useRef(false);
+  const typedAt = useRef(0);
+  useEffect(() => {
+    if (!data.energy) return;
+    let old = false;
+    typedAt.current = performance.now();
+    const asked = setTimeout(() => {
+      costOf(form).then(
+        (energy) => {
+          if (!old) setCost({ of: form, energy });
+        },
+        // Said again at the next letter.
+        () => {},
+      );
+    }, costed.current ? COSTED_AFTER_MS : 0);
+    costed.current = true;
+    return () => {
+      old = true;
+      clearTimeout(asked);
+    };
+  }, [form]);
+
+  /** Whether the person agrees to what this form takes as it leaves. What was said may be of a form from before, or so no
+   *  more, as it is pressed or once the question was read: it is then worked out first, for no longer than its button is held
+   *  for it in all. */
+  async function allowed(): Promise<boolean> {
+    let said = cost?.of === form ? cost.energy : null;
+    const known = async (): Promise<Takes> => {
+      if (said && holds()) return said;
+      setWeighing(true);
+      const most = Math.max(WEIGHED_LEAST_MS, typedAt.current + HELD_MOST_MS - performance.now());
+      const late = new Promise<null>((resolve) => setTimeout(() => resolve(null), most));
+      const energy = await Promise.race([costOf(form).catch(() => null), late]);
+      if (!here.current) return "unknown";
+      setWeighing(false);
+      if (!energy) return "unknown";
+      said = energy;
+      setCost({ of: form, energy });
+      return energy;
+    };
+    // Nothing is asked of who has gone to another page meanwhile.
+    return agreedAsItLeaves(known, async (takes) => here.current && agreed(takes));
+  }
+
+  const costSaid = cost && t("anna.cost.one", { amount: energyText(cost.energy.likely, locale, t) });
+
   const copy = KIND_COPY[draft.kind];
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
     setDraft((d) => ({ ...d, [key]: value }));
@@ -328,7 +414,8 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
   }
 
   async function generate() {
-    if (!brief.trim() || generating) return;
+    if (!brief.trim() || generating || weighing) return;
+    if (data.energy && !(await allowed())) return;
     setGenerating(true);
     setAssistError(null);
     setAssistNote(null);
@@ -338,22 +425,12 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
       ? lostStart.current.told
       : toldOf(loreEntries);
     try {
-      const existing: Record<string, unknown> = {};
-      for (const [key, value] of Object.entries(draft)) {
-        if (typeof value === "string" && value.trim()) existing[key] = value;
-        if (Array.isArray(value) && value.length > 0) existing[key] = value;
-      }
-      delete existing.kind;
-      existing.lore_entries = loreEntries.length > 0 ? loreEntries : undefined;
-      // The entry being typed, apart from the book's: a subject the assistant leaves to the person.
-      const held = draftHeld(loreDraft);
-      if (held) existing.lore_draft = held;
       // A saved card names itself, and what the job costs counts under it.
       const cardId = initial?.id || created.current || undefined;
       const { id } = await data.characters.assist.start({
         prompt: brief,
         kind: draft.kind,
-        existing,
+        existing: existingOf(draft, loreEntries, loreDraft),
         model_id: assistAiId || null,
         client_id: clientId,
         ...(cardId ? { card_id: cardId } : {}),
@@ -595,8 +672,18 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
             value={brief}
             onChange={(e) => setBrief(e.target.value)}
             disabled={generating}
+            readOnly={weighing}
             placeholder={briefPlaceholder}
           />
+          {data.energy && (
+            <InItsRoom
+              id={costLine}
+              data-cost
+              said={costSaid && !weighing ? costSaid : t("anna.cost.counting")}
+              room={weighing ? costSaid : null}
+              className="mt-2 text-xs text-mist [overflow-wrap:anywhere]"
+            />
+          )}
           <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
             {/* The sentence takes the width; the select goes above it when both do not fit side by side. */}
             <div className="flex min-w-0 flex-[1_1_16rem] flex-wrap items-center gap-2">
@@ -629,7 +716,8 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
               type="button"
               className="btn btn-primary max-w-full flex-wrap gap-y-1 whitespace-normal px-[min(1.1rem,17.6px)] !py-2 text-sm"
               onClick={generate}
-              disabled={!brief.trim() || generating}
+              disabled={!brief.trim() || generating || uncosted || weighing}
+              aria-describedby={data.energy ? costLine : undefined}
             >
               {generating ? (
                 <>
@@ -637,7 +725,7 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
                 </>
               ) : (
                 <>
-                  <Sparkles className="h-4 w-4" /> {t("characters.assist.generateButton")}
+                  {weighing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} {t("characters.assist.generateButton")}
                 </>
               )}
             </button>

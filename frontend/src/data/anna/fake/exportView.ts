@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { PromptPayload } from "@/engine/chat";
 import { buildExtractionPayload } from "@/engine/payloads";
 import type { Message, PlayOverrides } from "@/types";
+import { HOST_WINDOW } from "../model";
 import type { Win } from "./exports";
 
 // What this edition gives the interface of a storage, asked of the source every screen asks, and what
@@ -44,7 +45,7 @@ async function asked(w: Win, id: string, seed: string) {
   }];
   const reply = (over: PlayOverrides): PromptPayload => {
     const { play_overrides: own, ...conversation } = inputs.conversation;
-    return turnPrompt({ ...inputs, conversation: { ...conversation, id: seed, play_overrides: { ...own, ...over } } }, history).payload;
+    return turnPrompt({ ...inputs, conversation: { ...conversation, id: seed, play_overrides: { ...own, ...over } } }, history, { window: HOST_WINDOW, output: null }).payload;
   };
   const pass = buildExtractionPayload({
     character: inputs.character, persona: inputs.persona,

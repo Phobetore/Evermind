@@ -7,11 +7,14 @@
  *  (the ratio) lets the next prompt fill the window without spilling over, and narrows the margin
  *  kept under it. Only a whole reply teaches. What a refusal for a prompt too long would teach is
  *  here too, held to the server's answers, and used once the host's refusal is known to say it. So
- *  is what came from a cache, of which this host says nothing. */
+ *  is the share of its prompts that came from a cache: what this page counts on is the very text it sent
+ *  lately (`rereads.ts`), and a reply teaches only what that costs (`againLesson`). */
 import { isRecord } from "@/engine/llmJson";
 import { PY_DIGIT, PY_WS, pyInt, pyRound } from "@/engine/text";
 import { estimateTokens } from "@/engine/tokens";
 import { REPLY_ROOM, roundHalfEven } from "@/engine/ways";
+import type { Price } from "./catalog";
+import type { Usage } from "./model";
 
 /** What the page keeps of a model it was served, as the server keeps an AI's row: what its
  *  counts taught (`token_ratio`, `token_ratio_n`, `fit_margin`), what its replies took
@@ -28,6 +31,12 @@ export type ModelRow = {
   context_read?: number | null;
   context_read_kind?: string | null;
   context_own?: number | null;
+  /** What the updates of the memory written by it took, its thinking in, as its replies' lengths are kept, and the room one
+   *  that ran out of its own asks for: the page's alone, which says ahead what the next takes. */
+  pass_tokens?: unknown;
+  pass_room?: number | null;
+  /** What the host takes for a token this model has just read, of the price of one it reads (0 to 1): the page's alone too. */
+  again_share?: number | null;
 };
 
 export type Earlier = [prompt: number, estimate: number][];
@@ -85,7 +94,8 @@ export function countsOf(usage: unknown): [number, number | null] | null {
 
 const justUnder = (prompt: number, size: number) => size * (1 - ROUND_SIZE_SLACK) <= prompt && prompt <= size;
 
-const farUnder = (prompt: number, estimate: number, ratio: number) =>
+/** A count that cannot be of the prompt estimated so, or only of its end. */
+export const farUnder = (prompt: number, estimate: number, ratio: number) =>
   prompt < TRUNCATED_BELOW * roundHalfEven(estimate * ratio);
 
 const bounded = (ratio: number) => Math.min(Math.max(ratio, RATIO_BOUNDS[0]), RATIO_BOUNDS[1]);
@@ -211,11 +221,82 @@ function learnCache(averages: Averages, length: string, held: number | null, cac
   return true;
 }
 
+const LENGTHS = ["short", "medium", "long"] as const;
+
+/** What the model's whole replies took by length, its thinking counted in, and what its thinking took of them: each
+ *  rounded as the server says them of an AI, null until one has measured it. */
+export function measuredReplies(model: ModelRow): Record<(typeof LENGTHS)[number] | "thinking", number | null> {
+  const averages = replyAverages(model);
+  const [short, medium, long, thinking] = [...LENGTHS, "thinking"].map((each) => {
+    const kept = averageOf(averages[each]);
+    return kept && roundHalfEven(kept.avg);
+  });
+  return { short, medium, long, thinking };
+}
+
+/** What a model known to reason takes for its thinking, as measured, or as guessed until it is; nothing of another. Of one
+ *  that last thought its whole room away, only the least it takes is known (`least`): as much as it may be sent, then. */
+export function thinkingTaken(model: ModelRow): number {
+  if (model.reasons !== 1) return 0;
+  if (recordOf(replyAverages(model).thinking).least === true) return Infinity;
+  return measuredReplies(model).thinking ?? THINKING_ALLOWANCE;
+}
+
+/** What an update of the memory teaches of its model: how much it `wrote`, its thinking in, or that it filled its room (`filled`) before it
+ *  was done, of which the next takes as much at least. */
+export function passLesson(model: ModelRow, { wrote, filled }: { wrote: number; filled: boolean }): Pick<ModelRow, "pass_tokens"> {
+  if (filled) return { pass_tokens: { avg: wrote, n: 1, last: wrote, least: true } };
+  const before = recordOf(model.pass_tokens);
+  return { pass_tokens: { ...entry(before.least === true ? null : before, wrote), last: wrote } };
+}
+
+/** What an update of the memory most often writes with this model, never less than the last one did; as much as it may be
+ *  sent once one filled its room. Null until one has been counted. */
+export function passWrites(model: ModelRow): number | null {
+  const kept = averageOf(model.pass_tokens);
+  const { last, least } = recordOf(model.pass_tokens);
+  if (kept === null) return null;
+  return least === true ? Infinity : Math.max(kept.avg, typeof last === "number" ? last : 0);
+}
+
+/** How far past a whole price what a token read again costs may be worked out, as the host rounds what it takes. */
+const ROUNDED = 0.05;
+
+/** What a whole reply teaches of a token its model has just read: what it costs beside one it reads for the first time, by what
+ *  the host counted of both and took for it all. A prompt whose beginning was to be read again (`expected` tokens of it) and
+ *  was not costs the whole price, and so does one of a host that says nothing of a cache: nothing is counted on for the
+ *  next, until one shows that it is. Nothing of a model that thought, whose thinking may be at a price of its own. */
+export function againLesson(usage: Usage, price: Price | null, expected: number): Pick<ModelRow, "again_share"> {
+  const { input, output, reasoning, cached, credits } = usage;
+  if (!cached) return expected > 0 ? { again_share: 1 } : {};
+  if (credits === null || price === null || input === null || output === null || reasoning) return {};
+  const share = (credits * 1_000_000 - (input - cached) * price.price_in - output * price.price_out) / (cached * price.price_in);
+  return share > -ROUNDED && share < 1 + ROUNDED ? { again_share: Math.min(1, Math.max(0, share)) } : {};
+}
+
 /** What a model that reasons is given on top of the reply for its thinking. */
 export function thinkingAllowance(model: ModelRow): number {
   const thinking = averageOf(replyAverages(model).thinking);
   return thinking === null ? THINKING_ALLOWANCE : Math.max(THINKING_FLOOR, roundHalfEven(THINKING_HEADROOM * thinking.avg));
 }
+
+/** What a reply that thought through all its room, `room` tokens, and wrote nothing teaches of its model: that its thinking
+ *  takes as much at least, so that the next is given twice that. Without it, a model that thinks for longer than its
+ *  replies showed, or than is guessed of one never measured, is sent the same room at every try, and each is paid for. The
+ *  server sends such a model no ceiling, and has nothing to learn there. It is given no more where it has as much already;
+ *  what whole replies take then brings it back. `least`: it took that much, and nothing says how much more it would have:
+ *  kept until a whole reply tells, whatever it is given. */
+export function thoughtThrough(model: ModelRow, room: number): Pick<ModelRow, "reply_tokens_avg"> {
+  const averages = replyAverages(model);
+  const given = THINKING_HEADROOM * room <= thinkingAllowance(model);
+  const kept = averageOf(averages.thinking);
+  // Measured by no reply (`n`), a room smaller than what is guessed of its thinking does not take the place of that guess.
+  const measured = given ? kept ?? { avg: room, n: 0 } : { avg: room, n: 1 };
+  return { reply_tokens_avg: { ...averages, thinking: { ...measured, least: true } } };
+}
+
+/** What the host counts of a prompt for each token the engine estimates, as the model's replies showed on average. */
+export const ratioOf = (model: ModelRow | null): number => (model?.token_ratio_n ? model.token_ratio : null) || 1;
 
 /** What the prompt leaves unused under the window: wider until the model's own count has been
  *  measured, and wider again by what a refusal taught (a share of the window). */

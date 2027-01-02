@@ -380,26 +380,29 @@ test("out of credits says why, in the person's language", async ({ page }) => {
   await open(page, `/chat/${convo.id}`);
   await send(page, "Bonjour.", "Envoyer");
 
-  await expect(page.getByText("Vous n'avez plus assez d'Energy pour cette réponse.", { exact: false })).toBeVisible();
+  await expect(page.getByText("Vous n'avez plus assez d'Energy pour cela.", { exact: false })).toBeVisible();
   await expect(page.getByText("Mes IA", { exact: false })).toHaveCount(0);
   await expect(page.locator('a[href*="/settings/ai"]')).toHaveCount(0);
 });
 
-test("a reply too dear, asked once more under a ceiling, that only thinks says more Energy is needed, and leaves the story as it was", async ({ page }) => {
+test("a reply too dear, of a model known to reason, says more Energy is needed, is asked no more, and leaves the story as it was", async ({ page }) => {
   const convo = await makeConversation(page);
   await open(page, "/");
-  // The model is known to reason: its replies are asked with no ceiling, which costs the most.
+  // The model is known to reason: its replies are asked with room for that, which costs the most.
   await changeStore(page, (entries) => entries.set("hm/qwen3.8-flash", entry({ reasons: 1 })));
   const dear = { pieces: [], fail: { code: "quota_exceeded", after: -1 } };
-  await scriptModel(page, "run", [dear, { pieces: [], stop: "maxTokens", reasons: true }]);
+  await scriptModel(page, "run", [dear, { pieces: ["Asked twice."] }]);
   await open(page, `/chat/${convo.id}`);
   await send(page, "Are you there?");
 
-  await expect(page.getByText("You do not have enough Energy left for this reply.", { exact: false })).toBeVisible();
-  await expect(page.getByText("spent its whole answer thinking", { exact: false })).toHaveCount(0);
+  await expect(page.getByText("You do not have enough Energy left for this.", { exact: false })).toBeVisible();
   await expect(messages(page)).toHaveCount(2);
+  expect(await page.evaluate(() => {
+    const { runs, refused } = window.evermindFake!.store.model;
+    return [runs.length, refused.length];
+  })).toEqual([0, 1]);
   await page.reload();
-  await expect(page.getByText("You do not have enough Energy left for this reply.", { exact: false })).toBeVisible();
+  await expect(page.getByText("You do not have enough Energy left for this.", { exact: false })).toBeVisible();
   await expect(messages(page)).toHaveCount(2);
 });
 

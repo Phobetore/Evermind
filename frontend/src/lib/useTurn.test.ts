@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Asking } from "@/data";
 import type { Outlook, TurnState } from "@/types";
 import { DataError } from "@/data";
-import { endOf, glancing, LiveText, NOT_ARRIVED, NOT_SENT, saidHere, stillRefused, waitingLine, type Outcome } from "./useTurn";
+import { endOf, glancing, LiveText, NOT_ARRIVED, NOT_SENT, saidHere, shownAtPress, stillRefused, waitingLine, type Outcome } from "./useTurn";
 
 test("what a model thinks before its reply is not shown, nor the tag that opens it while it arrives", () => {
   const words = new LiveText();
@@ -39,6 +39,14 @@ test("the wait for a first word says why, and counts the seconds from the third"
   expect(waitingLine(true, 41_900, "Maëlle", said)).toBe('chat.stream.thinkingFor {"name":"Maëlle","seconds":41}');
   expect(waitingLine(false, 1_000, "Maëlle", said)).toBe('chat.stream.preparing {"name":"Maëlle"}');
   expect(waitingLine(false, 12_000, "Maëlle", said)).toBe('chat.stream.preparingFor {"name":"Maëlle","seconds":12}');
+});
+
+test("a reply asked for again is shown as prepared from the press in the browser edition alone, and never a message sent", () => {
+  for (const mode of ["regenerate", "continue"] as const) {
+    expect(shownAtPress("anna", mode)).toBe(true);
+    expect(shownAtPress("http", mode)).toBe(false);
+  }
+  expect(shownAtPress("anna", "send")).toBe(false);
 });
 
 const glance = { way: { name: "Immersive" } } as unknown as Outlook["current"];

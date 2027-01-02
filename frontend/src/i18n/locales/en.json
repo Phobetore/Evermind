@@ -1,4 +1,34 @@
 {
+  "anna": {
+    "energy": "{amount}\u00a0Energy",
+    "cost": {
+      "ahead": "Estimated cost: reply {reply} · quill {pen}\u00a0Energy",
+      "aheadMemory": "Estimated cost: reply and memory {reply} · quill {pen}\u00a0Energy",
+      "counting": "Estimated cost: working it out…",
+      "one": "Estimated cost: {amount}",
+      "panel": "Estimated cost: Remember {remember} · Condense {condense}\u00a0Energy"
+    },
+    "memory": {
+      "running": "Updating the memory: about {amount}…",
+      "done": "Memory updated: {amount}",
+      "unkept": "The memory update came to nothing, but took {amount}.",
+      "paused": "The automatic memory stopped after three failures in a row, so as not to spend your Energy for nothing. Press Try again to start it again.",
+      "restarted": "The automatic memory is on again. There was nothing new to read.",
+      "heavy": "This update of the memory would take more than 20\u00a0Energy: it waits for your agreement. Press Try again to run it."
+    },
+    "heavy": {
+      "question": "Use about {amount}?",
+      "left": "You have {left} left.",
+      "unknown": "What this takes of your Energy could not be worked out. Go on?",
+      "go": "Go on"
+    },
+    "short": "You have {left} left: too little for a reply (up to {amount}).",
+    "lighter": "A lighter way to play",
+    "thinksTooLong": "The model spent all the room Evermind can give it on thinking, and wrote nothing. Another try would use as much Energy for the same result: choose a lighter way to play, or go on with the story.",
+    "noneListed": "Anna offers no model right now that Evermind can use without taking too much of your Energy. Nothing was sent; try again later.",
+    "penWriting": "The model is writing your line… {seconds} s",
+    "slow": "Anna is taking a while to answer…"
+  },
   "common": {
     "save": "Save",
     "cancel": "Cancel",
@@ -129,7 +159,8 @@
     "autoMemoryHint": {
       "before": "The model automatically extracts",
       "emphasis": "established facts",
-      "after": "and updates the summary about every 6 replies. Facts stay visible and editable in each conversation's panel."
+      "after": "and updates the summary about every 6 replies. Facts stay visible and editable in each conversation's panel.",
+      "after@anna": "and updates the summary about every 6 replies. Each update takes about {amount}, announced under the message box before the reply that sets it off. Facts stay visible and editable in each conversation's panel."
     },
     "globalInstructionsTitle": "General roleplay instructions",
     "globalInstructionsHint": {
@@ -911,7 +942,7 @@
     "windowClosedMemory": "The window that was updating the memory was closed before it was done. Nothing was kept; try again.",
     "storyIncomplete": "A part of this story could not be read. The memory waits until it can be read again; nothing was changed.",
     "modelError@anna": "The model could not write this reply. Try again in a moment.",
-    "modelNoCredit@anna": "You do not have enough Energy left for this reply. Nothing else is lost: try again once you have more.",
+    "modelNoCredit@anna": "You do not have enough Energy left for this. Nothing is lost: Anna renews your Energy regularly, and you can try again then.",
     "modelRateLimited@anna": "Anna's models are being asked too often right now. Try again in a moment.",
     "modelNetworkError@anna": "The model took too long to answer, or the link to it was lost. Try again.",
     "modelOnlyThought@anna": "The model spent its whole answer thinking and wrote nothing. Try again.",
@@ -1382,7 +1413,6 @@
     "freeCalls@anna": "and {count:grouped} calls to free models",
     "freeCalls_one": "and 1 call to a free AI",
     "freeCalls_one@anna": "and 1 call to a free model",
-    "energy": "{amount}\u00a0Energy",
     "money": {
       "withUnpriced": "{money} + {count:grouped} calls without a price",
       "withUnpriced@anna": "{money} + {count:grouped} calls at an unknown price",
@@ -1512,9 +1542,9 @@
       "light@anna": "Short replies, rereads the last 16 messages, reminders kept to the essentials. Quick and thrifty.",
       "balanced": "Replies of 1 to 3 paragraphs, rereads the last 24 messages. Evermind's original setting, figure for figure.",
       "immersive": "Long replies, rereads the last 60 messages, more reminders. For AIs that read a lot at once.",
-      "immersive@anna": "Long replies, more reminders. Rereads the last 60 messages, as many of them as the AI can read at once.",
+      "immersive@anna": "Long replies, more reminders. Rereads the last 60 messages, about thirty pages at most, to spare your Energy.",
       "maximum": "Rereads the whole story, as much as the AI can read at once. Long replies, rich reminders. The most faithful, and the dearest on a paid AI.",
-      "maximum@anna": "Rereads the whole story, as much as the AI can read at once. Long replies, rich reminders. The most faithful, and the one that takes the most Energy."
+      "maximum@anna": "Rereads the whole story, about thirty pages at most, to spare your Energy. Long replies, rich reminders. The most faithful, and the one that takes the most Energy."
     },
     "defaultTag": "Default",
     "modified": "Modified",
@@ -1528,7 +1558,7 @@
       "reading": "the last {count:grouped} messages",
       "reading_one": "the last message",
       "readingAll": "the whole story",
-      "readingAll@anna": "the whole story (as much as the AI can read at once)",
+      "readingAll@anna": "the whole story (about thirty pages at most)",
       "reminders": {
         "essential": "reminders kept to the essentials",
         "normal": "normal reminders",
@@ -1620,7 +1650,7 @@
       "askedOnly": "Rereads up to {count:grouped} messages.",
       "askedOnly_one": "Rereads up to {count:grouped} message.",
       "askedAll": "Rereads the whole story.",
-      "askedAll@anna": "Rereads the whole story, as much as the AI can read at once."
+      "askedAll@anna": "Rereads the whole story, about thirty pages at most."
     },
     "chip": {
       "aria": "Way to play: {label}. Change.",

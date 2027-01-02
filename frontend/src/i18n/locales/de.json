@@ -1,4 +1,34 @@
 {
+  "anna": {
+    "energy": "{amount}\u00a0Energy",
+    "cost": {
+      "ahead": "Geschätzte Kosten: Antwort {reply} · Feder {pen}\u00a0Energy",
+      "aheadMemory": "Geschätzte Kosten: Antwort und Gedächtnis {reply} · Feder {pen}\u00a0Energy",
+      "counting": "Geschätzte Kosten: werden berechnet…",
+      "one": "Geschätzte Kosten: {amount}",
+      "panel": "Geschätzte Kosten: Merken {remember} · Verdichten {condense}\u00a0Energy"
+    },
+    "memory": {
+      "running": "Das Gedächtnis wird aktualisiert: etwa {amount}…",
+      "done": "Gedächtnis aktualisiert: {amount}",
+      "unkept": "Aktualisierung des Gedächtnisses ohne Ergebnis: {amount} verbraucht.",
+      "paused": "Das automatische Gedächtnis hat nach drei Fehlschlägen in Folge angehalten, um Ihre Energy nicht umsonst zu verbrauchen. Drücken Sie auf „Noch einmal versuchen“, um es wieder zu starten.",
+      "restarted": "Das automatische Gedächtnis läuft wieder. Es gab nichts Neues zu lesen.",
+      "heavy": "Diese Aktualisierung des Gedächtnisses würde mehr als 20\u00a0Energy brauchen: Sie wartet auf Ihre Zustimmung. Drücken Sie auf „Noch einmal versuchen“, um sie zu starten."
+    },
+    "heavy": {
+      "question": "Etwa {amount} nutzen?",
+      "left": "Ihnen bleiben {left}.",
+      "unknown": "Wie viel Energy das braucht, ist nicht bekannt. Weiter?",
+      "go": "Fortfahren"
+    },
+    "short": "Ihnen bleiben {left}: zu wenig für eine Antwort (bis zu {amount}).",
+    "lighter": "Eine leichtere Spielweise",
+    "thinksTooLong": "Das Modell hat den ganzen Platz, den Evermind ihm lassen kann, mit Nachdenken verbraucht und nichts geschrieben. Ein weiterer Versuch würde ebenso viel Energy brauchen und dasselbe ergeben: Wählen Sie eine leichtere Spielweise, oder erzählen Sie die Geschichte weiter.",
+    "noneListed": "Anna bietet zurzeit kein Modell an, das Evermind nutzen kann, ohne zu viel von Ihrer Energy zu brauchen. Nichts wurde gesendet; versuchen Sie es später erneut.",
+    "penWriting": "Das Modell schreibt Ihre Antwort… {seconds} s",
+    "slow": "Anna braucht etwas länger…"
+  },
   "common": {
     "save": "Speichern",
     "cancel": "Abbrechen",
@@ -129,7 +159,8 @@
     "autoMemoryHint": {
       "before": "Das Modell extrahiert automatisch",
       "emphasis": "etablierte Fakten",
-      "after": "und aktualisiert die Zusammenfassung etwa alle 6 Antworten. Die Fakten bleiben im Panel jeder Unterhaltung sichtbar und bearbeitbar."
+      "after": "und aktualisiert die Zusammenfassung etwa alle 6 Antworten. Die Fakten bleiben im Panel jeder Unterhaltung sichtbar und bearbeitbar.",
+      "after@anna": "und aktualisiert die Zusammenfassung etwa alle 6 Antworten. Jede Aktualisierung braucht etwa {amount}; das steht unter dem Eingabefeld, bevor Sie die Antwort anfordern, die sie auslöst. Die Fakten bleiben im Panel jeder Unterhaltung sichtbar und bearbeitbar."
     },
     "globalInstructionsTitle": "Allgemeine Rollenspiel-Anweisungen",
     "globalInstructionsHint": {
@@ -911,7 +942,7 @@
     "windowClosedMemory": "Das Fenster, das das Gedächtnis aktualisierte, wurde vor dem Ende geschlossen. Nichts wurde behalten; versuchen Sie es erneut.",
     "storyIncomplete": "Ein Teil dieser Geschichte konnte nicht gelesen werden. Das Gedächtnis wartet, bis er wieder lesbar ist; nichts wurde geändert.",
     "modelError@anna": "Das Modell konnte diese Antwort nicht schreiben. Versuchen Sie es gleich noch einmal.",
-    "modelNoCredit@anna": "Sie haben nicht mehr genug Energy für diese Antwort. Sonst geht nichts verloren: Versuchen Sie es erneut, sobald Sie wieder mehr haben.",
+    "modelNoCredit@anna": "Ihre Energy reicht dafür nicht mehr. Nichts geht verloren: Anna erneuert Ihre Energy regelmäßig, dann können Sie es erneut versuchen.",
     "modelRateLimited@anna": "Die Modelle von Anna werden gerade zu oft angefragt. Versuchen Sie es gleich noch einmal.",
     "modelNetworkError@anna": "Das Modell hat zu lange für die Antwort gebraucht, oder die Verbindung zu ihm ist abgebrochen. Versuchen Sie es noch einmal.",
     "modelOnlyThought@anna": "Das Modell hat seine ganze Antwort mit Nachdenken verbraucht und nichts geschrieben. Versuchen Sie es noch einmal.",
@@ -1382,7 +1413,6 @@
     "freeCalls@anna": "und {count:grouped} Aufrufe an kostenlose Modelle",
     "freeCalls_one": "und 1 Aufruf an eine kostenlose KI",
     "freeCalls_one@anna": "und 1 Aufruf an ein kostenloses Modell",
-    "energy": "{amount}\u00a0Energy",
     "money": {
       "withUnpriced": "{money} + {count:grouped} Aufrufe ohne Preis",
       "withUnpriced@anna": "{money} + {count:grouped} Aufrufe mit unbekanntem Preis",
@@ -1512,9 +1542,9 @@
       "light@anna": "Kurze Antworten, liest die letzten 16 Nachrichten erneut, Erinnerungen aufs Wesentliche beschränkt. Schnell und sparsam.",
       "balanced": "Antworten von 1 bis 3 Absätzen, liest die letzten 24 Nachrichten erneut. Die ursprüngliche Einstellung von Evermind, Zahl für Zahl.",
       "immersive": "Lange Antworten, liest die letzten 60 Nachrichten erneut, mehr Erinnerungen. Für KIs, die viel auf einmal lesen.",
-      "immersive@anna": "Lange Antworten, mehr Erinnerungen. Liest die letzten 60 Nachrichten erneut, so viele davon, wie die KI auf einmal lesen kann.",
+      "immersive@anna": "Lange Antworten, mehr Erinnerungen. Liest die letzten 60 Nachrichten erneut, höchstens etwa dreißig Seiten, um Ihre Energy zu schonen.",
       "maximum": "Liest die ganze Geschichte erneut, so viel die KI auf einmal lesen kann. Lange Antworten, reichhaltige Erinnerungen. Am treuesten und bei einer kostenpflichtigen KI am teuersten.",
-      "maximum@anna": "Liest die ganze Geschichte erneut, so viel die KI auf einmal lesen kann. Lange Antworten, reichhaltige Erinnerungen. Am treuesten, mit dem höchsten Verbrauch an Energy."
+      "maximum@anna": "Liest die ganze Geschichte erneut, höchstens etwa dreißig Seiten, um Ihre Energy zu schonen. Lange Antworten, reichhaltige Erinnerungen. Am treuesten, mit dem höchsten Verbrauch an Energy."
     },
     "defaultTag": "Standard",
     "modified": "Geändert",
@@ -1528,7 +1558,7 @@
       "reading": "die letzten {count:grouped} Nachrichten",
       "reading_one": "die letzte Nachricht",
       "readingAll": "die ganze Geschichte",
-      "readingAll@anna": "die ganze Geschichte (so viel die KI auf einmal lesen kann)",
+      "readingAll@anna": "die ganze Geschichte (höchstens etwa dreißig Seiten)",
       "reminders": {
         "essential": "Erinnerungen aufs Wesentliche beschränkt",
         "normal": "normale Erinnerungen",
@@ -1620,7 +1650,7 @@
       "askedOnly": "Liest bis zu {count:grouped} Nachrichten erneut.",
       "askedOnly_one": "Liest bis zu {count:grouped} Nachricht erneut.",
       "askedAll": "Liest die ganze Geschichte erneut.",
-      "askedAll@anna": "Liest die ganze Geschichte erneut, so viel die KI auf einmal lesen kann."
+      "askedAll@anna": "Liest die ganze Geschichte erneut, höchstens etwa dreißig Seiten."
     },
     "chip": {
       "aria": "Spielweise: {label}. Ändern.",

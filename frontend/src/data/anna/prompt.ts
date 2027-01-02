@@ -1,10 +1,12 @@
 /** The prompt of a turn, from what this edition keeps: what a turn reads of a conversation, the
  *  same reading its outlook makes, then the engine's prompt, then that prompt as one turn of a
- *  session of the host. */
+ *  session of the host; and the pen's, of the same reading. */
 import { buildChatPayload, speakingName, type ChatInput, type PromptPayload } from "@/engine/chat";
-import { outlookWithoutAi, type OutlookStory } from "@/engine/outlook";
+import type { OutlookStory } from "@/engine/outlook";
+import { buildImpersonatePayload } from "@/engine/payloads";
+import { penCeiling } from "@/engine/reserve";
 import { REMINDER_FIELDS, wayFor, type ReminderFields, type Way } from "@/engine/ways";
-import type { CharacterWithLore, Message, Outlook } from "@/types";
+import type { CharacterWithLore, Message } from "@/types";
 import { DataError } from "../errors";
 import type { Asking } from "../types";
 import { isId, promptCard } from "./characters";
@@ -13,11 +15,10 @@ import * as kv from "./kv";
 import { readLearned, servedBefore } from "./hostModel";
 import type { ModelRow } from "./learning";
 import { factsOf, memoryDue, readMemory, settleOwed, type StoredMemory } from "./memories";
-import { besidePrompt, DEFAULT_MODEL, HOST_WINDOW, hostReply } from "./model";
+import { besidePrompt, hostReply, type Limits } from "./model";
 import { keys } from "./schema";
 import type { App } from "./settings";
 import * as story from "./story";
-import { PASSAGES_AVAILABLE } from "./ways";
 
 const notFound = () =>
   new DataError("Conversation not found.", { kind: "not_found", resource: "conversation", status: 404 });
@@ -41,6 +42,8 @@ export type TurnInputs = Omit<OutlookStory, "messages"> & {
     id: string; summary: string; author_note: string;
     play_style: string; play_overrides: story.Played["play_overrides"];
   };
+  /** The setting of the automatic memory, as it is kept: off only when it says so. */
+  auto_memory: unknown;
 };
 
 /** What a prompt reads of the settings root: the instructions for every conversation and the ways. */
@@ -114,6 +117,7 @@ export async function readInputs(id: string, asking?: Asking): Promise<TurnInput
     lore_entries: character.lore_entries,
     settings: settingsOf(app?.value ?? null),
     conversation: { id, summary: textOf(memory?.summary), author_note: textOf(root.author_note), ...story.wayOf(root) },
+    auto_memory: app?.value.values?.auto_memory,
   };
 }
 
@@ -153,41 +157,49 @@ export function chatInput(
 }
 
 /** The prompt of a turn under the conversation's way, with what the host's model is given: the
- *  max tokens the turn sends (null: none), those it is asked again with when that is refused for its
- *  price, the room the prompt kept for the reply and the ratio it was counted at. `learned`: what the model's replies taught, null for one never measured. */
-export function turnPrompt(inputs: TurnInputs, history: ChatInput["messages"], fold = false, learned: ModelRow | null = null, continuing = false): {
-  payload: PromptPayload; sent: number | null; bounded: number; reserve: number; ratio: number | null; way: Way;
-} {
+ *  max tokens the turn sends, those it is asked again with when more is refused for its price, the room
+ *  the prompt kept for the reply and the ratio it was counted at. `limits`: what the model asked reads and
+ *  writes at most, the same for each ask of a turn. `learned`: what the model's replies taught, null for
+ *  one never measured. */
+export function turnPrompt(
+  inputs: TurnInputs, history: ChatInput["messages"], limits: Limits, learned: ModelRow | null = null, how: { fold?: boolean; continuing?: boolean } = {},
+): { payload: PromptPayload; sent: number; bounded: number; reserve: number; ratio: number | null; way: Way } {
   const way = wayFor(inputs.conversation, inputs.settings);
-  const { sent, bounded, connection } = hostReply(way.reply_room, learned);
-  const payload = buildChatPayload(chatInput(inputs, history, { connection, way, fold, continuing }));
+  const { sent, bounded, connection } = hostReply(way.reply_room, learned, limits);
+  const payload = buildChatPayload(chatInput(inputs, history, { connection, way, ...how }));
   const whole = { system: payload.system, messages: [...payload.messages, { content: payload.post_history }] };
+  const beside = (ceiling: number) => besidePrompt(ceiling, connection.max_tokens, whole, limits.window);
   return {
-    payload, sent, bounded: besidePrompt(bounded, connection.max_tokens, whole),
-    reserve: connection.max_tokens, ratio: connection.token_ratio, way,
+    payload, sent: beside(sent), bounded: beside(bounded), reserve: connection.max_tokens, ratio: connection.token_ratio, way,
   };
 }
 
-/** What the host's model of a story's next turn was taught: the model it was last served, as its
- *  replies say, and what was learned of it. Read on its own: started with the reading of the story
- *  when the model is the one asked for, as it most often is. */
-export async function learnedFor(messages: readonly Message[], guess: Promise<ModelRow | null> | null = null): Promise<{ served: string; learned: ModelRow | null }> {
-  const served = servedBefore(messages);
-  return { served, learned: await (served === DEFAULT_MODEL && guess ? guess : readLearned(served)) };
+/** What the host's model of a story's next turn, asked of `asked`, was taught: the model it was last
+ *  served, as its replies say, and what was learned of it. `guess`: that of the model asked for, read on its
+ *  own: started with the reading of the story, as it is most often the one served. */
+export async function learnedFor(
+  messages: readonly Message[], asked: string, guess: Promise<ModelRow | null> | null = null,
+): Promise<{ served: string; learned: ModelRow | null }> {
+  const served = servedBefore(messages, asked);
+  return { served, learned: await (served === asked && guess ? guess : readLearned(served)) };
 }
 
-/** What its next turn would read under its way and under every other, worked out here as the
- *  server works it out for a conversation with no AI (`outlookWithoutAi`): the host brings the
- *  model, so there is no other AI to count; what its replies taught is counted as the turn counts
- *  it. Its story as a turn reads it (`readInputs`). */
-export async function outlook(id: string, options?: { only?: "current" }): Promise<Outlook> {
-  const guess = readLearned(DEFAULT_MODEL);
-  const inputs = await readInputs(id);
-  const { learned } = await learnedFor(inputs.messages, guess);
-  return outlookWithoutAi(inputs, inputs.conversation, {
-    onlyCurrent: options?.only === "current", passages: PASSAGES_AVAILABLE, window: HOST_WINDOW,
-    given: (room) => hostReply(room, learned),
+/** The pen's prompt after what is typed (`draft`), and its ceilings: the one it is sent (`room`), and the one it is asked
+ *  again with when more is refused for its price (`again`). The budget and the story are those of a reply; what the pen
+ *  may write is its own room (`own`), but for a model known to reason, which is given a reply's. */
+export function penAsk(inputs: TurnInputs, learned: ModelRow | null, limits: Limits, draft = ""): {
+  payload: ReturnType<typeof buildImpersonatePayload>; room: number; again: number; own: boolean;
+} {
+  const way = wayFor(inputs.conversation, inputs.settings);
+  const { sent, bounded, connection } = hostReply(way.reply_room, learned, limits);
+  const payload = buildImpersonatePayload({
+    character: inputs.character, persona: inputs.persona, conversation: inputs.conversation,
+    messages: inputs.messages, connection, history_limit: way.history_limit, draft,
   });
+  const beside = (ceiling: number) => besidePrompt(ceiling, connection.max_tokens, payload, limits.window);
+  const roomOf = (ceiling: number) => penCeiling({ max_tokens: ceiling, reasons: learned?.reasons })!;
+  const room = roomOf(beside(sent));
+  return { payload, room, again: roomOf(beside(bounded)), own: room !== beside(sent) };
 }
 
 /** The heading of the story in a session's system prompt: a session holds one turn, so the turns

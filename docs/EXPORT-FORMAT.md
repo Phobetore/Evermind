@@ -405,7 +405,7 @@ Kept by the browser edition, and not in the file:
   Evermind writes nothing of a file to its own Spending;
 - **a card marked for deletion** (`deleting`), with its conversations, and any conversation
   whose card is gone: the edition no longer shows them;
-- **the marks of a memory pass** (`running`, `failed`, `left`), and the changes of the story it
+- **the marks of a memory pass** (`running`, `failed`, `left`, `misses`), and the changes of the story it
   has still to take into account (`edits`, `edit_n`, `edits_floor`, `edits_seen`): the file has the
   memory as the next reply would find it, taken back beside its story for the file alone. The one
   in the browser's storage stays as it is, where an export writes nothing but the name it gives it

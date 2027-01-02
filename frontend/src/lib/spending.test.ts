@@ -101,6 +101,10 @@ describe("the row rule", () => {
     expect(amountText(0, "USD", "en", en)).toBe("$0");
   });
 
+  test("an amount of Energy is named where no sentence of the page is on Energy, as in the self-hosted edition", () => {
+    expect(amountText(1.5, ENERGY, "en", (key) => key)).toBe(`1.50${NBSP}Energy`);
+  });
+
   test("an amount of Energy is written in Energy, never as a currency, by the same figures", () => {
     const said = (cost: number, locale: string, t = en) => amountText(cost, ENERGY, locale, t);
     expect([18.424, 1234.5, 0.1, 0, 0.0324].map((cost) => said(cost, "en")))

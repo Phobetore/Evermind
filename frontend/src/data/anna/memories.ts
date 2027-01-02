@@ -41,8 +41,9 @@ export type Line = { text: string; own: string };
 export type Texts = Map<number, string | Line>;
 const lineOf = (value: string | Line): Line => (typeof value === "string" ? { text: value, own: "" } : value);
 /** The mark of a pass or a Condense under way: since when, in the server's time, which operation,
- *  the page that runs it, and how long it holds from `since` (LEASE_MS when absent). */
-export type Lease = { since: string; op: Operation; page: string; ms?: number };
+ *  the page that runs it, and how long it holds from `since` (LEASE_MS when absent). `asked`: an automatic pass
+ *  whose call to the model has left, with nothing known yet of what came of it. */
+export type Lease = { since: string; op: Operation; page: string; ms?: number; asked?: true };
 /** A set of slices: its name and how many there are. */
 export type Sliced = { set: string; count: number };
 /** What one set of slices holds: facts and lines that follow those of the sets before it. */
@@ -50,10 +51,11 @@ type Chunk = { facts: StoredFact[]; rows: Row[] };
 /** `failed`: why the pass or a Condense last failed, until that work succeeds; `left`: how many
  *  whole replies the automatic pass still waits after a failure. `edits_seen`: the newest change of
  *  the story (`edit_n` of its root) the memory has taken into account. `summary_own`: what a person
- *  wrote of the summary, kept apart from what the passes write after it. */
+ *  wrote of the summary, kept apart from what the passes write after it. `misses`: how many automatic
+ *  passes in a row asked the model and failed; absent when the last one did not. */
 export type StoredMemory = {
   facts: StoredFact[]; summary: string; summary_own: string; position: number; rows: Row[];
-  running: Lease | null; failed: Slots | null; left: number; edits_seen: number; sliced: Sliced[];
+  running: Lease | null; failed: Slots | null; left: number; edits_seen: number; sliced: Sliced[]; misses?: number;
 };
 
 /** The most turns a pass reads: the engine's own bound, so the two never part. */
@@ -87,6 +89,13 @@ export function empty(): StoredMemory {
 }
 
 // ---- Pure.
+
+/** A memory whose automatic passes failed that many times in a row, said only when one did. */
+export function withMisses(memory: StoredMemory, misses: number): StoredMemory {
+  const { misses: before, ...rest } = memory;
+  void before;
+  return misses > 0 ? { ...rest, misses } : rest;
+}
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -154,6 +163,7 @@ function leaseOf(value: unknown): Lease | null {
     since: value.since, op: OPERATIONS.includes(value.op) ? (value.op as Operation) : "pass",
     page: typeof value.page === "string" ? value.page : "",
     ...(Number.isInteger(value.ms) ? { ms: value.ms as number } : {}),
+    ...(value.asked === true ? { asked: true as const } : {}),
   };
 }
 
@@ -187,7 +197,7 @@ function normalized(raw: StoredMemory): StoredMemory {
   const rows = byPosition((raw.rows as unknown[]).filter(isRow).map(rowOf));
   const summary = typeof raw.summary === "string" ? raw.summary : "";
   const theirs = rows.length > 0 && rows[rows.length - 1].t !== 0;
-  return {
+  return withMisses({
     ...empty(),
     ...rest,
     facts: (raw.facts as unknown[]).filter(isObject).map(fact),
@@ -198,7 +208,7 @@ function normalized(raw: StoredMemory): StoredMemory {
     left: whole(raw.left, 0),
     edits_seen: whole(raw.edits_seen, 0),
     sliced,
-  };
+  }, whole(raw.misses, 0));
 }
 
 /** What of a story's root tells the changes of messages already there: `edits`, one entry per
@@ -691,7 +701,7 @@ export async function branched(
   });
   // The failures of a pass and the changes read belong to the source: a branch starts with none.
   return {
-    memory: { ...memory, facts, rows, running: null, failed: null, left: 0, edits_seen: 0, sliced: [] }, texts, copies,
+    memory: withMisses({ ...memory, facts, rows, running: null, failed: null, left: 0, edits_seen: 0, sliced: [] }, 0), texts, copies,
   };
 }
 

@@ -42,6 +42,8 @@ describe("an error the server named", () => {
     ["model_unreadable", "errors.modelUnreadable"],
     ["model_no_card", "errors.modelNoCard"],
     ["model_only_thought", "errors.modelOnlyThought"],
+    ["model_thinks_too_long", "anna.thinksTooLong"],
+    ["model_none_listed", "anna.noneListed"],
     ["empty_message", "errors.emptyMessage"],
     ["nothing_to_regenerate", "errors.nothingToRegenerate"],
     ["nothing_to_continue", "errors.nothingToContinue"],
@@ -381,7 +383,7 @@ describe("the sentences exist", () => {
     "file_too_large", "unsupported_image",
     "conversation_empty", "no_connection", "unreachable", "model_connection_lost",
     "model_auth_refused", "model_not_found", "model_rate_limited", "model_error", "model_no_text",
-    "model_empty", "model_unreadable", "model_no_card", "model_only_thought", "empty_message", "nothing_to_regenerate",
+    "model_empty", "model_unreadable", "model_no_card", "model_only_thought", "model_thinks_too_long", "model_none_listed", "empty_message", "nothing_to_regenerate",
     "nothing_to_continue", "reply_repeats", "turn_running", "internal", "http_error", "network", "offline", "not_sent",
     "not_arrived",
     "not_found", "text_too_long", "text_too_short", "brief_too_long", "card_too_long",
@@ -441,7 +443,7 @@ describe("an answer a model's server withheld", () => {
 describe("what the host's models fail by, in the browser edition", () => {
   const kinds = [
     "model_no_credit", "model_error", "model_rate_limited", "model_connection_lost", "model_withheld",
-    "model_only_thought", "model_no_text", "model_empty", "window_closed",
+    "model_only_thought", "model_no_text", "model_empty", "window_closed", "model_thinks_too_long", "model_none_listed",
   ];
   // Where the self-hosted edition sends the person to change an AI, a page this edition has not.
   const elsewhere = { en: "My AIs", fr: "Mes IA", de: "Meine KIs", es: "Mis IA" };
@@ -470,8 +472,19 @@ describe("what the host's models fail by, in the browser edition", () => {
   });
 });
 
+describe("a failure that another try would only pay for again", () => {
+  test.each([
+    ["en", "choose a lighter way to play", /try again\./i], ["fr", "choisissez une façon de jouer plus légère", /réessayez/i],
+    ["de", "Wählen Sie eine leichtere Spielweise", /versuchen sie es/i], ["es", "elija una forma de jugar más ligera", /vuelva a intentarlo|inténtelo/i],
+  ] as const)("in %s, a model that thinks all its room away says what to change, and never to try again", (locale, advice, again) => {
+    const sentence = describeError(new DataError("words", { kind: "model_thinks_too_long", status: 502 }), translatorFor(locale, "anna"));
+    expect(sentence).toContain(advice);
+    expect(sentence).not.toMatch(again);
+  });
+});
+
 describe("a failure that tells the person what to change", () => {
-  test.each(["model_only_thought", "model_withheld"])("%s is advice to read, not a passing note", (kind) => {
+  test.each(["model_only_thought", "model_withheld", "model_thinks_too_long", "model_none_listed"])("%s is advice to read, not a passing note", (kind) => {
     expect(isAdvice(new DataError("words", { kind, status: 502 }))).toBe(true);
   });
 

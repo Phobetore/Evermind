@@ -192,7 +192,7 @@ const marksKept: Kept<keyof Marks> = {
 };
 const memoryKept: Kept<keyof StoredMemory> = {
   facts: "fact", rows: "summary", summary: "conversation.memory", summary_own: "conversation.memory", position: "conversation.memory",
-  running: null, failed: null, left: null, edits_seen: null, sliced: null,
+  running: null, failed: null, left: null, edits_seen: null, sliced: null, misses: null,
 };
 const factKept: Kept<keyof StoredFact> = {
   id: "fact.id", content: "fact.content", source_position: "fact.source_position", is_pinned: "fact.is_pinned",

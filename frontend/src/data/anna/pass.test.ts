@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { estimateTokens } from "@/engine/tokens";
 import type { Message } from "@/types";
+import type { Catalog } from "./host";
 import { FakeHost, FakeStore, type Call } from "./fake/store";
 import type { Script } from "./fake/model";
 import { openWindow } from "./fake/window";
@@ -235,13 +236,14 @@ describe("a pass asked for", () => {
     expect(asked).toBe(1);
   });
 
-  test("a way that leaves the room to the model sends no ceiling, whatever is known of its thinking", async () => {
+  // The server sends such a pass none, and lets its model decide: here all that it could write would be weighed, and paid for.
+  test.each([[false, 2048], [true, 8192]])("a pass whose way leaves the room to the model is sent the least its answer needs, and room for thinking when it is known to: %s", async (thinks, sent) => {
     const c = await scene(3);
-    await c.s.put(`hm/${DEFAULT_MODEL}`, { reasons: 1 });
+    if (thinks) await c.s.put(`hm/${DEFAULT_MODEL}`, { reasons: 1 });
     await settled(c.a.data.ways.update("balanced", { reply_room: null } as never));
     c.store.model.queue("complete", pass(["Ana bakes bread."]));
     await settled(c.a.data.memories.extract(c.id));
-    expect(c.store.model.completions[0].request.maxTokens ?? null).toBeNull();
+    expect(c.store.model.completions[0].request.maxTokens).toBe(sent);
   });
 
   test("a Condense, and a pass of a story whose replies showed that their model reasons, are given that room too", async () => {
@@ -260,7 +262,8 @@ describe("a pass asked for", () => {
   });
 
   test("the room a model known to reason is given never goes past what the window leaves beside a long prompt", async () => {
-    const c = await scene(3, (p) => `Turn number ${p}. ${"The waves come and go. ".repeat(260)}`);
+    // One turn is never cut, however long.
+    const c = await scene(1, (p) => `Turn number ${p}. ${"The waves come and go. ".repeat(p === 1 ? 1_600 : 1)}`);
     await c.s.put(`hm/${DEFAULT_MODEL}`, { reasons: 1 });
     c.store.model.queue("complete", pass(["The sea is loud."]));
     await settled(c.a.data.memories.extract(c.id));
@@ -655,9 +658,71 @@ describe("a pass and its story", () => {
   });
 });
 
+/** What the stand-in's list takes for our model, in Energy a million tokens. */
+const [IN, OUT] = [129, 405];
+
+describe("how much a pass reads at once", () => {
+  /** What a call carried, in the engine's tokens, its room in. */
+  const held = ({ request }: { request: { systemPrompt?: string; messages: { content: string }[]; maxTokens?: number } }) =>
+    estimateTokens(request.systemPrompt!) + estimateTokens(request.messages[0].content) + request.maxTokens!;
+
+  test("is what the window holds beside its answer, the oldest turns first: what is left is read by the next, and no turn is passed over", async () => {
+    // Exchanges of five thousand tokens: eight of them are more than twice the window.
+    const c = await scene(8, (p) => `Turn number ${p}. ${"The waves come and go. ".repeat(p % 2 ? 450 : 300)}`);
+    const read: number[] = [];
+    for (let n = 0; n < 9 && (read.at(-1) ?? 0) < 16; n++) {
+      const said = (await settled(c.a.data.conversations.outlook(c.id, { only: "current" }))).current.energy!.remember!;
+      c.store.model.queue("complete", pass([`Read ${n}.`]));
+      await settled(c.a.data.memories.extract(c.id));
+      const call = c.store.model.completions.at(-1)!;
+      expect(held(call)).toBeLessThanOrEqual(HOST_WINDOW - CONTEXT_MARGIN);
+      // What was said of it was of that prompt.
+      const { request } = call;
+      expect(said.likely).toBeCloseTo(((held(call) - request.maxTokens!) * IN + 400 * OUT) / 1e6, 6);
+      const turns = turnsIn(c.asked(n));
+      expect(turns[0]).toBe((read.at(-1) ?? 0) + 1);
+      read.push(...turns);
+      expect((await c.memory()).position).toBe(read.at(-1));
+    }
+    expect(read).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
+  });
+
+  test("is never less than a quarter of it, whatever the memory alone takes, and one turn however long", async () => {
+    const c = await scene(8, (p) => `Turn number ${p}. ${"The waves come and go. ".repeat(20)}`);
+    const memory = await c.memory();
+    const facts = Array.from({ length: 900 }, (_, i) => c.a.memories.newFact(`Fact ${i}: ${"she keeps the lamp lit. ".repeat(3)}`, 0));
+    await c.s.put(`f/${c.id}`, { ...memory, facts });
+    c.store.model.queue("complete", pass([]));
+    const w = await windowOn(c.store);
+    await settled(w.data.memories.extract(c.id));
+    expect(turnsIn(c.asked(0)).filter((turn, i, all) => all.indexOf(turn) === i && turn > 0)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
+
+    const d = await scene(3, (p) => `Turn number ${p}. ${"The waves come and go. ".repeat(p === 1 ? 3_000 : 1)}`);
+    d.store.model.queue("complete", pass([]), pass([]));
+    await settled(d.a.data.memories.extract(d.id));
+    expect(turnsIn(d.asked(0))[0]).toBe(1);
+  });
+
+  test("is never what the person said out of the story alone", async () => {
+    const c = await scene(0);
+    const long = "The waves come and go. ".repeat(1_600);
+    const lines: [string, string, object][] = [["user", `Aside. ${long}`, { mode: "ooc" }], ["user", `Aside too. ${long}`, { mode: "ooc" }], ["assistant", `Yes. ${long}`, {}], ["user", `And. ${long}`, {}]];
+    for (const [role, text, meta] of lines) {
+      const id = newId();
+      await c.a.story.append(c.id, { id, role, variants: [text], active_index: 0, meta, created_at: "2026-11-30T10:00:00" } as never, id);
+    }
+    c.store.model.queue("complete", pass(["Yes."]));
+    await settled(c.a.data.memories.extract(c.id));
+    expect(turnsIn(c.asked(0))).toEqual([3]);
+    expect((await c.memory()).position).toBe(3);
+  });
+});
+
 describe("the automatic pass", () => {
   test("is due after eight whole replies, runs from the page that wrote the last, and leaves the four newest unread", async () => {
     const c = await scene(7);
+    // The page says it ahead, or it would wait for the reply after.
+    expect((await settled(c.a.data.conversations.outlook(c.id, { only: "current" }))).current.energy!.memory).not.toBeNull();
     c.store.model.queue("run", { pieces: ["The eighth."] });
     c.store.model.queue("complete", pass(["Eight replies in."]));
 
@@ -710,6 +775,478 @@ describe("the automatic pass", () => {
     c.a.pass.scheduleIfDue(c.id);
     await until(() => c.store.model.completions.length === 2);
     await until(async () => (await c.memory()).running === null && (await c.memory()).failed === null);
+  });
+});
+
+describe("the automatic memory says what it takes, and knows when to stop", () => {
+  const perMillion = (inputCU: number, outputCU: number): Catalog => ({
+    models: [{
+      modelName: DEFAULT_MODEL, serviceTypes: ["text"], pricing: { unit: "per_million_tokens", inputCU, outputCU },
+      capabilities: { contextLength: 1_048_576, maxOutputTokens: 131_072, thinking: { supported: true, canDisable: true } },
+    }],
+  });
+  type Said = Parameters<Parameters<NonNullable<Win["data"]["energy"]>["onUpdate"]>[0]>[0];
+  const fails: Script = { pieces: [], fail: { code: "provider_error", after: 0 } };
+
+  /** Whole replies until the next automatic pass is due, then the look after the last one, and what it set off over. */
+  async function next(c: Awaited<ReturnType<typeof scene>>, w: Win = c.a): Promise<void> {
+    const { left } = await c.memory();
+    await c.talk(Math.max(left, 1), w);
+    // The wait is counted reply by reply: the storm and the test above do; here it is taken as waited.
+    await c.s.put(`f/${c.id}`, { ...(await c.memory()), left: Math.min(left, 1) });
+    w.pass.scheduleIfDue(c.id);
+    await settled(w.kv.idle());
+    await until(async () => (await c.memory()).running === null);
+  }
+
+  test("an automatic update is said as it leaves and as it is over, with what it took", async () => {
+    const c = await scene(8);
+    const said: (Said & { asked: number; running: boolean })[] = [];
+    const stop = c.a.data.energy!.onUpdate((now) => {
+      said.push({ ...now, asked: c.store.model.completions.length, running: (c.store.peek(`f/${c.id}`) as StoredMemory).running !== null });
+    });
+    c.store.model.queue("complete", { ...pass(["Ana bakes bread."]), credits: 0.5 });
+    const foreseen = (await settled(c.a.data.conversations.outlook(c.id, { only: "current" }))).current.energy!.remember!;
+    c.a.pass.scheduleIfDue(c.id);
+    await until(() => said.length === 2);
+
+    expect(said).toMatchObject([
+      // As its first call leaves, under its lease; then once its memory is written, and lets the next one go.
+      { conversation_id: c.id, over: false, asked: 0, running: true }, { conversation_id: c.id, over: true, took: 0.5, kept: true, asked: 1, running: false },
+    ]);
+    // What the line before it said it would take, but for the four messages it leaves unread.
+    const { energy } = said[0] as Extract<Said, { over: false }>;
+    expect(energy.likely).toBeLessThan(foreseen.likely);
+    expect(energy.likely / foreseen.likely).toBeGreaterThan(0.9);
+
+    // One asked for by hand is told by the button that asked for it, and nobody hears one more once they stopped.
+    await c.talk(1);
+    c.store.model.queue("complete", pass([]));
+    await settled(c.a.data.memories.extract(c.id));
+    expect(said).toHaveLength(2);
+    stop();
+    await c.talk(8);
+    c.store.model.queue("complete", pass([]));
+    c.a.pass.scheduleIfDue(c.id);
+    await until(() => c.store.model.completions.length === 3);
+    await settled(c.a.kv.idle());
+    expect(said).toHaveLength(2);
+  });
+
+  test.each<[string, Script[], number | null]>([
+    ["the host did not say", [pass([])], null],
+    // Not asked again: what it was said to take was one ask.
+    ["ran out of its room, and was paid for", [{ pieces: ['{"facts": ['], stop: "maxTokens", credits: 0.25 }, { ...pass([]), credits: 0.5 }], 0.25],
+    ["failed with no word of it", [fails], null],
+    ["was refused for its price, for nothing", [{ pieces: [], fail: { code: "quota_exceeded", after: -1 } }], 0],
+    ["could not be read, and was paid for", [{ pieces: ["Not JSON."], credits: 0.25 }], 0.25],
+  ])("one that %s is over with what is sure of it", async (why, scripts, took) => {
+    const c = await scene(8);
+    const said: Said[] = [];
+    c.a.data.energy!.onUpdate((now) => void said.push(now));
+    // Whoever hears it and fails is no failure of the memory.
+    c.a.data.energy!.onUpdate(() => {
+      throw new Error("Not mine.");
+    });
+    c.store.model.queue("complete", ...scripts);
+    c.a.pass.scheduleIfDue(c.id);
+    await until(() => said.length === 2);
+    expect(said[1]).toEqual({ conversation_id: c.id, over: true, took, kept: why === "the host did not say" });
+  });
+
+  const edits = (at: number) => async (c: Awaited<ReturnType<typeof scene>>, b: Win) => {
+    const { id } = (await c.messages(b)).find((m) => m.position === at)!;
+    await settled(b.data.messages.update(id, { content: "Said otherwise." }));
+    await settled(b.data.conversations.outlook(c.id));
+  };
+  const types = (c: Awaited<ReturnType<typeof scene>>, b: Win) => b.data.conversations.update(c.id, { summary: "Mine.", summary_was: "First." });
+  test.each<[string, (c: Awaited<ReturnType<typeof scene>>, b: Win) => Promise<unknown>, string[], boolean, number?]>([
+    ["nothing of its story changed", async () => {}, ["Second."], true],
+    ["nothing changed, and it found no fact", async () => {}, [], true],
+    ["a message it had read was changed", edits(3), ["Second."], false],
+    // Written, then taken back for that change, as the next reading of the story would.
+    ["a message it was reading was changed", edits(9), ["Second."], false],
+    ["a message it was reading was changed, past the turn of its fact", edits(9), ["Second."], true, 7],
+    ["a message it left unread was changed", edits(21), ["Second."], true],
+    ["a fact it was given was changed", async (c, b) => {
+      const [fact] = await b.data.memories.list(c.id);
+      await b.data.memories.update(fact.id, { content: "Put right." });
+    }, ["Second."], false],
+    ["another page took its lease over", async (c, b) => {
+      await c.s.put(`f/${c.id}`, { ...(await c.memory()), running: { since: b.clock.serverStamp(c.store.now()), op: "extract", page: "another" } });
+    }, ["Second."], false],
+    // Its facts are kept beside the person's summary; with none, there is nothing of it.
+    ["a summary was typed over its own", types, ["Second."], true],
+    ["a summary was typed over its own, and it found no fact", types, [], false],
+  ])("one that was paid for says whether anything of it was written: %s while the model read", async (_, meanwhile, facts, kept, turn) => {
+    const c = await scene(3);
+    const second = answer({ facts: facts.map((content) => ({ content, ...(turn ? { turn } : {}) })), summary: "Second." });
+    c.store.model.queue("complete", pass(["First."], "First."), { ...second, firstAfter: 10 * SECOND, credits: 0.25 });
+    await settled(c.a.data.memories.extract(c.id));
+    await c.talk(8);
+    const b = await windowOn(c.store);
+    await settled(b.clock.serverTime());
+    const said: Said[] = [];
+    c.a.data.energy!.onUpdate((now) => void said.push(now));
+    c.a.before = async (call) => {
+      if (call !== "complete") return;
+      c.a.before = null;
+      void meanwhile(c, b);
+    };
+    c.a.pass.scheduleIfDue(c.id);
+    await until(() => said.length === 2);
+    expect(said[1]).toEqual({ conversation_id: c.id, over: true, took: 0.25, kept });
+    const found = (await c.memory()).facts.map((f) => f.content).includes("Second.");
+    expect(found).toBe(kept && facts.length > 0);
+  });
+
+  test("one that ran out of its room is a failure, and the next says what the room it needs may take, and has it, in whichever page", async () => {
+    const c = await scene(8);
+    const said: { likely: number; most: number }[] = [];
+    const cut: Script = { pieces: ['{"facts": [{"content": "Ha'], stop: "maxTokens", usage: { prompt: 1_500, completion: 2048 } };
+    c.store.model.queue("complete", cut);
+    await next(c);
+    expect(c.store.model.completions).toHaveLength(1);
+    expect(await c.memory()).toMatchObject({ misses: 1, left: 7, failed: { pass: { kind: "model_unreadable" } } });
+    await settled(c.a.kv.idle());
+
+    const b = await windowOn(c.store);
+    b.data.energy!.onUpdate((now) => void (now.over || said.push(now.energy)));
+    const ahead = async () => (await settled(b.data.conversations.outlook(c.id, { only: "current" }))).current.energy!;
+    // Said of a Remember as of the one to come: nothing tells how much more than that room it takes.
+    const { remember } = await ahead();
+    expect(remember!.likely).toBe(remember!.most);
+    c.store.model.queue("complete", { ...pass(["Whole."]), usage: { prompt: 1_500, completion: 2_600 } });
+    await next(c, b);
+    expect(c.store.model.completions.map(({ request }) => request.maxTokens)).toEqual([2048, 8192]);
+    expect(said[0].likely).toBe(said[0].most);
+    expect((await c.memory()).misses).toBeUndefined();
+    await settled(b.kv.idle());
+
+    // Once one was counted whole, the next is said at what it took, in the same room; and nothing of that one is read again by
+    // then, which would take less.
+    await c.talk(8, b);
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    const after = await ahead();
+    expect(after.memory!.likely).toBeLessThan(after.memory!.most);
+    expect(after.memory!.most - after.memory!.likely).toBeCloseTo(((8192 - 2_600) * OUT) / 1e6, 6);
+  });
+
+  test("one that only thinks its room away is foreseen, the next time, at all the room it is given, though its model's replies think little", async () => {
+    const c = await scene(8);
+    await c.s.put(`hm/${DEFAULT_MODEL}`, { reasons: 1, reply_tokens_avg: { medium: { avg: 90, n: 8 }, thinking: { avg: 10, n: 8 } } });
+    const said: { likely: number; most: number }[] = [];
+    c.a.data.energy!.onUpdate((now) => void (now.over || said.push(now.energy)));
+    c.store.model.answer("complete", ({ request }) => ({
+      pieces: [], stop: "maxTokens", usage: { prompt: 1_500, completion: request!.maxTokens!, reasoning: request!.maxTokens! },
+    }));
+    for (let n = 0; n < 3; n++) {
+      // Long enough apart for nothing of one to be read again by the next, which would take less.
+      await vi.advanceTimersByTimeAsync(5 * MINUTE);
+      await next(c);
+    }
+    expect(said.map(({ likely, most }) => likely === most)).toEqual([false, true, true]);
+    expect((await c.memory()).failed!.pass!.kind).toBe("memory_paused");
+  });
+
+  test("one refused for lack of Energy took nothing: it is no failure of those that stop the memory, which goes on once there is some", async () => {
+    const c = await scene(8);
+    let asked = 0;
+    c.store.model.answer("complete", () => (asked++, { pieces: [], fail: { code: "quota_exceeded", after: -1 } }));
+    for (let n = 1; n <= 5; n++) {
+      await next(c);
+      expect(asked).toBe(n);
+      expect(await c.memory()).toMatchObject({ left: 7, failed: { pass: { kind: "model_no_credit", operation: "pass" } } });
+    }
+    expect((await c.memory()).misses).toBeUndefined();
+    c.store.model.answer("complete", () => pass(["Renewed."]));
+    await next(c);
+    expect(await c.memory()).toMatchObject({ running: null, failed: null, left: 0 });
+    expect((await c.memory()).facts.map((f) => f.content)).toEqual(["Renewed."]);
+  });
+
+  test.each([["the story was cut back to where it had read", true], ["nothing of it was ever read, and no one speaks", false]])("stopped after three failures, a memory with nothing left to read starts again as the person asks for it, and takes nothing: %s", async (_, cut) => {
+    const c = await scene(4);
+    const last = (await settled(c.a.data.conversations.get(c.id))).messages!.at(-1)!.position;
+    const paused = { pass: { error: "Stopped.", kind: "memory_paused", operation: "pass" as const }, last: "pass" as const };
+    const root = await c.memory();
+    await c.s.put(`f/${c.id}`, { ...root, position: last, misses: 3, left: 5, failed: paused });
+    expect((await settled(c.a.data.conversations.get(c.id))).memory_error!.kind).toBe("memory_paused");
+    const got = await settled(c.a.data.memories.extract(c.id));
+    expect(got).toMatchObject({ facts_added: [], restarted: true });
+    expect(c.store.model.completions).toEqual([]);
+    expect(await c.memory()).toMatchObject({ running: null, failed: null, left: 0 });
+    expect((await c.memory()).misses).toBeUndefined();
+    expect((await settled(c.a.data.conversations.get(c.id))).memory_error).toBeNull();
+    // Pressed again, with nothing stopped, it says nothing of it.
+    expect((await settled(c.a.data.memories.extract(c.id))).restarted).toBeUndefined();
+    // And the next that is due leaves.
+    if (!cut) return;
+    c.store.model.answer("complete", () => pass(["Kept."]));
+    await c.talk(8);
+    await next(c);
+    expect(c.store.model.completions).toHaveLength(1);
+  });
+
+  test("one that asks nothing says nothing, unless the conversation now says why", async () => {
+    const c = await scene(7);
+    const said: Said[] = [];
+    c.a.data.energy!.onUpdate((now) => void said.push(now));
+    c.a.pass.scheduleIfDue(c.id);
+    await settled(c.a.kv.idle());
+    expect(said).toEqual([]);
+
+    // Due, and its lease taken over before its call: no failure, and nothing to read again.
+    await c.talk(1);
+    c.a.before = async (call, key) => {
+      if (call !== "set" || key !== `f/${c.id}` || (await c.memory()).running === null) return;
+      c.a.before = null;
+      await c.s.put(`f/${c.id}`, { ...(await c.memory()), running: { since: c.a.clock.serverStamp(c.store.now()), op: "pass", page: "another" } });
+    };
+    c.a.pass.scheduleIfDue(c.id);
+    await settled(c.a.kv.idle());
+    expect(c.a.before).toBeNull();
+    expect(c.store.model.completions).toHaveLength(0);
+    expect(said).toEqual([]);
+
+    // With no model to ask, it says so: the page marks it at once.
+    const d = await scene(8);
+    d.store.model.setCatalog({ models: [{ modelName: "maker/draws", serviceTypes: ["text"], pricing: {}, capabilities: {} }] } as never);
+    await settled((await import("./catalog")).priceOf(DEFAULT_MODEL));
+    d.a.data.energy!.onUpdate((now) => void said.push(now));
+    d.a.pass.scheduleIfDue(d.id);
+    await until(() => said.length > 0);
+    expect(said).toEqual([{ conversation_id: d.id, over: true, took: 0, kept: false }]);
+    expect((await d.memory()).failed!.pass).toMatchObject({ kind: "model_none_listed" });
+  });
+
+  test("a third failure in a row stops the automatic memory, and says so; a Remember that succeeds starts it again", async () => {
+    const c = await scene(8);
+    c.store.model.answer("complete", () => fails);
+    for (const [n, kind] of [[1, "model_error"], [2, "model_error"], [3, "memory_paused"]] as const) {
+      await next(c);
+      expect(c.store.model.completions).toHaveLength(n);
+      expect((await settled(c.a.data.conversations.get(c.id))).memory_error).toMatchObject({ kind, operation: "pass" });
+    }
+    // Not one more, however many replies come, in this page or in another; and none is said to come.
+    const b = await windowOn(c.store);
+    for (const w of [c.a, b, c.a]) await next(c, w);
+    expect(c.store.model.completions).toHaveLength(3);
+    expect((await settled(c.a.data.conversations.outlook(c.id, { only: "current" }))).current.energy!.memory).toBeNull();
+    // A Remember that fails too says why, and starts nothing.
+    expect(await refusal(c.a.data.memories.extract(c.id))).toMatchObject({ kind: "model_error" });
+    await next(c);
+    expect(c.store.model.completions).toHaveLength(4);
+
+    c.store.model.answer("complete", () => pass(["At last."]));
+    await settled(c.a.data.memories.extract(c.id));
+    expect((await settled(c.a.data.conversations.get(c.id))).memory_error).toBeNull();
+    await c.talk(8);
+    c.a.pass.scheduleIfDue(c.id);
+    await until(() => c.store.model.completions.length === 6);
+  });
+
+  test("two failures with a success between do not stop it, nor does a Remember that fails after them", async () => {
+    const c = await scene(8);
+    for (const script of [fails, fails, pass(["Read."]), fails, fails]) {
+      c.store.model.queue("complete", script);
+      await next(c);
+      await c.talk(8);
+    }
+    expect(c.store.model.completions).toHaveLength(5);
+    c.store.model.queue("complete", fails, pass(["Still there."]));
+    expect(await refusal(c.a.data.memories.extract(c.id))).toMatchObject({ kind: "model_error" });
+    await next(c);
+    expect(c.store.model.completions).toHaveLength(7);
+    expect((await c.memory()).misses).toBeUndefined();
+  });
+
+  test("an answer that never came counts, and one a person's change made useless does not", async () => {
+    const c = await scene(8);
+    c.store.model.queue("complete", { pieces: [], fail: { code: "transport", after: 0 } });
+    c.a.pass.scheduleIfDue(c.id);
+    await until(async () => (await c.memory()).misses === 1);
+    // Its lease is kept: the call may still run. Counted already, it is not counted again once that lease has lapsed.
+    expect((await c.memory()).running).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(20 * MINUTE);
+    await oneMore(c, c.a);
+    expect(await c.memory()).toMatchObject({ misses: 1, left: 6 });
+
+    const d = await scene(6);
+    d.store.model.queue("complete", pass(["First."]), { ...pass(["From the old third."]), firstAfter: 10 * SECOND });
+    await settled(d.a.data.memories.extract(d.id));
+    await d.talk(8);
+    d.a.pass.scheduleIfDue(d.id);
+    await until(() => d.store.model.completions.length === 2);
+    // Edited in another window, whose next reading takes the memory back for it.
+    const b = await windowOn(d.store);
+    const edited = (await settled(b.data.conversations.get(d.id))).messages!.find((m) => m.position === 3)!;
+    await settled(b.data.messages.update(edited.id, { content: "Said otherwise." }));
+    await settled(b.data.conversations.outlook(d.id));
+    await until(async () => (await d.memory()).running === null);
+    await settled(d.a.kv.idle());
+    expect((await d.memory()).facts.map((f) => f.content)).not.toContain("From the old third.");
+    expect((await d.memory()).misses).toBeUndefined();
+  });
+
+  /** A whole reply ending in a page, and its look at the memory; the pass it set off, if any, is left at the model. */
+  async function oneMore(c: Awaited<ReturnType<typeof scene>>, w: Win): Promise<void> {
+    // Its page knows the server's time by the end of a reply.
+    await settled(w.clock.serverTime());
+    const before = c.store.model.completions.length;
+    await c.talk(1, w);
+    w.pass.scheduleIfDue(c.id);
+    await vi.advanceTimersByTimeAsync(5 * SECOND);
+    if (c.store.model.completions.length === before) await settled(w.kv.idle());
+  }
+
+  test("a pass whose page closed while the model answered is a failure once its lease has lapsed: it waits as one does, and a third in a row stops the memory", async () => {
+    const c = await scene(7);
+    c.store.model.answer("complete", () => ({ ...pass(["Never read."]), firstAfter: 20 * SECOND }));
+    const left: number[] = [];
+    const over: [number, Said][] = [];
+    let w = c.a;
+    for (let n = 8; n <= 40; n++) {
+      const before = c.store.model.completions.length;
+      w.data.energy!.onUpdate((now) => void (now.over && over.push([n, now])));
+      await oneMore(c, w);
+      if (c.store.model.completions.length > before) left.push(n);
+      // Closed five seconds after its reply, and opened again much later.
+      w.host.halt();
+      await vi.advanceTimersByTimeAsync(20 * MINUTE);
+      w = await windowOn(c.store);
+    }
+    expect(left).toEqual([8, 15, 22]);
+    expect(await c.memory()).toMatchObject({ misses: 3, position: 0, failed: { pass: { kind: "memory_paused", operation: "pass" } } });
+    // The page that counts the third is told, once: nobody knows what that one took.
+    expect(over).toEqual([[23, { conversation_id: c.id, over: true, took: null, kept: false }]]);
+    // The person's own ask still brings it back.
+    c.store.model.answer("complete", () => pass(["At last."]));
+    await settled(w.data.memories.extract(c.id));
+    expect((await c.memory()).misses).toBeUndefined();
+  });
+
+  test("a pass whose page closed is counted once, by whichever page sees it lapsed first, a Remember among them; one that never asked its model is not", async () => {
+    const c = await scene(7);
+    const leave = async () => {
+      c.store.model.queue("complete", { ...pass(["Never read."]), firstAfter: 20 * SECOND });
+      const w = await windowOn(c.store);
+      await oneMore(c, w);
+      w.host.halt();
+      await vi.advanceTimersByTimeAsync(20 * MINUTE);
+    };
+    await leave();
+    expect((await c.memory()).running).toMatchObject({ op: "pass", asked: true });
+    const [a, b] = [await windowOn(c.store), await windowOn(c.store)];
+    for (const w of [a, b]) await settled(w.clock.serverTime());
+    await c.talk(1, a);
+    for (const w of [a, b]) w.pass.scheduleIfDue(c.id);
+    await settled(Promise.all([a.kv.idle(), b.kv.idle()]));
+    // Each of the two looks counts one of the wait.
+    expect(await c.memory()).toMatchObject({ misses: 1, left: 5 });
+    expect(c.store.model.completions).toHaveLength(1);
+
+    await c.s.put(`f/${c.id}`, { ...(await c.memory()), left: 1 });
+    await leave();
+    c.store.model.queue("complete", fails);
+    expect(await refusal((await windowOn(c.store)).data.memories.extract(c.id))).toMatchObject({ kind: "model_error" });
+    expect((await c.memory()).misses).toBe(2);
+
+    // Gone before its call: its lease says so, and the next reply sets one off.
+    const d = await scene(8);
+    const since = d.a.clock.serverStamp(d.store.now() - 20 * MINUTE);
+    await d.s.put(`f/${d.id}`, { ...(await d.memory()), running: { since, op: "pass", page: "another" } });
+    await settled(d.a.clock.serverTime());
+    d.store.model.queue("complete", pass(["Read."]));
+    await next(d);
+    expect(d.store.model.completions).toHaveLength(1);
+  });
+
+  test("a page whose phone slept through its pass still writes it as it wakes, though another counted it as lost", async () => {
+    const c = await scene(7);
+    c.store.model.queue("complete", { ...pass(["Kept."]), firstAfter: 20 * SECOND });
+    await oneMore(c, c.a);
+    c.a.host.sleep();
+    await vi.advanceTimersByTimeAsync(20 * MINUTE);
+    const b = await windowOn(c.store);
+    await oneMore(c, b);
+    expect(await c.memory()).toMatchObject({ misses: 1, left: 6 });
+    c.a.host.wake();
+    await until(async () => (await c.memory()).facts.length > 0);
+    expect(await c.memory()).toMatchObject({ running: null, left: 0 });
+    expect((await c.memory()).misses).toBeUndefined();
+  });
+
+  test("a pass whose end the storage never took is a failure too, in the page that ran it", async () => {
+    const c = await scene(7);
+    let down = false;
+    c.a.before = (call, key) => {
+      if (call === "complete") down = true;
+      else if (down && call === "set" && key === `f/${c.id}`) c.a.host.failNext("set", "transport");
+    };
+    const left: number[] = [];
+    for (let n = 8; n <= 30; n++) {
+      const before = c.store.model.completions.length;
+      await oneMore(c, c.a);
+      if (c.store.model.completions.length > before) left.push(n);
+      await vi.advanceTimersByTimeAsync(2 * MINUTE);
+      down = false;
+      await vi.advanceTimersByTimeAsync(20 * MINUTE);
+    }
+    expect(left).toEqual([8, 15, 22]);
+    expect((await c.memory()).misses).toBe(3);
+  });
+
+  test("an update foreseen over 20 waits for the person, and is looked at again after as long as a failed one", async () => {
+    const c = await scene(8);
+    c.store.model.setCatalog(perMillion(20_000, 20_000));
+    await settled((await import("./catalog")).priceOf(DEFAULT_MODEL));
+    // Said to come by no line, as none leaves by itself.
+    expect((await settled(c.a.data.conversations.outlook(c.id, { only: "current" }))).current.energy!.memory).toBeNull();
+    const said: Said[] = [];
+    const heard: StoredMemory[] = [];
+    c.a.data.energy!.onUpdate((now) => {
+      said.push(now);
+      heard.push(c.store.peek(`f/${c.id}`) as StoredMemory);
+    });
+    c.a.pass.scheduleIfDue(c.id);
+    await until(async () => (await c.memory()).failed !== null);
+    await settled(c.a.kv.idle());
+    expect(c.store.model.completions).toHaveLength(0);
+    // The page is told once the conversation says why, and that it waits: the next reading of it may be long in coming.
+    expect(said).toEqual([{ conversation_id: c.id, over: true, took: 0, kept: false }]);
+    const waits = { running: null, left: 7, failed: { pass: { kind: "memory_heavy", operation: "pass" } } };
+    expect(heard).toMatchObject([waits]);
+    expect(await c.memory()).toMatchObject(waits);
+    // It never left: it is no failure in a row of those that stop the memory.
+    expect((await c.memory()).misses).toBeUndefined();
+
+    // The person's press is their agreement.
+    c.store.model.queue("complete", pass(["Agreed."]));
+    await settled(c.a.data.memories.extract(c.id));
+    expect((await c.memory()).failed).toBeNull();
+  });
+
+  test("a root from before this counts no failure, and one that cannot be read as a count is none", async () => {
+    for (const misses of [undefined, null, "3", 3.5, -2, { odd: 1 }]) {
+      const c = await scene(8);
+      const { misses: none, ...root } = await c.memory();
+      void none;
+      await c.s.put(`f/${c.id}`, misses === undefined ? root : { ...root, misses });
+      c.store.model.queue("complete", pass(["Read."]));
+      const w = await windowOn(c.store);
+      w.pass.scheduleIfDue(c.id);
+      await until(() => c.store.model.completions.length === 1);
+    }
+  });
+
+  test("a branch starts with none of its source's failures", async () => {
+    const c = await scene(8);
+    await c.s.put(`f/${c.id}`, { ...(await c.memory()), misses: 3 });
+    const w = await windowOn(c.store);
+    const last = (await settled(w.data.conversations.get(c.id))).messages!.at(-1)!;
+    const branch = await settled(w.data.messages.branch(last.id));
+    expect((await c.s.value<StoredMemory>(`f/${branch.id}`))!.misses).toBeUndefined();
   });
 });
 

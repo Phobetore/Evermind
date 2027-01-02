@@ -1,9 +1,14 @@
 import type { Locale } from "./config";
 
-/** The sentences of Spending that say a price, what is free or what was taken: there they speak of
- *  Energy, and have no other way to say it. Each is let through `NOT_HERE` by its own key, and may
- *  still hold none of the words of `OF_MONEY`. */
+/** The sentences that say what an action will take, and those of Spending that say a price, what is free
+ *  or what was taken: there they speak of Energy, and have no other way to say it. Each is let through
+ *  `NOT_HERE` by its own key, and may still hold none of the words of `OF_MONEY`. */
 export const OF_ENERGY: readonly string[] = [
+  "anna.cost.ahead",
+  "anna.cost.aheadMemory",
+  "anna.cost.counting",
+  "anna.cost.one",
+  "anna.cost.panel",
   "ai.priceNone@anna",
   "spending.free.only@anna",
   "spending.free.service@anna",

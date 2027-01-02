@@ -3,7 +3,7 @@ import { DataError } from "../errors";
 import { hostOf, useHost, type AnnaAgent, type Frame, type HistoryMessage, type Runtime } from "./host";
 import {
   COMPLETE_MAX, DEFAULT_MODEL, FIRST_FRAME_MS, HELD_RUN_MS, QUIET_MS, THINKING_OFF, cancelRun, closeSession, complete, failureOf,
-  openSession, replay, runTurn, stopOf, stream, tookBy, type ModelEvent,
+  openSession, replay, runTurn, stopOf, stream, tookBy, UNANSWERED_MOST, type ModelEvent,
 } from "./model";
 import { wellFormed } from "./whole";
 import { sdkOf } from "./fake/sdk";
@@ -17,6 +17,9 @@ let store: FakeStore;
 let host: FakeHost;
 /** Every call this window made, in order. */
 let calls: Call[];
+
+/** What every call names: the model it asks for, and its ceiling. */
+const ASKED = { model: DEFAULT_MODEL, maxTokens: 700 };
 
 beforeEach(() => {
   vi.useFakeTimers({ now: Date.UTC(2026, 10, 29, 10) });
@@ -97,7 +100,7 @@ function liveCutAfter(frames: number, how: "stops" | { code: unknown }): void {
 /** A session, and a turn sent in it, read by model.ts. */
 async function sent(content = "Hi.", runId = "run-1") {
   const session = (await openSession("You are Juno.", null))!;
-  const events = runTurn({ session, runId, system: "You are Juno.", content, signal: new AbortController().signal, mark: null });
+  const events = runTurn({ ...ASKED, session, runId, system: "You are Juno.", content, signal: new AbortController().signal, mark: null });
   return { session, events };
 }
 
@@ -152,13 +155,13 @@ describe("a turn read live", () => {
     const got = await readAll(events);
     expect(textOf(got)).toBe("Once upon a time.");
     expect(got[0]).toEqual({ type: "meta", model: "qwen-served", streamId: store.model.runs[0].stream_id });
-    expect(last(got)).toEqual({ type: "done", stop: "end_turn", usage: { input: 120, output: 9, reasoning: null, credits: null, said: expect.anything() }, model: "qwen-served" });
+    expect(last(got)).toEqual({ type: "done", stop: "end_turn", usage: { input: 120, output: 9, reasoning: null, cached: null, credits: null, said: expect.anything() }, model: "qwen-served" });
     expect(count("runStatus")).toBe(0);
   });
 
   test("it asks for the default model, with no thinking, and the ceiling it is given", async () => {
     const session = (await openSession("You are Juno.", null))!;
-    await readAll(runTurn({ session, runId: "r", system: "You are Juno.", content: "Hi.", maxTokens: 700, signal: new AbortController().signal, mark: null }));
+    await readAll(runTurn({ ...ASKED, session, runId: "r", system: "You are Juno.", content: "Hi.", maxTokens: 700, signal: new AbortController().signal, mark: null }));
     expect(store.model.runs[0]).toMatchObject({ model: DEFAULT_MODEL, thinking: THINKING_OFF, maxTokens: 700, run_id: "r" });
   });
 
@@ -238,7 +241,7 @@ describe("a turn read live", () => {
   test("a turn in a session that is gone is told as a window closed", async () => {
     const session = (await openSession("You are Juno.", null))!;
     await host.agent.remove({ app_session_uuid: session });
-    const got = await readAll(runTurn({ session, runId: "r", system: "s", content: "Hi.", signal: new AbortController().signal, mark: null }));
+    const got = await readAll(runTurn({ ...ASKED, session, runId: "r", system: "s", content: "Hi.", signal: new AbortController().signal, mark: null }));
     expect(got.map(kindOf)).toEqual(["window_closed"]);
   });
 
@@ -303,7 +306,7 @@ describe("a turn read live", () => {
       };
       const session = (await openSession("You are Juno.", null))!;
       const stop = new AbortController();
-      const state = reader(runTurn({ session, runId: "run-1", system: "You are Juno.", content: "Hi.", signal: stop.signal, mark: null }));
+      const state = reader(runTurn({ ...ASKED, session, runId: "run-1", system: "You are Juno.", content: "Hi.", signal: stop.signal, mark: null }));
       await vi.advanceTimersByTimeAsync(FIRST_FRAME_MS + 500);
       expect(count("runStatus")).toBe(1);
       expect(state.ended).toBe(false);
@@ -467,11 +470,11 @@ describe("a turn read live", () => {
         };
       },
     }));
-    const got = await readAll(runTurn({ session: "aps_1", runId: "r", system: "s", content: "Hi.", signal: new AbortController().signal, mark: null }));
+    const got = await readAll(runTurn({ ...ASKED, session: "aps_1", runId: "r", system: "s", content: "Hi.", signal: new AbortController().signal, mark: null }));
     expect(last(got)).toMatchObject({ type: "done", model: "served-late" });
     useHost(host);
     const session = (await openSession("s", null))!;
-    await readAll(runTurn({ session, runId: "r2", system: "s", content: "Hi.", model: "other-model", signal: new AbortController().signal, mark: null }));
+    await readAll(runTurn({ ...ASKED, session, runId: "r2", system: "s", content: "Hi.", model: "other-model", signal: new AbortController().signal, mark: null }));
     expect(store.model.runs[0].model).toBe("other-model");
   });
 
@@ -483,7 +486,7 @@ describe("a turn read live", () => {
     const fresh = await import("./model");
     store.model.queue("run", { pieces: ["a ", "b ", "c."], firstAfter: SECOND, every: MINUTE });
     const session = (await fresh.openSession("s", null))!;
-    const state = reader(fresh.runTurn({ session, runId: "r", system: "s", content: "Hi.", signal: new AbortController().signal, mark: null }));
+    const state = reader(fresh.runTurn({ ...ASKED, session, runId: "r", system: "s", content: "Hi.", signal: new AbortController().signal, mark: null }));
     await vi.advanceTimersByTimeAsync(5 * SECOND);
     expect(textOf(state.events)).toBe("a ");
     target.dispatchEvent(new Event("online"));
@@ -505,7 +508,7 @@ describe("a turn read live", () => {
       calls.push(call);
       if (call === "run") await new Promise((resolve) => setTimeout(resolve, 12 * SECOND));
     };
-    const state = reader(fresh.runTurn({ session, runId: "r", system: "s", content: "Hi.", signal: new AbortController().signal, mark: null }));
+    const state = reader(fresh.runTurn({ ...ASKED, session, runId: "r", system: "s", content: "Hi.", signal: new AbortController().signal, mark: null }));
     await vi.advanceTimersByTimeAsync(10 * SECOND);
     target.dispatchEvent(new Event("online"));
     await vi.advanceTimersByTimeAsync(10 * SECOND);
@@ -530,7 +533,7 @@ describe("a turn read live", () => {
       }),
     };
     useHost(custom);
-    const got = await readAll(runTurn({ session: "aps_1", runId: "r", system: "s", content: "Hi.", signal: new AbortController().signal, mark: null }));
+    const got = await readAll(runTurn({ ...ASKED, session: "aps_1", runId: "r", system: "s", content: "Hi.", signal: new AbortController().signal, mark: null }));
     expect(got).toEqual([
       { type: "meta", model: "m", streamId: null },
       { type: "meta", model: "m", streamId: "strm_1" },
@@ -542,7 +545,7 @@ describe("a turn read live", () => {
     store.model.queue("run", { pieces: ["a ", "b ", "c."], every: 10 * SECOND });
     const session = (await openSession("s", null))!;
     const abort = new AbortController();
-    const state = reader(runTurn({ session, runId: "r", system: "s", content: "Hi.", signal: abort.signal, mark: null }));
+    const state = reader(runTurn({ ...ASKED, session, runId: "r", system: "s", content: "Hi.", signal: abort.signal, mark: null }));
     await vi.advanceTimersByTimeAsync(5 * SECOND);
     abort.abort();
     await vi.advanceTimersByTimeAsync(MINUTE);
@@ -620,12 +623,63 @@ describe("a turn read back", () => {
     expect(count("history")).toBe(2);
   });
 
+  /** The host's answers to one of its calls lost, but those `answers` lets through, by their rank. */
+  function loses(call: "runStatus" | "frames" | "history", answers: (n: number) => boolean = () => false) {
+    const seen = { asked: 0 };
+    host.beforeCall = (made) => {
+      calls.push(made);
+      if (made === call && !answers(++seen.asked)) host.failNext(call, seen.asked % 2 ? "transport" : "rate_limited");
+    };
+    return seen;
+  }
+
+  test.each(["runStatus", "frames", "history"] as const)("a host that never answers is asked ninety times, and no run is sent: %s", async (call) => {
+    const { session, streamId } = await ended(["Some ", "words."]);
+    if (call === "history") store.model.framesKeptMs = 0;
+    store.model.sessionIdleMs = store.model.sessionsKeptMs = 24 * 60 * MINUTE;
+    const seen = loses(call);
+    const got = await readAll(back(session, streamId, "Some "), 60 * MINUTE);
+    expect(seen.asked).toBe(UNANSWERED_MOST);
+    expect(UNANSWERED_MOST).toBe(90);
+    // Told that it was never read back, so that it is never asked of the model again either.
+    expect(last(got)).toMatchObject({ type: "failed", error: { kind: "model_connection_lost" }, unread: true });
+    expect(store.model.runs).toHaveLength(1);
+  });
+
+  test("one answer in between starts the count again", async () => {
+    const pieces = Array.from({ length: 600 }, (_, i) => `${i} `);
+    const { session, streamId } = await ended(pieces);
+    store.model.framesKeptMs = store.model.sessionIdleMs = store.model.sessionsKeptMs = 24 * 60 * MINUTE;
+    // The first page comes at the ninetieth ask, the second at the ninetieth after it.
+    const seen = loses("frames", (n) => n % UNANSWERED_MOST === 0);
+    const got = await readAll(back(session, streamId), 90 * MINUTE);
+    expect(seen.asked).toBe(2 * UNANSWERED_MOST);
+    expect(textOf(got)).toBe(pieces.join(""));
+    expect(last(got)).toMatchObject({ type: "done" });
+  });
+
+  test("the count goes from the frames to the history: each door that opens starts it again, and none that does not", async () => {
+    const { session, streamId } = await ended(["Some ", "words."]);
+    store.model.sessionIdleMs = store.model.sessionsKeptMs = 24 * 60 * MINUTE;
+    // Sixty of a status, one answer, then frames gone after sixty more: the history is left ninety of its own only if
+    // that refusal counts as an answer, as it is one.
+    let [asked, history] = [0, 0];
+    host.beforeCall = (made) => {
+      if (made === "runStatus" && ++asked <= 60) host.failNext("runStatus", "transport");
+      if (made === "frames") host.failNext("frames", ++asked <= 121 ? "transport" : "not_found");
+      if (made === "history") host.failNext("history", (history++, "transport"));
+    };
+    const got = await readAll(back(session, streamId), 90 * MINUTE);
+    expect(history).toBe(UNANSWERED_MOST);
+    expect(last(got)).toMatchObject({ type: "failed", unread: true });
+  });
+
   test("once the frames are gone, the history gives the reply", async () => {
     const { session, streamId } = await ended(["Kept ", "whole."]);
     store.model.framesKeptMs = 0;
     const got = await readAll(back(session, streamId, "Kept "));
     expect(textOf(got)).toBe("whole.");
-    expect(last(got)).toEqual({ type: "done", stop: null, usage: { input: null, output: null, reasoning: null, credits: null, said: null }, model: null });
+    expect(last(got)).toEqual({ type: "done", stop: null, usage: { input: null, output: null, reasoning: null, cached: null, credits: null, said: null }, model: null });
     expect(count("history")).toBe(1);
   });
 
@@ -835,7 +889,7 @@ describe("where the host gives no session", () => {
     const session = await openSession("You are Juno.", null);
     expect(session).toBeNull();
     store.model.queue("stream", { pieces: ["By ", "stream."], model: "served" });
-    const got = await readAll(runTurn({ session, runId: "r", system: "You are Juno.", content: "Hi.", maxTokens: 500, signal: new AbortController().signal, mark: "t/c1" }));
+    const got = await readAll(runTurn({ ...ASKED, session, runId: "r", system: "You are Juno.", content: "Hi.", maxTokens: 500, signal: new AbortController().signal, mark: "t/c1" }));
     expect(textOf(got)).toBe("By stream.");
     expect(last(got)).toMatchObject({ type: "done", stop: "end_turn", model: "served" });
     expect(store.model.runs).toHaveLength(0);
@@ -850,7 +904,7 @@ describe("where the host gives no session", () => {
     ["refused at its start", -1, true], ["refused in its stream", 0, undefined],
   ])("a stream %s says which", async (_, after, atStart) => {
     store.model.queue("stream", { pieces: [], fail: { code: "APP_INVALID_REQUEST", after } });
-    const got = await readAll(runTurn({ session: null, runId: "r", system: "s", content: "Hi.", signal: new AbortController().signal, mark: null }));
+    const got = await readAll(runTurn({ ...ASKED, session: null, runId: "r", system: "s", content: "Hi.", signal: new AbortController().signal, mark: null }));
     expect(last(got)).toEqual({ type: "failed", error: expect.objectContaining({ kind: "model_error" }), ...(atStart ? { atStart } : {}) });
   });
 
@@ -871,20 +925,20 @@ describe("where the host gives no session", () => {
 
 describe("a plain call to a model", () => {
   test("a completion's text is well formed, with its end and its counts", async () => {
-    store.model.queue("complete", { pieces: ["ok \ude00 ", "fine"], stop: "maxTokens", usage: { prompt: 5, completion: 7, reasoning: 3 }, model: "m" });
-    const answer = complete({ system: "s", messages: [{ role: "user", content: "Hi." }], mark: "f/c1" });
+    store.model.queue("complete", { pieces: ["ok \ude00 ", "fine"], stop: "maxTokens", usage: { prompt: 5, completion: 37, reasoning: 30 }, model: "m" });
+    const answer = complete({ ...ASKED, system: "s", messages: [{ role: "user", content: "Hi." }], mark: "f/c1" });
     await vi.advanceTimersByTimeAsync(MINUTE);
-    expect(await answer).toEqual({ text: "ok � fine", stop: "length", usage: { input: 5, output: 7, reasoning: 3, credits: null, said: expect.anything() }, model: "m" });
+    expect(await answer).toEqual({ text: "ok � fine", stop: "length", usage: { input: 5, output: 37, reasoning: 30, cached: null, credits: null, said: expect.anything() }, model: "m" });
     expect(store.model.completions[0]).toMatchObject({ mark: "f/c1" });
     expect(store.model.completions[0].request).toMatchObject({ modelPreferences: { hints: [{ name: DEFAULT_MODEL }] }, thinking: THINKING_OFF });
   });
 
   test("a completion asked to write more than a plain call may is held to COMPLETE_MAX; one asked less is sent as it is", async () => {
     store.model.queue("complete", { pieces: ["ok"] }, { pieces: ["ok"] });
-    const big = complete({ system: "s", messages: [{ role: "user", content: "Hi." }], maxTokens: 20_000, mark: null });
+    const big = complete({ ...ASKED, system: "s", messages: [{ role: "user", content: "Hi." }], maxTokens: 20_000, mark: null });
     await vi.advanceTimersByTimeAsync(MINUTE);
     await big;
-    const small = complete({ system: "s", messages: [{ role: "user", content: "Hi." }], maxTokens: 700, mark: null });
+    const small = complete({ ...ASKED, system: "s", messages: [{ role: "user", content: "Hi." }], maxTokens: 700, mark: null });
     await vi.advanceTimersByTimeAsync(MINUTE);
     await small;
     expect(store.model.completions.map((c) => c.request.maxTokens)).toEqual([COMPLETE_MAX, 700]);
@@ -892,23 +946,33 @@ describe("a plain call to a model", () => {
 
   test("a completion refused is told by its kind; one lost on the way is the connection lost", async () => {
     store.model.queue("complete", { pieces: [], fail: { code: "APP_QUOTA_EXCEEDED", after: -1 } });
-    const refused = complete({ system: "s", messages: [{ role: "user", content: "Hi." }], mark: null });
+    const refused = complete({ ...ASKED, system: "s", messages: [{ role: "user", content: "Hi." }], mark: null });
     await expect(refused).rejects.toMatchObject({ kind: "model_no_credit" });
     host.failNext("complete", "transport");
-    await expect(complete({ system: "s", messages: [{ role: "user", content: "Hi." }], mark: null })).rejects.toMatchObject({ kind: "model_connection_lost" });
+    await expect(complete({ ...ASKED, system: "s", messages: [{ role: "user", content: "Hi." }], mark: null })).rejects.toMatchObject({ kind: "model_connection_lost" });
   });
 
   test("a stream's pieces come whole, then its end", async () => {
     store.model.queue("stream", { pieces: ["\ud83d", "\ude00 yes"], usage: { prompt: 1, completion: 2 } });
-    const got = await readAll(stream({ system: "s", messages: [{ role: "user", content: "Hi." }], mark: null }, new AbortController().signal));
+    const got = await readAll(stream({ ...ASKED, system: "s", messages: [{ role: "user", content: "Hi." }], mark: null }, new AbortController().signal));
     expect(textOf(got)).toBe("\u{1F600} yes");
     for (const e of got) if (e.type === "delta") expect(wellFormed(e.text)).toBe(e.text);
-    expect(last(got)).toEqual({ type: "done", stop: "end_turn", usage: { input: 1, output: 2, reasoning: null, credits: null, said: expect.anything() }, model: DEFAULT_MODEL });
+    expect(last(got)).toEqual({ type: "done", stop: "end_turn", usage: { input: 1, output: 2, reasoning: 0, cached: null, credits: null, said: expect.anything() }, model: DEFAULT_MODEL });
+  });
+
+  test.each([[1, 0], [15, 0], [16, 16]])("%i tokens counted for its thinking are %i of it: the host counts some of a model that was kept from it", async (said, thought) => {
+    store.model.queue("stream", { pieces: ["Yes."], usage: { prompt: 1, completion: 20, reasoning: said } });
+    const got = await readAll(stream({ ...ASKED, system: "s", messages: [{ role: "user", content: "Hi." }], mark: null }, new AbortController().signal));
+    expect(last(got)).toMatchObject({ usage: { reasoning: thought, said: { reasoningTokens: said } } });
+    store.model.queue("complete", { pieces: ["Yes."], usage: { prompt: 1, completion: 20, reasoning: said } });
+    const answer = complete({ ...ASKED, system: "s", messages: [{ role: "user", content: "Hi." }], mark: null });
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect((await answer).usage.reasoning).toBe(thought);
   });
 
   test("a call asks for the model it is given", async () => {
     store.model.queue("complete", { pieces: ["ok"] });
-    const answer = complete({ system: "s", messages: [{ role: "user", content: "Hi." }], model: "other-model", mark: null });
+    const answer = complete({ ...ASKED, system: "s", messages: [{ role: "user", content: "Hi." }], model: "other-model", mark: null });
     await vi.advanceTimersByTimeAsync(MINUTE);
     await answer;
     expect(store.model.completions[0].request.modelPreferences).toEqual({ hints: [{ name: "other-model" }] });
@@ -916,13 +980,13 @@ describe("a plain call to a model", () => {
 
   test("a stream that reasoned and wrote nothing only thought", async () => {
     store.model.queue("stream", { pieces: [], usage: { prompt: 1, completion: 0, reasoning: 40 } });
-    const got = await readAll(stream({ system: "s", messages: [{ role: "user", content: "Hi." }], mark: null }, new AbortController().signal));
+    const got = await readAll(stream({ ...ASKED, system: "s", messages: [{ role: "user", content: "Hi." }], mark: null }, new AbortController().signal));
     expect(got.map(kindOf)).toEqual(["model_only_thought"]);
   });
 
   test("a stream of blanks wrote, whatever it reasoned: how it stopped is told, for whoever judges what it wrote", async () => {
     store.model.queue("stream", { pieces: [" ", "\n"], stop: "maxTokens", usage: { prompt: 1, completion: 50, reasoning: 40 } });
-    const got = await readAll(stream({ system: "s", messages: [{ role: "user", content: "Hi." }], mark: null }, new AbortController().signal));
+    const got = await readAll(stream({ ...ASKED, system: "s", messages: [{ role: "user", content: "Hi." }], mark: null }, new AbortController().signal));
     expect(last(got)).toMatchObject({ type: "done", stop: "length", usage: { reasoning: 40 } });
   });
 
@@ -937,7 +1001,7 @@ describe("a plain call to a model", () => {
       },
     });
     useHost(custom);
-    const got = await readAll(stream({ system: "s", messages: [{ role: "user", content: "Hi." }], mark: null }, new AbortController().signal));
+    const got = await readAll(stream({ ...ASKED, system: "s", messages: [{ role: "user", content: "Hi." }], mark: null }, new AbortController().signal));
     expect(textOf(got)).toBe("Cut ");
     expect(kindOf(last(got))).toBe("model_connection_lost");
   });
@@ -956,7 +1020,7 @@ describe("a plain call to a model", () => {
       },
     });
     useHost(custom);
-    const state = reader(stream({ system: "s", messages: [{ role: "user", content: "Hi." }], mark: null }, abort.signal));
+    const state = reader(stream({ ...ASKED, system: "s", messages: [{ role: "user", content: "Hi." }], mark: null }, abort.signal));
     await vi.advanceTimersByTimeAsync(SECOND);
     abort.abort();
     await vi.advanceTimersByTimeAsync(SECOND);
@@ -980,7 +1044,7 @@ describe("a plain call to a model", () => {
     });
     useHost(custom);
     const abort = new AbortController();
-    const call = { system: "s", messages: [{ role: "user" as const, content: "Hi." }], mark: null, reasons: true };
+    const call = { ...ASKED, system: "s", messages: [{ role: "user" as const, content: "Hi." }], mark: null, reasons: true };
     const state = reader(stream(call, abort.signal));
     await vi.advanceTimersByTimeAsync(30 * SECOND);
     abort.abort();
@@ -1010,7 +1074,7 @@ describe("a plain call to a model", () => {
       },
     });
     useHost(custom);
-    const reading = stream({ system: "s", messages: [{ role: "user", content: "Hi." }], mark: null }, new AbortController().signal);
+    const reading = stream({ ...ASKED, system: "s", messages: [{ role: "user", content: "Hi." }], mark: null }, new AbortController().signal);
     if (how === "is left by its reader") {
       expect((await reading.next()).value).toMatchObject({ type: "delta" });
       await reading.return(undefined);
@@ -1026,23 +1090,23 @@ describe("a plain call to a model", () => {
 
   test("a stream's failure keeps what came and says its kind; a stream cut off is the connection lost", async () => {
     store.model.queue("stream", { pieces: ["a", "b", "c"], fail: { code: "rate_limited", after: 2 } });
-    const got = await readAll(stream({ system: "s", messages: [{ role: "user", content: "Hi." }], mark: null }, new AbortController().signal));
+    const got = await readAll(stream({ ...ASKED, system: "s", messages: [{ role: "user", content: "Hi." }], mark: null }, new AbortController().signal));
     expect(textOf(got)).toBe("ab");
     expect(kindOf(last(got))).toBe("model_rate_limited");
     host.failNext("stream", "transport");
-    const lost = await readAll(stream({ system: "s", messages: [{ role: "user", content: "Hi." }], mark: null }, new AbortController().signal));
+    const lost = await readAll(stream({ ...ASKED, system: "s", messages: [{ role: "user", content: "Hi." }], mark: null }, new AbortController().signal));
     expect(lost.map(kindOf)).toEqual(["model_connection_lost"]);
   });
 
   test("a stream cut at its ceiling after some words keeps them, and says it was cut", async () => {
     store.model.queue("stream", { pieces: ["Half ", "a reply"], stop: "maxTokens" });
-    const got = await readAll(stream({ system: "s", messages: [{ role: "user", content: "Hi." }], mark: null }, new AbortController().signal));
+    const got = await readAll(stream({ ...ASKED, system: "s", messages: [{ role: "user", content: "Hi." }], mark: null }, new AbortController().signal));
     expect(textOf(got)).toBe("Half a reply");
     expect(last(got)).toMatchObject({ type: "done", stop: "length" });
   });
 
   test("the Energy the host said comes with the answer, of a complete and of a stream, and is none when it said none", async () => {
-    const call = { system: "s", messages: [{ role: "user" as const, content: "Hi." }], mark: null };
+    const call = { ...ASKED, system: "s", messages: [{ role: "user" as const, content: "Hi." }], mark: null };
     const big = "x".repeat(50_000);
     for (const [script, credits] of [
       [{ pieces: ["Hi."], credits: 0.31 }, 0.31], [{ pieces: ["Hi."], credits: 0 }, 0], [{ pieces: ["Hi."] }, null],
@@ -1063,7 +1127,7 @@ describe("a plain call to a model", () => {
   });
 
   test("what the host said of a plain call's count comes as it came, with what it took", async () => {
-    const call = { system: "s", messages: [{ role: "user" as const, content: "Hi." }], mark: null };
+    const call = { ...ASKED, system: "s", messages: [{ role: "user" as const, content: "Hi." }], mark: null };
     const script: Script = { pieces: ["Hi."], usage: { prompt: 5, completion: 1, reasoning: 2 }, credits: 0.31 };
     const said = { inputTokens: 5, outputTokens: 1, reasoningTokens: 2, _meta: { quotaConsumed: 0.31 } };
     store.model.queue("complete", script);
@@ -1076,7 +1140,7 @@ describe("a plain call to a model", () => {
 
   test("a stream that ran out of room before a word only thought", async () => {
     store.model.queue("stream", { pieces: [], stop: "maxTokens" });
-    const got = await readAll(stream({ system: "s", messages: [{ role: "user", content: "Hi." }], mark: null }, new AbortController().signal));
+    const got = await readAll(stream({ ...ASKED, system: "s", messages: [{ role: "user", content: "Hi." }], mark: null }, new AbortController().signal));
     expect(got.map(kindOf)).toEqual(["model_only_thought"]);
   });
 });
@@ -1103,11 +1167,13 @@ describe("what a session's turn took", () => {
   });
 
   test("comes with what the host said of its count, as it came, and with what it thought", async () => {
-    const { usage: got } = await endOf({ pieces: ["Hi."], usage: { ...usage, reasoning: 12 }, credits: 0.0188 });
-    expect(got).toMatchObject({ reasoning: 12, said: { total_prompt_tokens: 230, total_quota_consumed: 0.0188, total_reasoning_tokens: 12 } });
+    const { usage: got } = await endOf({ pieces: ["Hi."], usage: { ...usage, reasoning: 20 }, credits: 0.0188 });
+    expect(got).toMatchObject({ reasoning: 20, said: { total_prompt_tokens: 230, total_quota_consumed: 0.0188, total_reasoning_tokens: 20 } });
+    // Too little of it to be a thought.
+    expect((await endOf({ pieces: ["Hi."], usage: { ...usage, reasoning: 1 }, credits: 0.0188 })).usage).toMatchObject({ reasoning: 0, said: { total_reasoning_tokens: 1 } });
     // An older platform's says less, and nothing of it is taken for Energy.
     const said = { total_prompt_tokens: 230, total_completion_tokens: 30, total_estimated_cost: 0.0123 };
-    expect((await endOf({ pieces: ["Hi."] })).usage).toEqual({ input: 230, output: 30, reasoning: null, credits: null, said });
+    expect((await endOf({ pieces: ["Hi."] })).usage).toEqual({ input: 230, output: 30, reasoning: null, cached: null, credits: null, said });
   });
 
   test("is known of one that wrote nothing, which has no end of its own to say it", async () => {
@@ -1142,7 +1208,7 @@ describe("a turn left before its end, asked what it took", () => {
     store.model.queue("run", { pieces: words, every: 300, usage, ...script });
     const session = (await openSession("You are Juno.", null))!;
     const reading = new AbortController();
-    const state = reader(runTurn({ session, runId: "run-1", system: "s", content: "Hi.", signal: reading.signal, mark: null }));
+    const state = reader(runTurn({ ...ASKED, session, runId: "run-1", system: "s", content: "Hi.", signal: reading.signal, mark: null }));
     await vi.advanceTimersByTimeAsync(2 * SECOND);
     reading.abort();
     void cancelRun(session, "run-1");

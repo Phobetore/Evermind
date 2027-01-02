@@ -71,6 +71,11 @@ const KIND_KEYS: Record<string, string> = {
   model_no_card: "errors.modelNoCard",
   // The card assistant's: the model reasoned and wrote not one character of answer.
   model_only_thought: "errors.modelOnlyThought",
+  // The browser edition's alone: the same in all the room a reply may be sent, which another try would be sent again, and
+  // take as much; and a list of the host's that holds no model it may ask for. A story taken to a server says neither: it
+  // waits for its reply there, with no word of why none came.
+  model_thinks_too_long: "anna.thinksTooLong",
+  model_none_listed: "anna.noneListed",
   // A reply with nothing in it, which the model's server ended with `reason`, a word of its own.
   model_withheld: "errors.modelWithheld",
   // The model's server refused the prompt as too long, twice: the next try sends less.
@@ -118,6 +123,10 @@ const KIND_KEYS: Record<string, string> = {
   // and a memory that waits for a part of its story that could not be read.
   window_closed: "errors.windowClosed",
   story_incomplete: "errors.storyIncomplete",
+  // Its automatic memory stopped by itself, after failures in a row or before an update too dear: only a press of the
+  // person's starts it again.
+  memory_paused: "anna.memory.paused",
+  memory_heavy: "anna.memory.heavy",
   // An import of what the browser edition exported. importWords.ts says more of some, by what is known.
   import_not_evermind: "errors.import.notEvermind",
   import_newer: "errors.import.newer",
@@ -200,10 +209,11 @@ export function describeFailure(failure: Failure, t: Translate): string {
 export const isUnanswered = (error: unknown) =>
   error instanceof DataError && (error.kind === "network" || error.kind === "offline");
 
+const ADVICE = ["model_only_thought", "model_thinks_too_long", "model_none_listed", "model_withheld"];
+
 /** A failure whose sentence says what to change, which takes longer to read than a passing note:
- *  the model reasoned through all its room, or its server withheld the answer. */
-export const isAdvice = (error: unknown) =>
-  error instanceof DataError && (error.kind === "model_only_thought" || error.kind === "model_withheld");
+ *  the model reasoned through all its room, there is none to ask, or its server withheld the answer. */
+export const isAdvice = (error: unknown) => error instanceof DataError && ADVICE.includes(error.kind ?? "");
 
 /** The sentence to show for whatever a call to the server threw.
  *

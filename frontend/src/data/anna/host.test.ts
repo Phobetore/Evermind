@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { connect, hostOf, useHost, type Frame, type LlmFrame, type Runtime } from "./host";
 import { sdkOf } from "./fake/sdk";
 import { FakeHost, FakeStore } from "./fake/store";
+import { openWindow } from "./fake/window";
 
 test("a connection that failed is tried again on the next call", async () => {
   // The platform's SDK is not served to the tests, so loading it fails.
@@ -189,5 +190,141 @@ describe("the host over the platform's SDK", () => {
       if (got.length === 5) break;
     }
     expect(got).toEqual([{ event: "model_token", text: "0" }]);
+  });
+});
+
+describe("a storage slow to answer", () => {
+  beforeEach(() => void vi.useFakeTimers({ now: Date.UTC(2026, 11, 28, 10) }));
+  afterEach(() => vi.useRealTimers());
+
+  /** A page on a host whose calls on `slow/…` answer when they are let go, and what it was told. */
+  async function page() {
+    const { data, host } = await openWindow(new FakeStore());
+    const [kv, { SLOW_MS }] = await Promise.all([import("./kv"), import("./host")]);
+    await kv.idle();
+    const held: (() => void)[] = [];
+    host.beforeCall = (_, key) => (key.startsWith("slow/") ? new Promise<void>((resolve) => held.push(resolve)) : undefined);
+    const said: boolean[] = [];
+    const stop = data.onSlow!((slow) => void said.push(slow));
+    return { data, host, kv, SLOW_MS, held, said, stop };
+  }
+
+  test("is said after three seconds, once however many wait, and no more once none does", async () => {
+    const { kv, SLOW_MS, held, said, stop, data } = await page();
+    expect(SLOW_MS).toBe(3_000);
+    const first = kv.update("slow/a", () => ({ n: 1 }), { create: true });
+    await vi.advanceTimersByTimeAsync(1_000);
+    const second = kv.read("slow/b");
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(said).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(said).toEqual([true]);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(said).toEqual([true]);
+    // Whoever begins to listen meanwhile is told at once.
+    const later: boolean[] = [];
+    data.onSlow!((slow) => void later.push(slow));
+    expect(later).toEqual([true]);
+    // One answered, the other not.
+    held.shift()!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(said).toEqual([true]);
+    for (let i = 0; i < 10; i++) {
+      while (held.length) held.shift()!();
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+    await Promise.all([first, second]);
+    expect([said, later]).toEqual([[true, false], [true, false]]);
+    // And nothing more to one who stopped listening.
+    stop();
+    void kv.read("slow/c");
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect([said, later]).toEqual([[true, false], [true, false, true]]);
+  });
+
+  /** What the page saves of a persona, each of its two calls answered this long after it was sent. */
+  async function saves(each: number) {
+    const opened = await page();
+    const { id } = await opened.data.personas.create({ name: "Ana", description: "" } as never);
+    await vi.advanceTimersByTimeAsync(1_000);
+    let calls = 0;
+    opened.host.beforeCall = () => (calls++, new Promise<void>((resolve) => setTimeout(resolve, each)));
+    return { ...opened, calls: () => calls, save: (name: string) => opened.data.personas.update(id, { name }) };
+  }
+
+  test("what a person did is waited for as a whole, however many calls it takes: two of two seconds and a half are five", async () => {
+    const { save, calls, said, SLOW_MS } = await saves(2_500);
+    const saved = save("Anna");
+    await vi.advanceTimersByTimeAsync(SLOW_MS - 1);
+    expect([said, calls()]).toEqual([[], 2]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(said).toEqual([true]);
+    await vi.advanceTimersByTimeAsync(2_000);
+    await saved;
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(said).toEqual([true, false]);
+  });
+
+  test("one thing that begins as another ends is the same wait, and one a moment later is another", async () => {
+    const { save, said } = await saves(1_000);
+    for (const name of ["Anna", "Annie", "Anne"]) {
+      const saved = save(name);
+      await vi.advanceTimersByTimeAsync(2_000);
+      await saved;
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+    expect(said).toEqual([]);
+    // A card, then its portrait, to who pressed Save once.
+    const both = save("Ana").then(() => save("Anna"));
+    await vi.advanceTimersByTimeAsync(2_999);
+    expect(said).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(said).toEqual([true]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await both;
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(said).toEqual([true, false]);
+  });
+
+  test("what the page does by itself is waited for by nobody, one call after the other", async () => {
+    const { kv, host, said } = await page();
+    host.beforeCall = () => new Promise<void>((resolve) => setTimeout(resolve, 2_500));
+    // As the sweep does once a day, as the page opens.
+    kv.later(async () => {
+      for (const prefix of ["c/", "char/", "per/"]) await kv.listKeys(prefix);
+    });
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(said).toEqual([]);
+  });
+
+  test("one that answers in time, or that fails, is not said, and no timer is left once nothing waits", async () => {
+    const { kv, held, said, host } = await page();
+    const before = vi.getTimerCount();
+    const work = kv.read("slow/a");
+    await vi.advanceTimersByTimeAsync(2_900);
+    held.shift()!();
+    await work;
+    host.failNext("get", "invalid_path");
+    host.beforeCall = null;
+    await expect(kv.read("slow/b")).rejects.toBeDefined();
+    expect(vi.getTimerCount()).toBe(before);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(said).toEqual([]);
+  });
+
+  test("one that is given up is no longer waited for, and what an export reads in passing is never said", async () => {
+    const { kv, held, said } = await page();
+    const quiet = kv.read("slow/a", { passing: new Map() }).catch(() => null);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(said).toEqual([]);
+    held.length = 0;
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    await quiet;
+    // A call that hangs for good: asked again once it is given up, and said to be slow again only then.
+    void kv.read("slow/b").catch(() => null);
+    await vi.advanceTimersByTimeAsync(19 * 60_000);
+    expect(said).toEqual([true]);
+    await vi.advanceTimersByTimeAsync(60_000 + 1_000);
+    expect(said).toEqual([true, false]);
   });
 });

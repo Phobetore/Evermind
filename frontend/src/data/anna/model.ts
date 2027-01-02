@@ -8,6 +8,7 @@ import {
   type LlmUsage, type Meta, type RunState, type TaskComplete, type Thinking,
 } from "./host";
 import { marginFor, thinkingAllowance, type ModelRow } from "./learning";
+import { leaves, type Prompt, type Read } from "./rereads";
 import { WholeCharacters, wellFormed } from "./whole";
 
 /** The one way this edition talks to the host's models: a session for a reply, a plain call for
@@ -18,13 +19,18 @@ import { WholeCharacters, wellFormed } from "./whole";
  *  well when it was tried. The host may serve another; the one served is said with each answer. */
 export const DEFAULT_MODEL = "qwen3.8-flash";
 
-/** What the host's model is counted to read until the platform says it: the window the server
- *  assumes of a model that says nothing of its own, the prudent one. */
+/** The most Evermind has a model read at once here, to spare the person's Energy, whatever that model could read: the
+ *  platform asks an app to take little, and says how much a reply may take. About thirty pages, reply included: a long
+ *  story takes under one Energy a reply under every way, a little over one at the very most. Counted on all of what a
+ *  model of a million tokens reads, a way that rereads everything would pass the five a reply may take after some two
+ *  hundred messages, and take twenty after eight hundred. The host's list only lowers it. */
 export const HOST_WINDOW = 16_384;
 
-/** The most tokens a reply of the host's model is sent as its ceiling, asked again or not: half the
- *  window, as any ceiling is held to. One sent none writes what its model writes at most. */
+/** The most tokens a reply of the host's model is ever sent as its ceiling: half the window, as any ceiling is held to. */
 export const REPLY_CEILING_MAX = HOST_WINDOW / 2;
+
+/** What a model may be sent: how much it is counted to read, and the most it writes, null when nobody says. */
+export type Limits = { window: number; output: number | null };
 
 /** What the engine leaves of a model's window beside a prompt. */
 export const CONTEXT_MARGIN = 128;
@@ -33,49 +39,61 @@ export const CONTEXT_MARGIN = 128;
 export const promptTokens = (payload: { system: string; messages: { content?: string | null }[] }): number =>
   payload.messages.reduce((sum, m) => sum + estimateTokens(m.content || ""), estimateTokens(payload.system));
 
-/** What that window leaves an answer beside its prompt, as the server counts it. */
-export const windowLeft = (payload: Parameters<typeof promptTokens>[0]): number => HOST_WINDOW - CONTEXT_MARGIN - promptTokens(payload);
+/** What a window leaves an answer beside its prompt, as the server counts it. */
+export const windowLeft = (payload: Parameters<typeof promptTokens>[0], window: number): number =>
+  window - CONTEXT_MARGIN - promptTokens(payload);
+
+/** The most a reply is ever sent as its ceiling, however long its model is known to think: half the window any ceiling is held
+ *  to, and what its model writes at once. */
+export const highestCeiling = ({ window, output }: Limits): number => Math.min(Math.floor(window / 2), output ?? Infinity);
 
 /** What a reply of the host's model is given under a way's room (null: left to the model),
  *  decided once for the turn and for what a conversation is said to read: the max tokens the
- *  turn sends (`sent`, none when null), those it is asked again with when the host refuses that for
- *  its price (`bounded`: its way's room, or what the prompt keeps for a reply whose way sets none,
- *  with what its thinking takes for a model that reasons, or it would fill that room with nothing but
- *  thinking; held to the half of the window any ceiling is) and the connection its prompt is built
- *  on, which keeps the reserve for the reply. The host's model is counted as an AI that leaves its
- *  ceiling to Evermind, with no most it writes, as the server's `call_for` counts one: with what its
- *  replies taught (`learned`: its ratio, its margin, whether it reasons and how long it thinks), or
- *  as one never measured. */
-export function hostReply(room: number | null, learned: ModelRow | null = null) {
+ *  turn sends (`sent`), those it is asked again with when the host refuses more for its price
+ *  (`bounded`) and the connection its prompt is built on, which keeps the reserve for the reply.
+ *  A ceiling is always sent, where the server sends none for a way that sets no room or a model that
+ *  reasons: this host weighs a call by the most it may write, all its model can when nothing says, and
+ *  takes what that costs from the person. It is then `bounded`: the way's room, or what the prompt keeps
+ *  for a reply whose way sets none, with what its thinking takes for a model that reasons, or it
+ *  would fill that room with nothing but thinking; held to the half of the window any ceiling is, and to what
+ *  its model writes at most. The host's model is counted as an AI that leaves its ceiling to
+ *  Evermind, as the server's `call_for` counts one: over what the host's list says of it (`limits`),
+ *  with what its replies taught (`learned`: its ratio, its margin, whether it reasons and how long it
+ *  thinks), or as one never measured. */
+export function hostReply(room: number | null, learned: ModelRow | null, limits: Limits) {
+  const { window, output } = limits;
   const model = learned ?? {};
   const allowance = thinkingAllowance(model);
   const given = (reasons: 1 | null) => replyCeiling(
-    { reply_cap_mode: "auto", reply_cap_tokens: null, reasons, output_read: null },
-    "generic", false, room, HOST_WINDOW, allowance,
+    { reply_cap_mode: "auto", reply_cap_tokens: null, reasons, output_read: output },
+    "generic", false, room, window, allowance,
   );
   const { sent, reserve } = given(model.reasons === 1 ? 1 : null);
   const own = given(null);
+  const bounded = Math.min((own.sent ?? own.reserve) + (model.reasons === 1 ? allowance : 0), highestCeiling(limits));
   return {
-    sent,
-    bounded: Math.min((own.sent ?? own.reserve) + (model.reasons === 1 ? allowance : 0), Math.floor(HOST_WINDOW / 2)),
+    sent: sent ?? bounded,
+    bounded,
     connection: {
-      context_size: HOST_WINDOW,
+      context_size: window,
       max_tokens: reserve,
-      margin: marginFor(model, HOST_WINDOW),
+      margin: marginFor(model, window),
       // The host's count over the engine's estimate, once a reply has measured it.
       token_ratio: model.token_ratio_n ? (model.token_ratio ?? null) : null,
     },
   };
 }
 
-/** `bounded`, once the prompt it goes with is built: past what that prompt kept for the reply
+/** A ceiling, once the prompt it goes with is built: past what that prompt kept for the reply
  *  (`reserve`), never more than the window leaves beside it. */
-export const besidePrompt = (bounded: number, reserve: number, payload: Parameters<typeof windowLeft>[0]): number =>
-  Math.min(bounded, Math.max(reserve, windowLeft(payload)));
+export const besidePrompt = (bounded: number, reserve: number, payload: Parameters<typeof windowLeft>[0], window: number): number =>
+  Math.min(bounded, Math.max(reserve, windowLeft(payload, window)));
 
 /** The most a plain call may write, as measured. Whether the host refuses a request for more or
  *  holds it to this was never measured: a request is held to it here, so that it never asks. */
 export const COMPLETE_MAX = 8192;
+/** The same of a model that writes less than that at once. */
+export const mostWritten = ({ output }: Pick<Limits, "output">): number => Math.min(COMPLETE_MAX, output ?? COMPLETE_MAX);
 
 /** What asks the host for no thinking, as documented. Whether every model heeds it was never
  *  measured: one that thinks anyway spends its ceiling on it, which `unwritten` then says. */
@@ -98,6 +116,10 @@ export const FRAMES_EVERY_MS = 3_000;
 /** A read refused for too many calls, or whose answer was lost, is made again this much later:
  *  the platform counts by the minute, and a turn's frames are kept for minutes after it ends. */
 export const FRAMES_WAIT_MS = 20_000;
+/** A turn whose reading back was not answered this many times in a row, a lost answer or a refusal for too many calls, is
+ *  read no more: thirty minutes at that pace, long past what the host keeps of it. Counted in questions and not in time, as
+ *  a phone that sleeps asks nothing. */
+export const UNANSWERED_MOST = 90;
 /** The most frames the platform gives in one page. */
 export const FRAMES_PAGE = 500;
 /** A session holds one turn, its prompt and its reply: ten leaves room for what the host adds. */
@@ -105,10 +127,10 @@ export const HISTORY_LIMIT = 10;
 
 export { STOPPED_FOR_LENGTH };
 
-/** What the host counted of a call. `credits`: the Energy it says it took; null from an older platform, whose
- *  turns do not say. `said`: all it said of the call's count, as it came, for whoever keeps it; never read. */
+/** What the host counted of a call. `cached`: how much of its `input` the model had read lately, which only a turn says.
+ *  `credits`: the Energy it says it took; null from an older platform, whose turns do not say. `said`: all it said of the call's count, as it came, for whoever keeps it; never read. */
 export type Usage = {
-  input: number | null; output: number | null; reasoning: number | null; credits: number | null; said: Meta | null;
+  input: number | null; output: number | null; reasoning: number | null; cached: number | null; credits: number | null; said: Meta | null;
 };
 
 /** What a turn or a stream gives, in order: its words, what the host says of it, then its end or
@@ -129,12 +151,14 @@ export type ModelEvent =
    *  never asked again. */
   | { type: "failed"; error: DataError; atStart?: true; unread?: true; stop?: string | null; usage?: Usage; model?: string | null };
 
-/** `reasons`: its model is known to reason, and may say nothing for long before its first word. */
-export type PlainCall = {
-  system: string; messages: LlmMessage[]; model?: string; maxTokens?: number | null; mark: string | null; reasons?: boolean;
-};
+/** What no call to a model goes without: the model asked for, as the host serves whatever it likes to one that names
+ *  none, and a ceiling, as it takes from the person all that one with none may write. */
+type Bounded = { model: string; maxTokens: number };
 
-export const NO_USAGE: Usage = { input: null, output: null, reasoning: null, credits: null, said: null };
+/** `reasons`: its model is known to reason, and may say nothing for long before its first word. */
+export type PlainCall = Bounded & { system: string; messages: LlmMessage[]; mark: string | null; reasons?: boolean };
+
+export const NO_USAGE: Usage = { input: null, output: null, reasoning: null, cached: null, credits: null, said: null };
 
 /** The host's words for how a model stopped, in the server's: what the rules after this read. A
  *  word the server has none for stays as the host wrote it. */
@@ -145,11 +169,10 @@ export function stopOf(word: unknown, truncated = false): string | null {
 }
 
 /** Whether an answer refused before a word is asked for once more, with at most `bounded` tokens: the
- *  host weighs a request by the most it may write, one with no ceiling by the most its model can, so
- *  that it may refuse for its price what it would take under a ceiling. Not when it was sent no more
- *  than that. */
-export const askedBounded = (kind: string | undefined, wrote: boolean, sent: number | null | undefined, bounded: number): boolean =>
-  kind === "model_no_credit" && !wrote && (typeof sent !== "number" || sent > bounded);
+ *  host weighs a request by the most it may write, so that it may refuse for its price what it would
+ *  take under a lower ceiling. Not when it was sent no more than that. */
+export const askedBounded = (kind: string | undefined, wrote: boolean, sent: number, bounded: number): boolean =>
+  kind === "model_no_credit" && !wrote && sent > bounded;
 
 /** Why an answer has nothing written, when how it ended tells: it reasoned, or ran out of room, or
  *  the host withheld it and said so. Null when it has words, or no clue: each caller says that in
@@ -222,10 +245,19 @@ const passing = (error: unknown) => {
  *  goes by a plain stream, which does not outlive its window. */
 const NO_SESSION = ["permission_denied", "not_implemented"];
 
-const hint = (model: string | undefined) => ({ hints: [{ name: model ?? DEFAULT_MODEL }] });
+const hint = (model: string) => ({ hints: [{ name: model }] });
 
 /** A count the host or a server says: a whole number, 0 or more. */
 export const count = (value: unknown) => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null);
+
+/** Under this many tokens, a model thought of nothing: the host counts one of a model it kept from thinking, for the mark
+ *  that closes its thinking. Taken for a thought, it would have every action foreseen with the thinking of a model that does. */
+const THOUGHT_LEAST = 16;
+/** What the host counts of a model's thinking, none where there is too little of it to be one. */
+const thoughtOf = (value: unknown) => {
+  const tokens = count(value);
+  return tokens !== null && tokens < THOUGHT_LEAST ? 0 : tokens;
+};
 
 /** Waits `ms`, or less if the reader stops. */
 function wait(ms: number, signal: AbortSignal): Promise<void> {
@@ -239,6 +271,20 @@ function wait(ms: number, signal: AbortSignal): Promise<void> {
     const timer = setTimeout(done, ms);
     signal.addEventListener("abort", done, { once: true });
   });
+}
+
+/** How long one reading back goes on asking: `answered`, the host said something; `goesOn`, once FRAMES_WAIT_MS has passed
+ *  after a question that was not answered, false when it was one too many. */
+function patience(signal: AbortSignal) {
+  let unanswered = 0;
+  return {
+    answered: () => void (unanswered = 0),
+    goesOn: async (): Promise<boolean> => {
+      if (++unanswered >= UNANSWERED_MOST) return false;
+      await wait(FRAMES_WAIT_MS, signal);
+      return true;
+    },
+  };
 }
 
 /** The live turns being read, each woken when the link comes back: a stream rarely outlives a
@@ -323,7 +369,8 @@ class Reading {
   private took({ usage, totals }: Frame): Record<string, never> {
     this.counted({
       input: count(totals?.input_tokens ?? usage?.input_tokens), output: count(totals?.output_tokens ?? usage?.output_tokens),
-      reasoning: count(totals?.reasoning_tokens ?? usage?.reasoning_tokens), credits: amount(totals?.credits ?? usage?.credits),
+      reasoning: thoughtOf(totals?.reasoning_tokens ?? usage?.reasoning_tokens),
+      cached: count(totals?.cache_read_tokens ?? usage?.cache_read_tokens), credits: amount(totals?.credits ?? usage?.credits),
       said: isRecord(usage) || isRecord(totals) ? { usage, totals } : null,
     });
     return {};
@@ -332,10 +379,10 @@ class Reading {
   /** Adds what one more frame counts of the turn. The frame that follows a call and the end both say totals of the
    *  turn, which only grow: where the two differ, the larger is the one that knew more. */
   private counted(now: Usage): void {
-    const { input, output, reasoning, credits, said } = this.usage;
+    const { input, output, reasoning, cached, credits, said } = this.usage;
     this.usage = {
       input: most(input, now.input), output: most(output, now.output), reasoning: most(reasoning, now.reasoning),
-      credits: most(credits, now.credits), said: now.said ?? said,
+      cached: most(cached, now.cached), credits: most(credits, now.credits), said: now.said ?? said,
     };
   }
 
@@ -359,8 +406,8 @@ class Reading {
     this.stop = stopOf(done.stop_reason, done.truncated === true);
     const usage = done.token_usage;
     this.counted({
-      input: count(usage?.total_prompt_tokens), output: count(usage?.total_completion_tokens), reasoning: count(usage?.total_reasoning_tokens),
-      credits: amount(usage?.total_quota_consumed), said: isRecord(usage) ? usage : null,
+      input: count(usage?.total_prompt_tokens), output: count(usage?.total_completion_tokens), reasoning: thoughtOf(usage?.total_reasoning_tokens),
+      cached: count(usage?.total_cache_read_tokens), credits: amount(usage?.total_quota_consumed), said: isRecord(usage) ? usage : null,
     });
     if (typeof done.model === "string" && done.model) this.model = done.model;
   }
@@ -375,24 +422,40 @@ class Reading {
   }
 }
 
+/** The events of a call as they go by, its prompt noted as read once the host has shown that it was (`leaves`). */
+async function* noted(read: Read, events: AsyncGenerator<ModelEvent>): AsyncGenerator<ModelEvent> {
+  let by: string | null = null;
+  for await (const event of events) {
+    if (event.type === "meta") by = event.model ?? by;
+    else if (event.type === "delta" || event.type === "whole") read({ by });
+    else if (event.usage) read({ counted: event.usage.input, by: event.model ?? by });
+    yield event;
+  }
+}
+
+type Turn = Bounded & {
+  session: string | null; runId: string; system: string; content: string; signal: AbortSignal; mark: string | null; reasons?: boolean;
+};
+
+/** A turn's prompt as its model reads it, whichever way it goes. */
+export const promptOf = ({ system, content }: Pick<Turn, "system" | "content">): Prompt => ({ system, messages: [{ content }] });
+
 /** A turn of a session: sent once, read live, and read back when the live stream goes quiet,
  *  breaks, or the link comes back. Never sent twice: a run the host may have had is read back.
  *  With no session (`session: null`), the prompt goes by a plain stream instead, its model known to
  *  reason or not (`reasons`). */
-export async function* runTurn(a: {
-  session: string | null; runId: string; system: string; content: string; model?: string; maxTokens?: number | null;
-  signal: AbortSignal; mark: string | null; reasons?: boolean;
-}): AsyncGenerator<ModelEvent> {
-  if (a.session === null) {
-    const { system, content, model, maxTokens, mark, reasons } = a;
-    yield* stream({ system, messages: [{ role: "user", content }], model, maxTokens, mark, reasons }, a.signal);
-    return;
-  }
+export async function* runTurn(a: Turn): AsyncGenerator<ModelEvent> {
+  const { session, system, content, model, maxTokens, mark, reasons } = a;
+  if (session === null) yield* stream({ system, messages: [{ role: "user", content }], model, maxTokens, mark, reasons }, a.signal);
+  else yield* noted(leaves(model, promptOf(a), "turn"), inSession({ ...a, session }));
+}
+
+async function* inSession(a: Turn & { session: string }): AsyncGenerator<ModelEvent> {
   const host = await connect();
   const turn = host.agent.run(
     {
       app_session_uuid: a.session, content: a.content, run_id: a.runId, modelPreferences: hint(a.model), thinking: THINKING_OFF,
-      ...(typeof a.maxTokens === "number" ? { maxTokens: a.maxTokens } : {}),
+      maxTokens: a.maxTokens,
     },
     { firstFrameTimeoutMs: FIRST_FRAME_MS },
   );
@@ -468,7 +531,8 @@ export async function* runTurn(a: {
  *  session's history once the frames are gone. `after`: the text of this turn already given, of
  *  which nothing comes again. `resumed`: read by a page that did not send it, for which a run the
  *  host never had was lost with the window that was sending it. `unanswered`: the call that sent it, by
- *  this page, has had no answer yet, and may still be on its way. Nothing is ever sent again. */
+ *  this page, has had no answer yet, and may still be on its way. Nothing is ever sent again. A host that no
+ *  longer answers ends it, never read back (UNANSWERED_MOST). */
 export async function* replay(a: {
   session: string | null; runId: string; streamId: string | null; after: string; signal: AbortSignal; resumed?: boolean; unanswered?: boolean;
 }): AsyncGenerator<ModelEvent> {
@@ -481,15 +545,19 @@ export async function* replay(a: {
   const session = a.session;
   let status: RunState | null = null;
   let onItsWay = a.unanswered === true;
+  const asking = patience(a.signal);
+  const lost = (error: unknown): ModelEvent => ({ type: "failed", error: failed("model_connection_lost", error), unread: true });
   for (;;) {
     if (a.signal.aborted) return;
     try {
       status = await host.agent.runStatus({ app_session_uuid: session, run_id: a.runId });
     } catch (error) {
       if (passing(error)) {
-        await wait(FRAMES_WAIT_MS, a.signal);
-        continue;
+        if (await asking.goesOn()) continue;
+        yield lost(error);
+        return;
       }
+      asking.answered();
       const code = codeOf(error);
       // The host does not know this run, its session alive: it never left the page that sent it.
       if (code === "not_found") {
@@ -508,6 +576,7 @@ export async function* replay(a: {
       yield { type: "failed", error: failureOf(error)!, unread: true };
       return;
     }
+    asking.answered();
     // A turn still waiting for its stream: asked again until it has one.
     if (!status.stream_id && !a.streamId && (status.status === "queued" || status.status === "running")) {
       await wait(FRAMES_EVERY_MS, a.signal);
@@ -548,8 +617,9 @@ export async function* replay(a: {
       page = await host.agent.frames({ stream_id: streamId, after_seq: seq, limit: FRAMES_PAGE });
     } catch (error) {
       if (passing(error)) {
-        await wait(FRAMES_WAIT_MS, a.signal);
-        continue;
+        if (await asking.goesOn()) continue;
+        yield lost(error);
+        return;
       }
       // The frames are gone, or were never kept.
       if (status.status === "failed") {
@@ -560,6 +630,7 @@ export async function* replay(a: {
       yield* fromHistory(host, session, given === null ? a.after : reading.text.slice(0, given), a.signal);
       return;
     }
+    asking.answered();
     for (const frame of page.frames) {
       seq = Math.max(seq, frame.seq);
       const said = reading.take(frame.payload);
@@ -587,8 +658,10 @@ function textOfMessage(message: HistoryMessage): string {
 }
 
 /** The reply as the session's history keeps it, after what was given; a window closed when the
- *  history has nothing more of it. */
+ *  history has nothing more of it. Asked for as many times as anything else of a reading: what led here
+ *  was an answer. */
 async function* fromHistory(host: AnnaHost, session: string, after: string, signal: AbortSignal): AsyncGenerator<ModelEvent> {
+  const asking = patience(signal);
   for (;;) {
     if (signal.aborted) return;
     let messages: HistoryMessage[];
@@ -596,8 +669,9 @@ async function* fromHistory(host: AnnaHost, session: string, after: string, sign
       messages = (await host.agent.history({ app_session_uuid: session, limit: HISTORY_LIMIT })).messages;
     } catch (error) {
       if (passing(error)) {
-        await wait(FRAMES_WAIT_MS, signal);
-        continue;
+        if (await asking.goesOn()) continue;
+        yield { type: "failed", error: failed("model_connection_lost", error), unread: true };
+        return;
       }
       yield { type: "failed", error: failed("window_closed", error) };
       return;
@@ -698,8 +772,7 @@ export async function closeSession(session: string): Promise<void> {
 
 function requestOf(a: PlainCall): LlmRequest {
   return {
-    systemPrompt: a.system, messages: a.messages, modelPreferences: hint(a.model), thinking: THINKING_OFF,
-    ...(typeof a.maxTokens === "number" ? { maxTokens: a.maxTokens } : {}),
+    systemPrompt: a.system, messages: a.messages, modelPreferences: hint(a.model), thinking: THINKING_OFF, maxTokens: a.maxTokens,
   };
 }
 
@@ -707,7 +780,7 @@ function requestOf(a: PlainCall): LlmRequest {
 export const amount = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null);
 
 const usageOf = ({ usage, _meta }: { usage?: LlmUsage; _meta?: LlmMeta }): Usage => ({
-  input: count(usage?.inputTokens), output: count(usage?.outputTokens), reasoning: count(usage?.reasoningTokens),
+  input: count(usage?.inputTokens), output: count(usage?.outputTokens), reasoning: thoughtOf(usage?.reasoningTokens), cached: null,
   credits: amount(_meta?.quotaConsumed),
   said: isRecord(usage) || isRecord(_meta) ? { ...usage, ...(_meta ? { _meta } : {}) } : null,
 });
@@ -716,9 +789,10 @@ const usageOf = ({ usage, _meta }: { usage?: LlmUsage; _meta?: LlmMeta }): Usage
  *  read back, and is the connection to the model lost. */
 export async function complete(a: PlainCall): Promise<{ text: string; stop: string | null; usage: Usage; model: string | null }> {
   const host = await connect();
+  const read = leaves(a.model, a, "plain");
   try {
-    const asked = typeof a.maxTokens === "number" ? { ...a, maxTokens: Math.min(a.maxTokens, COMPLETE_MAX) } : a;
-    const answer = await host.llm.complete(requestOf(asked), a.mark);
+    const answer = await host.llm.complete(requestOf({ ...a, maxTokens: Math.min(a.maxTokens, COMPLETE_MAX) }), a.mark);
+    read({ counted: usageOf(answer).input, by: answer.model });
     return {
       text: wellFormed(typeof answer.content?.text === "string" ? answer.content.text : ""),
       stop: stopOf(answer.stopReason), usage: usageOf(answer),
@@ -735,6 +809,10 @@ export async function complete(a: PlainCall): Promise<{ text: string; stop: stri
  *  phone locked may say nothing more, not even its end, and a plain call cannot be read back. Stopped
  *  (`signal`), it ends there and then, whatever it was waiting for. */
 export async function* stream(a: PlainCall, signal: AbortSignal): AsyncGenerator<ModelEvent> {
+  yield* noted(leaves(a.model, a, "plain"), streamed(a, signal));
+}
+
+async function* streamed(a: PlainCall, signal: AbortSignal): AsyncGenerator<ModelEvent> {
   const host = await connect();
   if (signal.aborted) return;
   const whole = new WholeCharacters();

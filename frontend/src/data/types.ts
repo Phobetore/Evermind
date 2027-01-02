@@ -146,6 +146,8 @@ export interface ExtractResult {
   facts_corrected?: Memory[];
   summary: string | null;
   memories: Memory[];
+  /** There was nothing to read, and the automatic memory, which had stopped, goes on again. */
+  restarted?: true;
 }
 
 export interface ConsolidateResult {

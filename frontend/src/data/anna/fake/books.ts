@@ -9,7 +9,8 @@
  *        one left running, of a page closed since, whose beginning was on its way as a clear took its end, which
  *        another page had written: it lands only then, when a phone slept in between; and the copy left running
  *        that its own page put down as it woke, after another took its call over and named it taken, when a clear
- *        that had not seen that copy took the key naming it so;
+ *        that had not seen that copy took the key naming it so; and the one of a call the host never had, put down
+ *        as its page woke and closed at once, when another that took its turn over had been told so, and found no line;
  *      - one of a page whose link takes more than five seconds for each call of the storage: it creates no key;
  *      - one whose page closed before a write that held its line, or its end, landed, when nobody else can write
  *        it: a pass, a pen or a card; a turn's whose root named it no more, as the page that led it last had let it
@@ -155,7 +156,7 @@ const covers = ({ all, part }: Cleared, { started_at, day }: Line): boolean =>
 const takesItsDay = ({ since, all, part }: Cleared, { day }: Line): boolean => since !== undefined && (all === since || (part !== undefined && part.at === since && day < part.before));
 
 /** Why a call has no line, or one that is not ended: what it is not held to have. */
-type Excuse = "cleared" | "its mark taken by a clear" | "left to a clear" | "too slow a link" | "its page closed" | "its page closed once its root let it go" | "its page closed and its conversation went";
+type Excuse = "cleared" | "its mark taken by a clear" | "left to a clear" | "its page woke once it was known never to be had, and closed" | "too slow a link" | "its page closed" | "its page closed once its root let it go" | "its page closed and its conversation went";
 /** What a call lacks, and why. */
 export type Lacks = `no line: ${Excuse}` | `left running: ${Excuse}` | "a line and perhaps no call";
 /** Why the total a window holds is not the one read fresh. */
@@ -722,7 +723,14 @@ export class Books {
     // before her does, who hears that the root went, unless she had read that it was taken from her.
     const led = turn ? (went && !turn.lost.has(turn.told) ? turn.told : turn.led) : call.by;
     const owing = [...new Set([led, ...call.saidOver.keys()])].filter((writer) => !owesNone(writer));
-    if (!owing.length) return call.ends.some((end) => owesNone(end.by) && covered(end)) ? "left to a clear" : null;
+    if (!owing.length) {
+      if (call.ends.some((end) => owesNone(end.by) && covered(end))) return "left to a clear";
+      const { by, host, landed, ends } = call;
+      // The one that sent it after all, once another had been told that it never was, is the only one to know of it.
+      if (nowhere && by.slow) return "too slow a link";
+      return host !== "had" && by.dead && landed !== null && ends.every((end) => end.by !== by && end.how.begun === true && end.over < landed)
+        ? "its page woke once it was known never to be had, and closed" : null;
+    }
     const tooSlow = ({ slow }: Writer) => nowhere && slow;
     if (!owing.every((writer) => tooSlow(writer) || (writer.dead && !["late", "over", undefined].includes(call.closed.get(writer))))) return null;
     if (owing.some(tooSlow)) return "too slow a link";

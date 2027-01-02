@@ -1,6 +1,6 @@
 import { I18nProvider } from "@/i18n/I18nProvider";
-import type { Character, Conversation } from "@/types";
-import { createElement } from "react";
+import type { Character, Conversation, EnergyAhead } from "@/types";
+import { createElement, type ComponentProps } from "react";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { expect, test } from "vitest";
@@ -14,7 +14,7 @@ const backdrop: ConversationBackdrop = {
   setStrength: () => {}, failed: null, forget: () => {}, choose: async () => null,
 };
 
-function opened(fields: Partial<Conversation>) {
+function opened(fields: Partial<Conversation>, props: Partial<ComponentProps<typeof ChatSidePanel>> = {}) {
   const conversation = {
     id: "v1", character_id: "c1", persona_id: null, model_id: null, model_lost: null, title: "", summary: "",
     character, ...fields,
@@ -23,7 +23,7 @@ function opened(fields: Partial<Conversation>) {
     initialLocale: "en",
     children: createElement(ChatSidePanel, {
       conversation, backdrop, persona: null, onClose: () => {}, onConversationChange: () => {},
-      onOpenDisplay: () => {}, onShowCard: () => {},
+      onOpenDisplay: () => {}, onShowCard: () => {}, ...props,
     }),
   })));
 }
@@ -97,4 +97,41 @@ test("a failed Condense is named as one, a failed pass is not, and a Condense un
 test("Condense says it merges the facts of older messages", () => {
   const html = opened({});
   expect(html).toContain('title="Merge the redundant facts of older messages"');
+});
+
+// What is asked of the memory by hand takes the person's Energy in the browser edition, which says how much.
+const ahead = (remember: number | null, condense: number | null): EnergyAhead => {
+  const energy = (likely: number | null) => (likely === null ? null : { likely, most: likely * 2 });
+  return { reply: energy(0.13)!, pen: energy(0.14)!, typing: { price: 0, ratio: 1, room: 0, story: 0 }, memory: null, remember: energy(remember), condense: energy(condense) };
+};
+/** The sentences of what something takes, in the order they are drawn. */
+const costs = (html: string) => [...html.matchAll(/<p[^>]*data-cost[^>]*>(.*?)<\/p>/gs)].map((found) => found[1].replace(/<!-- -->/g, ""));
+
+test("the panel says what Remember and Condense take, nothing for the one that would ask nothing, and waits until it can", () => {
+  expect(costs(opened({}, { energy: ahead(0.175, 0.15) }))).toEqual(["Estimated cost: Remember 0.18 · Condense 0.15\u00a0Energy"]);
+  expect(costs(opened({}, { energy: ahead(0.175, null) }))).toEqual(["Estimated cost: Remember 0.18 · Condense 0\u00a0Energy"]);
+  const waiting = opened({}, { energy: null, counting: true });
+  expect(costs(waiting)).toEqual(["Estimated cost: working it out…"]);
+  for (const words of ["Remember", "Condense"]) expect(button(waiting, words)).toEqual({ disabled: true, spinning: false });
+});
+
+test("worked out again, the panel says so in the room of what it last said, of each button", () => {
+  const html = opened({ memory_error: { error: "words", kind: "model_error" } }, { energy: null, energyBefore: ahead(0.175, 0.15), counting: true });
+  expect(costs(html).map((said) => said.replace(/<[^>]*>/g, ""))).toEqual(["Estimated cost: working it out…", "Estimated cost: working it out…"]);
+  expect([...html.matchAll(/data-room="([^"]*)"/g)].map(([, words]) => words))
+    .toEqual(["Estimated cost: Remember 0.18 · Condense 0.15\u00a0Energy", "Estimated cost: 0.18\u00a0Energy"]);
+  for (const words of ["Remember", "Condense", "Try again"]) expect(button(html, words)).toEqual({ disabled: true, spinning: false });
+});
+
+test("what failed by itself is offered again with what it takes beside it, as the facts may stand between it and the rest", () => {
+  const html = opened({ memory_error: { error: "words", kind: "model_error" } }, { energy: ahead(0.175, 0.15) });
+  expect(costs(html)[1]).toBe("Estimated cost: 0.18\u00a0Energy");
+  const condense = opened({ memory_error: { error: "words", kind: "model_error", operation: "consolidate" } }, { energy: ahead(0.175, 0.15) });
+  expect(costs(condense)[1]).toBe("Estimated cost: 0.15\u00a0Energy");
+});
+
+test("an edition that says nothing of Energy draws none of it", () => {
+  const html = opened({ memory_error: { error: "words", kind: "model_error" } });
+  expect(costs(html)).toEqual([]);
+  expect(html).not.toContain("Energy");
 });

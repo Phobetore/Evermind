@@ -1,4 +1,34 @@
 {
+  "anna": {
+    "energy": "{amount}\u00a0Energy",
+    "cost": {
+      "ahead": "Coût estimé\u00a0: réponse {reply} · plume {pen}\u00a0Energy",
+      "aheadMemory": "Coût estimé\u00a0: réponse et mémoire {reply} · plume {pen}\u00a0Energy",
+      "counting": "Coût estimé\u00a0: calcul en cours…",
+      "one": "Coût estimé\u00a0: {amount}",
+      "panel": "Coût estimé\u00a0: Mémoriser {remember} · Condenser {condense}\u00a0Energy"
+    },
+    "memory": {
+      "running": "Mise à jour de la mémoire\u00a0: environ {amount}…",
+      "done": "Mémoire mise à jour\u00a0: {amount}",
+      "unkept": "La mise à jour de la mémoire n'a rien donné, mais a pris {amount}.",
+      "paused": "La mémoire automatique s'est arrêtée après trois échecs de suite, pour ne pas dépenser votre Energy pour rien. Appuyez sur Réessayer pour la relancer.",
+      "restarted": "La mémoire automatique est relancée. Il n'y avait rien de nouveau à lire.",
+      "heavy": "Cette mise à jour de la mémoire demande plus de 20\u00a0Energy\u00a0: elle attend votre accord. Appuyez sur Réessayer pour la lancer."
+    },
+    "heavy": {
+      "question": "Utiliser environ {amount}\u00a0?",
+      "left": "Il vous reste {left}.",
+      "unknown": "L'Energy que cela prendra n'a pas pu être calculée. Continuer\u202f?",
+      "go": "Continuer"
+    },
+    "short": "Il vous reste {left}\u00a0: trop peu pour une réponse (jusqu'à {amount}).",
+    "lighter": "Une façon de jouer plus légère",
+    "thinksTooLong": "Le modèle a passé à réfléchir toute la place qu'Evermind peut lui laisser, et n'a rien écrit. Un nouvel essai prendrait autant d'Energy pour le même résultat\u00a0: choisissez une façon de jouer plus légère, ou passez à la suite de l'histoire.",
+    "noneListed": "Anna ne propose en ce moment aucun modèle qu'Evermind puisse employer sans trop prendre de votre Energy. Rien n'a été envoyé\u202f; réessayez plus tard.",
+    "penWriting": "Le modèle écrit votre réplique… {seconds} s",
+    "slow": "Anna met du temps à répondre…"
+  },
   "common": {
     "save": "Enregistrer",
     "cancel": "Annuler",
@@ -129,7 +159,8 @@
     "autoMemoryHint": {
       "before": "Le modèle extrait automatiquement les",
       "emphasis": "faits établis",
-      "after": "et met à jour le résumé environ toutes les 6 réponses. Les faits restent visibles et modifiables dans le panneau de chaque conversation."
+      "after": "et met à jour le résumé environ toutes les 6 réponses. Les faits restent visibles et modifiables dans le panneau de chaque conversation.",
+      "after@anna": "et met à jour le résumé environ toutes les 6 réponses. Chaque mise à jour demande environ {amount}, annoncés sous la boîte de saisie avant la réponse qui la déclenche. Les faits restent visibles et modifiables dans le panneau de chaque conversation."
     },
     "globalInstructionsTitle": "Consignes générales de roleplay",
     "globalInstructionsHint": {
@@ -911,7 +942,7 @@
     "windowClosedMemory": "La fenêtre qui mettait la mémoire à jour a été fermée avant la fin. Rien n'a été gardé\u202f; réessayez.",
     "storyIncomplete": "Une partie de cette histoire n'a pas pu être lue. La mémoire attend de pouvoir la relire\u202f; rien n'a été modifié.",
     "modelError@anna": "Le modèle n'a pas pu écrire cette réponse. Réessayez dans un instant.",
-    "modelNoCredit@anna": "Vous n'avez plus assez d'Energy pour cette réponse. Rien d'autre n'est perdu : réessayez quand vous en aurez davantage.",
+    "modelNoCredit@anna": "Vous n'avez plus assez d'Energy pour cela. Rien n'est perdu\u00a0: Anna renouvelle votre Energy régulièrement, et vous pourrez alors réessayer.",
     "modelRateLimited@anna": "Les modèles d'Anna sont trop sollicités en ce moment. Réessayez dans un instant.",
     "modelNetworkError@anna": "Le modèle a mis trop de temps à répondre, ou le lien avec lui a été coupé. Réessayez.",
     "modelOnlyThought@anna": "Le modèle a passé toute sa réponse à réfléchir et n'a rien écrit. Réessayez.",
@@ -1382,7 +1413,6 @@
     "freeCalls@anna": "et {count:grouped} appels à des modèles gratuits",
     "freeCalls_one": "et 1 appel à une IA gratuite",
     "freeCalls_one@anna": "et 1 appel à un modèle gratuit",
-    "energy": "{amount}\u00a0Energy",
     "money": {
       "withUnpriced": "{money} + {count:grouped} appels sans prix",
       "withUnpriced@anna": "{money} + {count:grouped} appels à prix inconnu",
@@ -1512,9 +1542,9 @@
       "light@anna": "Réponses courtes, relit les 16 derniers messages, rappels réduits à l'essentiel. Rapide et économe.",
       "balanced": "Réponses de 1 à 3 paragraphes, relit les 24 derniers messages. Le réglage d'origine d'Evermind, chiffre pour chiffre.",
       "immersive": "Longues réponses, relit les 60 derniers messages, davantage de rappels. Pour les IA qui lisent beaucoup à la fois.",
-      "immersive@anna": "Longues réponses, davantage de rappels. Relit les 60 derniers messages, autant que l'IA peut en lire à la fois.",
+      "immersive@anna": "Longues réponses, davantage de rappels. Relit les 60 derniers messages, une trentaine de pages au plus, pour ménager votre Energy.",
       "maximum": "Relit toute l'histoire, autant que l'IA peut en lire à la fois. Longues réponses, rappels riches. Le plus fidèle, et le plus cher sur une IA payante.",
-      "maximum@anna": "Relit toute l'histoire, autant que l'IA peut en lire à la fois. Longues réponses, rappels riches. Le plus fidèle, et celui qui consomme le plus d'Energy."
+      "maximum@anna": "Relit toute l'histoire, une trentaine de pages au plus, pour ménager votre Energy. Longues réponses, rappels riches. Le plus fidèle, et celui qui consomme le plus d'Energy."
     },
     "defaultTag": "Par défaut",
     "modified": "Modifiée",
@@ -1528,7 +1558,7 @@
       "reading": "les {count:grouped} derniers messages",
       "reading_one": "le dernier message",
       "readingAll": "toute l'histoire",
-      "readingAll@anna": "toute l'histoire (autant que l'IA peut en lire à la fois)",
+      "readingAll@anna": "toute l'histoire (une trentaine de pages au plus)",
       "reminders": {
         "essential": "rappels réduits à l'essentiel",
         "normal": "rappels normaux",
@@ -1620,7 +1650,7 @@
       "askedOnly": "Relit jusqu'à {count:grouped} messages.",
       "askedOnly_one": "Relit jusqu'à {count:grouped} message.",
       "askedAll": "Relit toute l'histoire.",
-      "askedAll@anna": "Relit toute l'histoire, autant que l'IA peut en lire à la fois."
+      "askedAll@anna": "Relit toute l'histoire, une trentaine de pages au plus."
     },
     "chip": {
       "aria": "Façon de jouer\u00a0: {label}. Changer.",

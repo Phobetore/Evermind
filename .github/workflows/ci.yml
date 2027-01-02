@@ -223,12 +223,16 @@ jobs:
         run: test "${{ needs.e2e.result }}" = "success"
 
   # The browser edition in a real browser, against a fake of the platform's SDK that keeps its
-  # store in the page: no server, no model. One part: the suite takes well under a minute. Not among the
-  # checks that guard main unless the owner makes it one.
+  # store in the page: no server, no model.
   e2e-anna:
-    name: Anna edition
+    name: Anna edition (${{ matrix.part }}/2)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # As above: a part takes about ten minutes.
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -243,16 +247,19 @@ jobs:
         run: npm ci
 
       # The package as the platform takes it, checked by our own rules only: no account, no
-      # secret, and none of the platform's tools, which are run by hand before a push.
+      # secret, and none of the platform's tools, which are run by hand before a push. Once.
       - name: Build the edition
+        if: matrix.part == 1
         working-directory: frontend
         run: npm run build:anna
 
       - name: Package tests
+        if: matrix.part == 1
         working-directory: integrations/anna
         run: node --test
 
       - name: Check the package
+        if: matrix.part == 1
         working-directory: integrations/anna
         run: npm run check
 
@@ -262,14 +269,25 @@ jobs:
 
       - name: Run
         working-directory: frontend
-        run: npm run test:e2e:anna
+        run: npm run test:e2e:anna -- --shard=${{ matrix.part }}/2
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: playwright-trace-anna
+          name: playwright-trace-anna-${{ matrix.part }}
           path: frontend/test-results/
           retention-days: 7
+
+  # The one check of that name that the rule guarding main asks for, as "End to end" above.
+  e2e-anna-whole:
+    name: Anna edition
+    if: always()
+    needs: e2e-anna
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every part passed
+        run: test "${{ needs.e2e-anna.result }}" = "success"
 
   # The image was only ever built when cutting a release, so a broken COPY or a
   # stale base image stayed invisible behind a green CI until publishing failed.

@@ -4,7 +4,7 @@ import { penned, penStart } from "@/lib/pen";
 import { FakeHost, FakeStore, type Call } from "./fake/store";
 import type { Script } from "./fake/model";
 import { openWindow } from "./fake/window";
-import { DEFAULT_MODEL, hostReply } from "./model";
+import { DEFAULT_MODEL, HOST_WINDOW, hostReply } from "./model";
 
 // The pen goes on from what is typed, has a room of its own, and stops as a reply does: one that
 // starts repeating itself is closed at once, and the box is given what came before the repeat,
@@ -14,6 +14,8 @@ const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
 /** The room the server sends its pen, at most. */
 const PEN_ROOM = 500;
+/** What a way's room of 1,024 becomes for a model known to reason whose thinking was never measured. */
+const ROOM_TO_THINK = 1024 + 3072;
 const START = "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* "
   + "Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, "
   + "pas encore. Asseyez-vous d'abord.";
@@ -138,7 +140,7 @@ describe("the pen's room", () => {
     s.store.model.queue("stream", whole("*Je souris.*"));
     await s.press();
     const inputs = await settled(readInputs(s.id));
-    const { connection } = hostReply(1024);
+    const { connection } = hostReply(1024, null, { window: HOST_WINDOW, output: null });
     const read = (max_tokens: number) => buildImpersonatePayload({
       character: inputs.character, persona: inputs.persona, conversation: inputs.conversation, messages: inputs.messages,
       connection: { ...connection, max_tokens }, history_limit: 0,
@@ -156,12 +158,12 @@ describe("the pen's room", () => {
     expect(s.asked().maxTokens).toBe(200);
   });
 
-  test("a pen whose way sends no ceiling is sent none", async () => {
+  test("a pen whose way leaves the reply's room to the model is sent its own", async () => {
     const s = await scene();
     await room(s, null);
     s.store.model.queue("stream", whole("*Je souris.*"));
     await s.press();
-    expect(s.asked()).not.toHaveProperty("maxTokens");
+    expect(s.asked().maxTokens).toBe(PEN_ROOM);
   });
 });
 
@@ -179,45 +181,14 @@ describe("a pen refused for its price", () => {
     return { asked, scripts };
   };
 
-  test.each([["at its start", -1], ["in its stream", 0]])("of a model known to reason is asked once more in a reply's room and that of its thinking: refused %s", async (_, after) => {
+  test.each([["at its start", -1], ["in its stream", 0]])("of a model known to reason was asked in a reply's room and that of its thinking, and is asked no more: refused %s", async (_, after) => {
     const s = await scene();
     await known(s);
     const { asked, scripts } = ceilings(s);
-    scripts.push(dear(after), whole("*Je souris.*"), dear(after), dear(after));
+    scripts.push(whole("*Je souris.*"), dear(after), whole("*Encore.*"));
     expect(await s.press()).toEqual({ text: "*Je souris.*" });
-    expect(asked).toEqual([null, 1024 + 3072]);
-    // Refused in that room too: said as it was, and asked no more.
     await expect(s.press()).rejects.toMatchObject({ kind: "model_no_credit" });
-    expect(asked).toEqual([null, 1024 + 3072, null, 1024 + 3072]);
-  });
-
-  test("and asked once more, that only thinks says more Energy is needed when its model was known to reason, else to try again", async () => {
-    const s = await scene();
-    await known(s);
-    const { asked, scripts } = ceilings(s);
-    const thinks = whole("", { stop: "maxTokens", usage: { prompt: 100, completion: 4096, reasoning: 4096 } });
-    scripts.push(dear(-1), thinks);
-    await expect(s.press()).rejects.toMatchObject({ kind: "model_no_credit", status: 502 });
-    expect(asked).toEqual([null, 1024 + 3072]);
-    // Not refused, only thinking: as before.
-    scripts.push(thinks);
-    await expect(s.press()).rejects.toMatchObject({ kind: "model_only_thought" });
-
-    const t = await scene();
-    await room(t, null);
-    const other = ceilings(t);
-    other.scripts.push(dear(-1), thinks);
-    await expect(t.press()).rejects.toMatchObject({ kind: "model_only_thought" });
-    expect(other.asked).toEqual([null, PEN_ROOM]);
-  });
-
-  test("whose way leaves its room to the model is asked once more in the pen's own", async () => {
-    const s = await scene();
-    await room(s, null);
-    const { asked, scripts } = ceilings(s);
-    scripts.push(dear(-1), whole("*Je souris.*"));
-    expect(await s.press()).toEqual({ text: "*Je souris.*" });
-    expect(asked).toEqual([null, PEN_ROOM]);
+    expect(asked).toEqual([ROOM_TO_THINK, ROOM_TO_THINK]);
   });
 
   test("in its own room, or once it had begun, is not asked again", async () => {
@@ -228,7 +199,7 @@ describe("a pen refused for its price", () => {
     expect(asked).toEqual([PEN_ROOM]);
     await known(s);
     await expect(s.press()).rejects.toMatchObject({ kind: "model_no_credit" });
-    expect(asked).toEqual([PEN_ROOM, null]);
+    expect(asked).toEqual([PEN_ROOM, ROOM_TO_THINK]);
   });
 });
 
@@ -249,18 +220,18 @@ describe("what a pen teaches", () => {
     expect(await learned(s.store)).toMatchObject({ reasons: 1 });
     // Sent the pen's room again, it would fail at every press.
     expect(await s.press()).toEqual({ text: "*Je souris.*" });
-    expect(s.asked()).not.toHaveProperty("maxTokens");
+    expect(s.asked().maxTokens).toBe(ROOM_TO_THINK);
   });
 
   // On a server, that room is the AI's own, for the person to raise: here nobody can.
-  test("a pen sent a reply's own ceiling that ends on it empty is sent none at the next press", async () => {
+  test("a pen sent a reply's own ceiling that ends on it empty is given room to think at the next press", async () => {
     const s = await scene();
     await room(s, 200);
     s.store.model.queue("stream", whole("", { stop: "maxTokens" }), whole("*Je souris.*"));
     await expect(s.press()).rejects.toMatchObject({ kind: "model_only_thought" });
     expect(s.asked().maxTokens).toBe(200);
     expect(await s.press()).toEqual({ text: "*Je souris.*" });
-    expect(s.asked()).not.toHaveProperty("maxTokens");
+    expect(s.asked().maxTokens).toBe(200 + 3072);
   });
 
   test.each<[string, string, Script["stop"], string | null]>([

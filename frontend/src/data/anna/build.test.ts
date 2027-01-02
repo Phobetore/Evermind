@@ -40,10 +40,22 @@ test("only host.ts speaks to the platform, only model.ts to its models, and only
   const code = sources().filter((path) => !path.endsWith(".test.ts") && !path.startsWith("data/anna/fake/"));
   const naming = (pattern: RegExp, allowed: string[]) =>
     code.filter((path) => !allowed.includes(path)).filter((path) => pattern.test(read(path)));
-  expect(naming(/\banna\./, ["data/anna/host.ts"])).toEqual([]);
+  // Not in quotes, where it is the name of a sentence this edition alone says (`t("anna.slow")`).
+  const platform = /(?<!")\banna\./;
+  expect(["anna.storage.get(a)", "await anna.llm", "(anna.agent)"].every((call) => platform.test(call))).toBe(true);
+  expect(naming(platform, ["data/anna/host.ts"])).toEqual([]);
   expect(naming(/\b(agent|llm)\./, ["data/anna/host.ts", "data/anna/model.ts", "data/anna/catalog.ts"])).toEqual([]);
   expect(naming(/\bllm\.catalog\b/, ["data/anna/host.ts", "data/anna/catalog.ts"])).toEqual([]);
   expect(read("data/anna/catalog.ts").match(/\b(agent|llm)\.\w+/g)).toEqual(["llm.catalog"]);
+});
+
+// A model gone from the host's list and asked for all the same is served as another, whatever that one takes: which one is
+// asked for is told in one place, where the list is read.
+test("only model.ts, catalog.ts and fallback.ts name our own model", () => {
+  const naming = sources()
+    .filter((path) => path.startsWith("data/anna/") && !path.startsWith("data/anna/fake/") && !path.endsWith(".test.ts"))
+    .filter((path) => /\bDEFAULT_MODEL\b|qwen/i.test(read(path)));
+  expect(naming.sort()).toEqual(["data/anna/catalog.ts", "data/anna/fallback.ts", "data/anna/model.ts"]);
 });
 
 // What one window compares with a date another wrote goes by the server's time, and what a page

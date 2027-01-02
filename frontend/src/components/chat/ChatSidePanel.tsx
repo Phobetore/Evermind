@@ -1,4 +1,5 @@
 import { WITH_ACTION_MS } from "@/components/chat/ChatToast";
+import { InItsRoom } from "@/components/chat/InItsRoom";
 import type { ConversationBackdrop } from "@/components/chat/useConversationBackdrop";
 import { SpentLine } from "@/components/spending/SpentLine";
 import { Avatar } from "@/components/ui/Avatar";
@@ -7,14 +8,15 @@ import { LoadFailure } from "@/components/ui/LoadFailure";
 import { PlainText } from "@/components/ui/PlainText";
 import { data, DataError } from "@/data";
 import { fold, speakingName } from "@/engine";
-import { useT } from "@/i18n/useT";
+import { useI18n } from "@/i18n/I18nProvider";
 import { describeConsolidation, describeExtraction, inListOrder } from "@/lib/consolidation";
 import { backdropOf, useDisplay } from "@/lib/display";
+import { energyNumber, energyText } from "@/lib/energy";
 import { describeError, describeFailure, isUnanswered } from "@/lib/errors";
 import { nameRead } from "@/lib/persona";
 import { usePlaceholderRoom } from "@/lib/placeholderRoom";
 import { cardText, isolated, smallPortrait } from "@/lib/utils";
-import type { Backdrop, Conversation, Memory, Persona, SpentTotal } from "@/types";
+import type { Backdrop, Conversation, EnergyAhead, Memory, Persona, SpentTotal } from "@/types";
 import { clsx } from "clsx";
 import { BrainCircuit, Image as ImageIcon, Layers, Loader2, Megaphone, Pin, Plus, RotateCcw, SlidersHorizontal, Type, X } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type SetStateAction } from "react";
@@ -42,6 +44,12 @@ export function ChatSidePanel({
   storyCuts = 0,
   spent = null,
   costUnsaid = 0,
+  energy,
+  energyBefore = null,
+  counting = false,
+  agree,
+  changing = (change) => change(),
+  onPromptChange,
   sentFacts = null,
   takeFocus = false,
   onClose,
@@ -70,6 +78,21 @@ export function ChatSidePanel({
   spent?: SpentTotal | null;
   /** Changes at each end of a turn that did not say it: the line is read again. */
   costUnsaid?: number;
+  /** What each action of the conversation takes of the person's Energy; null until it is known, absent from an
+   *  edition that says nothing of it. */
+  energy?: EnergyAhead | null;
+  /** What was last said of it, whose room is kept while it is worked out again. */
+  energyBefore?: EnergyAhead | null;
+  /** That is still being worked out: nothing here asks a model meanwhile. */
+  counting?: boolean;
+  /** Whether the person agrees to what this takes of their Energy, asked before anything is. Absent, nothing is asked. */
+  agree?: (to: "remember" | "condense") => Promise<boolean>;
+  /** Makes a change of what the next actions read, for the page to know that it is on its way: once it is kept it is told by
+   *  `onPromptChange`, or `onConversationChange` for another persona. */
+  changing?: <T>(change: () => Promise<T>) => Promise<T>;
+  /** What the next actions read, or take, was changed here: by the facts, the summary or the directive, or by what was asked
+   *  of the memory, whatever came of it. */
+  onPromptChange?: () => void;
   /** The facts the last reply was sent with, by their ids; null when it does not say. */
   sentFacts?: readonly string[] | null;
   /** Opened by hand: the focus starts on its close button. */
@@ -81,7 +104,7 @@ export function ChatSidePanel({
   /** Closes the panel and opens the card in short, whose header button a screen under 320px hides. */
   onShowCard: () => void;
 }) {
-  const t = useT();
+  const { t, locale } = useI18n();
   const character = conversation.character!;
   // null unless typing: the box shows what the conversation holds. `over` is what it was typed over.
   const [summaryDraft, setSummaryDraft] = useState<{ text: string; over: string } | null>(null);
@@ -100,6 +123,7 @@ export function ChatSidePanel({
   const setMemories = (change: SetStateAction<Memory[]>) => {
     listed.current++;
     setFacts(change);
+    onPromptChange?.();
   };
   const setForgotten = (change: SetStateAction<Memory[]>) => {
     listed.current++;
@@ -217,6 +241,10 @@ export function ChatSidePanel({
   const directiveTitle = useId();
   const summaryTitle = useId();
   const summaryHelp = useId();
+  // The line of what the two buttons take describes them to who cannot see it, after what each does, which its title says
+  // only to a button that nothing else describes.
+  const costId = useId();
+  const described = (does: "extract" | "consolidate") => (energy === undefined ? undefined : `${costId}-${does} ${costId}`);
   // Under very large text a phone's box cuts what it says it is for, and nothing scrolls that.
   const directiveRoom = usePlaceholderRoom(t("chat.panel.directive.placeholder"));
   const summaryRoom = usePlaceholderRoom(t("chat.panel.summary.placeholder"));
@@ -380,6 +408,14 @@ export function ChatSidePanel({
         describeFailure({ kind: failed.kind, message: failed.error, reason: failed.reason, resource: "memory" }, t)
       : null);
 
+  // What each button takes, in words; while it is worked out again, those last said, for the room they took.
+  const said = energy ?? energyBefore;
+  const costs = said && t("anna.cost.panel", {
+    remember: energyNumber(said.remember?.likely ?? 0, locale), condense: energyNumber(said.condense?.likely ?? 0, locale),
+  });
+  // Asking again for what failed: its button may be far under the line of the other two.
+  const again = said && t("anna.cost.one", { amount: energyText((failedCondense ? said.condense : said.remember)?.likely ?? 0, locale, t) });
+
   const fail = (where: Where, text: string | null) =>
     setErrors((prev) => ({ ...prev, [where]: text ?? undefined }));
 
@@ -389,12 +425,13 @@ export function ChatSidePanel({
     fail("directive", null);
     if (value !== (conversation.author_note ?? "")) {
       try {
-        await data.conversations.update(conversation.id, { author_note: value });
+        await changing(() => data.conversations.update(conversation.id, { author_note: value }));
       } catch (e) {
         fail("directive", describeError(e, t));
         return;
       }
       write({ author_note: value });
+      onPromptChange?.();
     }
     setDirectiveDraft(null);
   }
@@ -408,6 +445,7 @@ export function ChatSidePanel({
   }
 
   async function memorizeNow() {
+    if (agree && !(await agree("remember"))) return;
     asking.current = true;
     setElsewhere(null);
     setMemorizing(true);
@@ -424,12 +462,15 @@ export function ChatSidePanel({
       setTimeout(() => setMemoryNote(null), 4000);
     } catch (e) {
       failedMemory(e, t("chat.panel.facts.extractError"), true);
+      // What its model showed of itself counts for the next.
+      onPromptChange?.();
     }
     setMemorizing(false);
     asking.current = false;
   }
 
   async function consolidateMemory() {
+    if (agree && !(await agree("condense"))) return;
     asking.current = true;
     setElsewhere(null);
     setConsolidating(true);
@@ -444,6 +485,7 @@ export function ChatSidePanel({
       setTimeout(() => setMemoryNote(null), 5000);
     } catch (e) {
       failedMemory(e, t("chat.panel.facts.consolidateError"), true);
+      onPromptChange?.();
     }
     setConsolidating(false);
     asking.current = false;
@@ -454,7 +496,7 @@ export function ChatSidePanel({
     if (!content) return;
     fail("memory", null);
     try {
-      const saved = await data.memories.create(conversation.id, { content, is_pinned: true });
+      const saved = await changing(() => data.memories.create(conversation.id, { content, is_pinned: true }));
       // The model's fact of the same words, if it had one, is theirs now. It goes where the server
       // lists it, which may be far up a long list: drawn out there, while the box stays in view for
       // the next, and the line under it offers to go and see it.
@@ -503,7 +545,7 @@ export function ChatSidePanel({
   async function togglePin(memory: Memory) {
     fail("memory", null);
     try {
-      const updated = await data.memories.update(memory.id, { is_pinned: !memory.is_pinned });
+      const updated = await changing(() => data.memories.update(memory.id, { is_pinned: !memory.is_pinned }));
       setMemories((prev) => prev.map((m) => (m.id === memory.id ? updated : m)));
     } catch (e) {
       failedMemory(e);
@@ -513,7 +555,7 @@ export function ChatSidePanel({
   async function removeFact(memory: Memory) {
     fail("memory", null);
     try {
-      await data.memories.remove(memory.id);
+      await changing(() => data.memories.remove(memory.id));
       setMemories((prev) => prev.filter((m) => m.id !== memory.id));
       if (editing?.id === memory.id) setEditing(null);
       // Where the source keeps it, it can be had back: at once, and from the forgotten after.
@@ -534,7 +576,7 @@ export function ChatSidePanel({
     const undone = forgotHere?.forgot.id === memory.id ? forgotHere : null;
     setTold((now) => (now && "forgot" in now && now.forgot.id === memory.id ? null : now));
     try {
-      const back = await data.memories.restore!(memory.id);
+      const back = await changing(() => data.memories.restore!(memory.id));
       // The server tells apart the facts of the same turn and second, which a pass writes several
       // of, by an order the page lacks. Undone where it stood, the fact goes back between the same
       // facts; put back from the forgotten, it goes where the server lists it.
@@ -578,7 +620,7 @@ export function ChatSidePanel({
     if (text === memory.content) return stopEditing();
     fail("memory", null);
     try {
-      const updated = await data.memories.update(memory.id, { content: text });
+      const updated = await changing(() => data.memories.update(memory.id, { content: text }));
       // Another fact that said these words is one with it now: it goes.
       setMemories((prev) => inListOrder(prev
         .filter((m) => m.id === memory.id || m.content !== updated.content)
@@ -602,12 +644,12 @@ export function ChatSidePanel({
     // What the last change did stays true until this one is saved; why it was refused does not.
     setPersonaSaid((said) => (said === "changed" ? said : null));
     try {
-      const saved = await data.conversations.update(conversation.id, { persona_id: personaId }).catch(async (error) => {
+      const saved = await changing(() => data.conversations.update(conversation.id, { persona_id: personaId }).catch(async (error) => {
         // No answer came: the server may have taken the change all the same, and says what it holds.
         const held = isUnanswered(error) ? await data.conversations.withoutMessages(conversation.id).catch(() => null) : null;
         if (held?.persona_id !== personaId) throw error;
         return held;
-      });
+      }));
       write({ persona_id: saved.persona_id });
       setPersonaSaid("changed");
     } catch (e) {
@@ -620,12 +662,13 @@ export function ChatSidePanel({
   async function saveSummary() {
     fail("summary", null);
     try {
-      await data.conversations.update(conversation.id, { summary, summary_was: summaryDraft?.over });
+      await changing(() => data.conversations.update(conversation.id, { summary, summary_was: summaryDraft?.over }));
     } catch (e) {
       fail("summary", describeError(e, t));
       return;
     }
     write({ summary });
+    onPromptChange?.();
     setSummaryDraft(null);
     // An emptied summary keeps nothing of theirs: what stays of their words is said under it.
     setNote(t(summary.trim() ? "chat.panel.summary.saved" : "chat.panel.summary.cleared"));
@@ -942,8 +985,9 @@ export function ChatSidePanel({
             <button
               className="btn btn-ghost !px-2 !py-1 text-xs"
               onClick={consolidateMemory}
-              disabled={condensing || remembering}
+              disabled={condensing || remembering || counting}
               title={t("chat.panel.facts.consolidateTitle")}
+              aria-describedby={described("consolidate")}
             >
               {condensing ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -955,8 +999,9 @@ export function ChatSidePanel({
             <button
               className="btn btn-ghost !px-2 !py-1 text-xs"
               onClick={memorizeNow}
-              disabled={remembering || condensing}
+              disabled={remembering || condensing || counting}
               title={t("chat.panel.facts.extractTitle")}
+              aria-describedby={described("extract")}
             >
               {remembering ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -967,6 +1012,22 @@ export function ChatSidePanel({
             </button>
           </div>
         </div>
+        {/* Nothing to read, or too few facts: the button asks nothing of a model, and takes nothing. */}
+        {energy !== undefined && (
+          <>
+            <span id={`${costId}-extract`} hidden>{t("chat.panel.facts.extractTitle")}</span>
+            <span id={`${costId}-consolidate`} hidden>{t("chat.panel.facts.consolidateTitle")}</span>
+          </>
+        )}
+        {energy !== undefined && (
+          <InItsRoom
+            id={costId}
+            data-cost
+            said={energy && costs ? costs : t("anna.cost.counting")}
+            room={energy ? null : costs}
+            className="mb-2 text-xs leading-snug text-mist [overflow-wrap:anywhere]"
+          />
+        )}
         <p className="mb-2 text-xs leading-relaxed text-mist-dim">
           {t("chat.panel.facts.description")}
         </p>
@@ -1271,14 +1332,26 @@ export function ChatSidePanel({
         {memoryError && <p className="mt-1.5 break-words text-xs text-blood">{memoryError}</p>}
         {/* What failed on its own is offered again here, where it is told, not only by Remember above. */}
         {!errors.memory && failed && (
-          <button
-            className="btn btn-ghost mt-1.5 !px-2 !py-1 text-xs"
-            onClick={failedCondense ? consolidateMemory : memorizeNow}
-            disabled={remembering || condensing}
-          >
-            {(failedCondense ? condensing : remembering) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5" />}
-            {t("memoryMark.retry")}
-          </button>
+          <>
+            {energy !== undefined && again && (
+              <InItsRoom
+                id={`${costId}-again`}
+                data-cost
+                said={energy ? again : t("anna.cost.counting")}
+                room={energy ? null : again}
+                className="mt-1.5 text-xs leading-snug text-mist [overflow-wrap:anywhere]"
+              />
+            )}
+            <button
+              className="btn btn-ghost mt-1.5 max-w-full whitespace-normal !px-2 !py-1 text-xs"
+              onClick={failedCondense ? consolidateMemory : memorizeNow}
+              disabled={remembering || condensing || counting}
+              aria-describedby={again ? `${costId}-again` : undefined}
+            >
+              {(failedCondense ? condensing : remembering) ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5 shrink-0" />}
+              {t("memoryMark.retry")}
+            </button>
+          </>
         )}
         {memoryNote && <p className="mt-1.5 break-words text-xs text-moss">{memoryNote}</p>}
         {/* Under the memory, whose passes are part of it. Never "free" nor "$0": absent then. */}

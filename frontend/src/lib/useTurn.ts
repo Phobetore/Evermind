@@ -54,7 +54,12 @@ export function stillRefused(refusal: unknown, { running, inBox, onItsWay }: { r
   return inBox ? (onItsWay ? NOT_ARRIVED : NOT_SENT) : null;
 }
 /** From when the wait for a first word counts its seconds: a moment is no wait. */
-const COUNTED_FROM_MS = 3_000;
+export const COUNTED_FROM_MS = 3_000;
+
+/** Whether what a reply's wait shows is there from the press of what asks for it, rather than from when the source has
+ *  taken it. In the browser edition, whose storage can take seconds to; a server answers in a moment. Never for a
+ *  message sent, which takes as long and shows it on its own button. */
+export const shownAtPress = (edition: typeof data.edition, mode: TurnRequest["mode"]): boolean => edition !== "http" && mode !== "send";
 
 /** What the reply's place says while no word has come: whether the model reasons, and for how long. */
 export function waitingLine(thinking: boolean, waitedMs: number, name: string, t: Translate): string {
@@ -203,6 +208,10 @@ export function useTurn(
   // Whether the model has begun to reason, and when the turn began by this page's clock.
   const [thinking, setThinking] = useState(false);
   const [since, setSince] = useState<number | null>(null);
+  // When a reply whose wait is shown from the press was asked for, until the source has taken it or refused it.
+  // `pressed`: the same until the turn has ended, whose wait is counted from there.
+  const [preparing, setPreparing] = useState<number | null>(null);
+  const pressed = useRef<number | null>(null);
   // A stop asked from this page, until the turn it was asked of has ended: the server answers a stop
   // once what arrived is saved, and the turn can still be saving after that answer.
   const [stopping, setStopping] = useState(false);
@@ -274,6 +283,7 @@ export function useTurn(
             setStopping(false);
             setThinking(false);
             setSince(null);
+            pressed.current = null;
             text.set("");
             // How the turn this page asked for ended, while the server keeps it: a newer turn ends that.
             if (saidHere(state.outcome, asked.delete(id))) setOutcome(state.outcome);
@@ -296,7 +306,7 @@ export function useTurn(
           setWriting(state.message_id);
           setThinking(state.thinking === true);
           // The server's count, for a page that joins the turn; one that says none leaves this page's.
-          if (state.seconds !== undefined) setSince(Date.now() - state.seconds * 1000);
+          if (state.seconds !== undefined) setSince(Math.min(Date.now() - state.seconds * 1000, pressed.current ?? Infinity));
           else setSince((began) => began ?? Date.now());
           let ended = false;
           // A stream that breaks is no failure: whether the server can be reached is asked next.
@@ -333,7 +343,7 @@ export function useTurn(
       shown.current.writing = "";
       setWriting("");
       setThinking(false);
-      setSince(Date.now());
+      setSince(pressed.current ?? Date.now());
     }
     void watch();
   }, [id, watch]);
@@ -353,6 +363,8 @@ export function useTurn(
 
   useEffect(() => {
     const hear = (answer: Answer) => {
+      if (answer.request.mode !== "send") setPreparing(null);
+      if (!("message" in answer)) pressed.current = null;
       if ("message" in answer) {
         setRefused(null);
         if (answer.message) adding.current(answer.message);
@@ -407,6 +419,10 @@ export function useTurn(
   const ask = useCallback((request: Omit<TurnRequest, "conversation_id">) => {
     setRefused(null);
     setOutcome(null);
+    if (shownAtPress(data.edition, request.mode)) {
+      pressed.current = Date.now();
+      setPreparing(pressed.current);
+    }
     return askFor(id, { conversation_id: id, ...request });
   }, [id]);
 
@@ -436,5 +452,5 @@ export function useTurn(
   /** The person types: that another reply is being written was said of the message before. */
   const typed = useCallback(() => setRefused((refusal: unknown) => (saysRunning(refusal) ? null : refusal)), []);
 
-  return { writing, text, thinking, since, lost, outcome, refused, ask, stop, stopping, forget, typed };
+  return { writing, preparing, text, thinking, since, lost, outcome, refused, ask, stop, stopping, forget, typed };
 }

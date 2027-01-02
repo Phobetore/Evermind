@@ -20,7 +20,7 @@ let first: number | null = null;
 let played = 0;
 /** Seeds left unplayed because the twenty minutes ran out. */
 let cut = 0;
-const seen = { owed: 0, inside: 0, runs: 0, takeovers: 0, passes: 0, repeated: 0, echoed: 0, named: 0, acted: 0, echoesShown: 0, capped: 0, spent: 0 };
+const seen = { owed: 0, inside: 0, runs: 0, takeovers: 0, passes: 0, repeated: 0, echoed: 0, named: 0, acted: 0, echoesShown: 0, dear: 0, thought: 0, noMore: 0, standIn: 0, stopped: 0, lost: 0, foreseen: 0, reread: 0 };
 /** What the calls left in Spending, and in how many seeds. */
 const COUNTED = ["calls", "lines", "doubles", "clears", "cleared", "full", "condensed", "held", "withCalls", "added", "reported", "energy", "said", "saidLate", "unsaid"] as const;
 const spending = { doubleSeeds: 0, ...(Object.fromEntries(COUNTED.map((key) => [key, 0])) as Record<(typeof COUNTED)[number], number>) };
@@ -42,8 +42,10 @@ afterAll(() => {
   process.stdout.write(`storm: ${seen.repeated} versions kept of a reply stopped for repeating itself, `
     + `${seen.echoed} of more of a reply that first said it again, ${seen.echoesShown} shown to another window as they said it; `
     + `${seen.named} that began with the character's name, ${seen.acted} of more of a reply that went on with its action\n`);
-  process.stdout.write(`storm: ${seen.capped} replies refused for their price in the stream and asked once more under a ceiling, `
-    + `${seen.spent} told that more Energy is needed\n`);
+  process.stdout.write(`storm: ${seen.dear} replies refused for their price in the stream and asked no more, ${seen.thought} told that they only thought, ${seen.noMore} that another try would not help; `
+    + `${seen.standIn} asked of the model that stands in for one gone from the list; ${seen.stopped} that set off no pass of a memory that had stopped; `
+    + `${seen.lost} passes lost with their page, and counted\n`);
+  process.stdout.write(`storm: ${seen.foreseen} replies judged by what they were said to take, ${seen.reread} of them read again in part\n`);
   process.stdout.write(`storm: ${spending.calls} calls to a model, ${spending.lines} with a line in Spending as the storm settled, for ${spending.energy.toFixed(1)} Energy, `
     + `${spending.cleared} cleared by ${spending.clears} clears, ${spending.full} writes refused by a full storage, ${spending.condensed} condensations, `
     + `${spending.doubles} ended twice at once (${spending.doubleSeeds} seeds); let through: ${told(excused)}\n`);
@@ -80,8 +82,14 @@ it.for(seeds)("the storm of seed %i keeps every invariant", { timeout: 120_000 }
     seen.takeovers += checked.takeovers;
     seen.passes += checked.passes;
     seen.repeated += checked.repeated;
-    seen.capped += checked.capped;
-    seen.spent += checked.spent;
+    seen.dear += checked.dear;
+    seen.thought += checked.thought;
+    seen.noMore += checked.noMore;
+    seen.standIn += checked.standIn;
+    seen.stopped += checked.stopped;
+    seen.lost += checked.lost;
+    seen.foreseen += checked.foreseen;
+    seen.reread += checked.reread;
     seen.echoed += checked.echoed;
     seen.named += checked.named;
     seen.acted += checked.acted;
@@ -104,7 +112,7 @@ it("every seed asked for was played", () => {
 
 // A rule that no seed could break would be held by nothing. Asked of as many as the ordinary suite plays: a
 // seed or two played alone rarely land a pass inside a cut.
-it.skipIf(SEEDS < ENOUGH)("some seed lands a pass of the memory inside a cut, takes a reply over, pays a pass, stops a reply for its repeat, joins more of a reply that said it again, shows one to another window, takes a name off the head of one, goes on with the action one stopped inside, asks one refused for its price once more, says more Energy is needed when it only thought, clears Spending, condenses a memory, and holds what a conversation has cost, with a call added at an amount the host said, and has a turn, and one stopped, at what the host said it took", () => {
+it.skipIf(SEEDS < ENOUGH)("some seed lands a pass of the memory inside a cut, takes a reply over, pays a pass, stops a reply for its repeat, joins more of a reply that said it again, shows one to another window, takes a name off the head of one, goes on with the action one stopped inside, is refused one for its price, says of one that it only thought, and of another that no more room is to be had, asks the model that stands in for one gone from the list, leaves a memory that failed too often stopped, counts a pass lost with its page, judges a reply by what it was said to take, one that read again what its model had just read among them, clears Spending, condenses a memory, and holds what a conversation has cost, with a call added at an amount the host said, and has a turn, and one stopped, at what the host said it took", () => {
   if (played < SEEDS) return;
   expect(seen.inside).toBeGreaterThan(0);
   expect(seen.takeovers).toBeGreaterThan(0);
@@ -114,8 +122,14 @@ it.skipIf(SEEDS < ENOUGH)("some seed lands a pass of the memory inside a cut, ta
   expect(seen.named).toBeGreaterThan(0);
   expect(seen.acted).toBeGreaterThan(0);
   expect(seen.echoesShown).toBeGreaterThan(0);
-  expect(seen.capped).toBeGreaterThan(0);
-  expect(seen.spent).toBeGreaterThan(0);
+  expect(seen.dear).toBeGreaterThan(0);
+  expect(seen.thought).toBeGreaterThan(0);
+  expect(seen.noMore).toBeGreaterThan(0);
+  expect(seen.standIn).toBeGreaterThan(0);
+  expect(seen.stopped).toBeGreaterThan(0);
+  expect(seen.lost).toBeGreaterThan(0);
+  expect(seen.foreseen).toBeGreaterThan(0);
+  expect(seen.reread).toBeGreaterThan(0);
   expect(spending.energy).toBeGreaterThan(0);
   expect(spending.cleared).toBeGreaterThan(0);
   expect(spending.full).toBeGreaterThan(0);

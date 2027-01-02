@@ -12,14 +12,16 @@ import type { DataSource } from "../contract";
 import { DataError } from "../errors";
 import type { AssistField, AssistResult, AssistState, Asking } from "../types";
 import { asCounted, forCard, heardBy, recording, type Recording } from "./calls";
+import { askedNow, limitsNow, modelToAsk } from "./catalog";
 import { textField } from "./characters";
 import { fresh, serverStamp, serverTime } from "./clock";
 import { mono } from "./host";
 import { learnReasons, readLearned, showsThinking } from "./hostModel";
 import { checkWritable, lengthWithin, refused } from "./input";
 import * as kv from "./kv";
+import type { ModelRow } from "./learning";
 import {
-  askedBounded, COMPLETE_MAX, DEFAULT_MODEL, HOST_WINDOW, hostReply, promptTokens, stream, STOPPED_FOR_LENGTH, windowLeft, type PlainCall,
+  askedBounded, hostReply, mostWritten, promptTokens, stream, STOPPED_FOR_LENGTH, windowLeft, type PlainCall,
 } from "./model";
 import { wayOffered } from "./prompt";
 import { keys } from "./schema";
@@ -349,7 +351,7 @@ async function readStream(job: Job, request: PlainCall, call: Recording): Promis
     failure = failureOf(error);
   }
   call.ended({ stopped: job.stopped || job.lost });
-  if (showsThinking(job.text, thought, stop)) learnReasons(served, request.model ?? DEFAULT_MODEL);
+  if (showsThinking(job.text, thought, stop)) learnReasons(served, request.model);
   return failure;
 }
 
@@ -380,28 +382,38 @@ async function write(job: Job, request: PlainCall, room: number, root: AssistRoo
 const partsOf = (existing: Record<string, unknown>): Slice[] | null =>
   Object.keys(existing).length ? cut([["e", JSON.stringify(existing)]]) : null;
 
-/** A card begun: refused before anything is written when its brief, with the instructions and the
+/** What a card is asked with now: its prompt, the model asked for and what is known of it, and its ceilings, the one it
+ *  is sent (`maxTokens`) and the ordinary one (`room`). A model known to reason, which the server sends none, is given
+ *  what the window leaves, up to the most a plain call may write: its thinking would fill a card's room again at every
+ *  press, each one paid for. */
+export async function cardAsk({ prompt, kind, existing }: { prompt: string; kind: Kind; existing: Record<string, unknown> }): Promise<{
+  payload: ReturnType<typeof buildCardPayload>; model: string; learned: ModelRow | null; reasons: boolean; room: number; maxTokens: number;
+}> {
+  const model = askedNow();
+  const limits = limitsNow(model);
+  const payload = buildCardPayload({ prompt, kind, existing });
+  const [way, learned] = await Promise.all([wayOffered(), readLearned(model)]);
+  const own = hostReply(way.reply_room, null, limits).sent;
+  const room = Math.min(withRoomForACard({ context_size: limits.window, max_tokens: own }, payload).max_tokens, limits.output ?? Infinity);
+  const reasons = learned?.reasons === 1;
+  return { payload, model, learned, reasons, room, maxTokens: reasons ? Math.max(room, Math.min(windowLeft(payload, limits.window), mostWritten(limits))) : room };
+}
+
+/** A card begun: refused before anything is written when no model can be asked for it, or when its brief, with the instructions and the
  *  least room a card needs, cannot fit the host's window, as the server refuses one before its
  *  model; then its root, the person's fields written once beside it; then its stream, not waited
  *  for. A root that could not be written starts no stream. */
 async function begin(asked: ReturnType<typeof checkedAssist>): Promise<string> {
   const { prompt, kind, existing } = asked;
-  const payload = buildCardPayload({ prompt, kind, existing });
-  const refusal = cardBriefFits({ context_size: HOST_WINDOW }, payload, prompt, existing, kind);
+  modelToAsk();
+  const refusal = cardBriefFits({ context_size: limitsNow().window }, buildCardPayload({ prompt, kind, existing }), prompt, existing, kind);
   if (refusal) {
     throw new DataError(
       `The brief is too long: about ${refusal.params.needed} tokens with the instructions and the card, where its context holds ${refusal.params.context}.`,
       { status: 422, kind: refusal.kind, params: refusal.params },
     );
   }
-  // A ceiling is always sent: without one the host counts the model's own, far past a card. A model
-  // known to reason, which the server sends none, is given what the window leaves, up to the most a
-  // plain call may write: its thinking would fill a card's room again at every press, each one paid for.
-  const own = hostReply((await wayOffered()).reply_room).bounded;
-  const room = withRoomForACard({ context_size: HOST_WINDOW, max_tokens: own }, payload).max_tokens;
-  const learned = await readLearned(DEFAULT_MODEL);
-  const reasons = learned?.reasons === 1;
-  const maxTokens = reasons ? Math.max(room, Math.min(windowLeft(payload), COMPLETE_MAX)) : room;
+  const { payload, model, learned, reasons, room, maxTokens } = await cardAsk({ prompt, kind, existing });
   // A card is written whatever the clock: its date only says when it began.
   const started = await serverTime().then(serverStamp, () => null);
   const id = kv.id32();
@@ -431,8 +443,8 @@ async function begin(asked: ReturnType<typeof checkedAssist>): Promise<string> {
   const tokens_in = asCounted(promptTokens(payload), learned);
   job.finished = write(job, {
     system: payload.system, messages: payload.messages.map((m) => ({ role: "user" as const, content: m.content })),
-    model: DEFAULT_MODEL, maxTokens, mark: keys.assist(id), reasons,
-  }, room, root, (attempt) => recording(who, { model: DEFAULT_MODEL, attempt, tokens_in }));
+    model, maxTokens, mark: keys.assist(id), reasons,
+  }, room, root, (attempt) => recording(who, { model, attempt, tokens_in }));
   return id;
 }
 

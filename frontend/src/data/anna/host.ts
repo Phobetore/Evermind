@@ -100,14 +100,23 @@ export type LlmFrame =
   | ({ event: "complete" } & Partial<LlmAnswer> & { _meta?: LlmMeta & { textOmitted?: boolean; textLength?: number } })
   | { event: "error"; message?: string; code?: string };
 
-/** A model of the host's list, as far as it was seen. `pricing` says its own unit: media are priced
- *  by the image or by the second, beside the models that write. */
+/** What the list says of a model's thinking: only `supported` of one that never thinks. `canDisable`: a request that asks
+ *  for none is given none. */
+export type ListedThinking = {
+  supported?: boolean; canDisable?: boolean; defaultEnabled?: boolean; supportsBudget?: boolean; levels?: string[]; defaultLevel?: string;
+};
+/** A model of the host's list, as it was read. `serviceTypes`: all it does, some of them several things; two that draw
+ *  are marked as writing text, and only that. The preferred and the default are one for each service, so several are,
+ *  and those that write say neither what they take nor how much they read. `pricing` says its own unit: media are
+ *  priced by the image or by the second, beside the models that write. */
 export type CatalogEntry = {
   modelName: string; displayName?: string; serviceTypes?: string[]; isUserPreferred?: boolean; isPlatformDefault?: boolean;
   capabilities?: {
-    contextLength?: number; maxOutputTokens?: number; supportsVision?: boolean; thinking?: { supported?: boolean };
+    contextLength?: number; maxOutputTokens?: number; supportsFunctionCalling?: boolean; supportsStructuredOutput?: boolean;
+    supportsVision?: boolean; thinking?: ListedThinking;
   };
   pricing?: Record<string, unknown>;
+  licenseNote?: string;
 };
 /** The host's models and what is left of the person's Energy, when it says it. */
 export type Catalog = { models: CatalogEntry[]; quota?: { remainingCU?: number } };
@@ -294,6 +303,82 @@ export function hostOf(anna: Runtime): AnnaHost {
       },
     },
   };
+}
+
+/** A call of the storage with no answer for this long is slow, as is what a person did and that is not done by then: they
+ *  are told that something is under way, as it shows nothing of itself until the storage has it. */
+export const SLOW_MS = 3_000;
+/** What begins this soon after the end of something a person did is the rest of it, as a card's portrait is of its save. */
+const SAME_WAIT_MS = 150;
+
+const hearers = new Set<(slow: boolean) => void>();
+/** What is slow now: calls, and what a person waits for. */
+let slowNow = 0;
+
+function count(one: 1 | -1): void {
+  const before = slowNow > 0;
+  slowNow += one;
+  const slow = slowNow > 0;
+  if (slow !== before) for (const hear of [...hearers]) hear(slow);
+}
+
+/** Told when something has been waited for SLOW_MS, at once when it has already, and when nothing is any more. Gives back
+ *  what stops the telling. */
+export function onSlow(hear: (slow: boolean) => void): () => void {
+  const own = (slow: boolean) => hear(slow);
+  hearers.add(own);
+  if (slowNow > 0) own(true);
+  return () => void hearers.delete(own);
+}
+
+/** A call of the storage that the page waits for, looked after until it is over, answered or given up: its own timer, and
+ *  so none while nothing waits. */
+export function awaited<T>(call: Promise<T>): Promise<T> {
+  let slow = false;
+  const timer = setTimeout(() => {
+    slow = true;
+    count(1);
+  }, SLOW_MS);
+  const over = () => {
+    clearTimeout(timer);
+    if (slow) count(-1);
+  };
+  call.then(over, over);
+  return call;
+}
+
+/** The wait of the person, from what they did first to the end of the last that followed it: how much of it is under way,
+ *  whether it has lasted SLOW_MS, and its two timers, that one's and that of its end. */
+const wait = { works: 0, long: false, said: false, lasts: undefined as Timer, ends: undefined as Timer };
+type Timer = ReturnType<typeof setTimeout> | undefined;
+
+function sayLong(): void {
+  if (!wait.long || wait.said || wait.works === 0) return;
+  wait.said = true;
+  count(1);
+}
+
+/** What a person did, looked after until it is done, or refused. Its calls go one after the other, each needing what the one
+ *  before it gave: none may be slow, and the person waits for them all. */
+export function waitedFor<T>(work: Promise<T>): Promise<T> {
+  clearTimeout(wait.ends);
+  if (wait.works++ === 0 && wait.lasts === undefined) {
+    wait.lasts = setTimeout(() => {
+      wait.long = true;
+      sayLong();
+    }, SLOW_MS);
+  }
+  sayLong();
+  const over = () => {
+    if (--wait.works > 0) return;
+    wait.ends = setTimeout(() => {
+      clearTimeout(wait.lasts);
+      if (wait.said) count(-1);
+      Object.assign(wait, { long: false, said: false, lasts: undefined });
+    }, SAME_WAIT_MS);
+  };
+  work.then(over, over);
+  return work;
 }
 
 let host: Promise<AnnaHost> | null = null;

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { ModelCall, Script } from "../src/data/anna/fake/model";
-import { AHEAD, KEEP, LOCALE, MODEL, STORE, WINDOW } from "./keys";
+import { AHEAD, CATALOG, KEEP, LOCALE, MODEL, STORE, WINDOW } from "./keys";
 
 /** Settled once the edition runs in this page, and the stand-in of the platform with it: the page asks
  *  for that one once it runs, and the store may have to wait for another tab. */
@@ -231,6 +231,33 @@ export async function scriptModel(page: Page, kind: ModelCall, scripts: Script[]
 export async function keep(page: Page, values: { framesKeptMs?: number; sessionsKeptMs?: number }): Promise<void> {
   await onOrigin(page);
   await page.evaluate(([key, value]) => localStorage.setItem(key, value), [KEEP, JSON.stringify(values)]);
+}
+
+/** The one model of the host's list, for the pages opened after this: what it takes, in Energy a million tokens, and what
+ *  is `left` to the person, when the host says it. */
+export async function listing(page: Page, { read = 57.47, written = 180.08, left = 1_000 }: { read?: number; written?: number; left?: number | null } = {}): Promise<void> {
+  await onOrigin(page);
+  await page.evaluate(([key, value]) => localStorage.setItem(key, value), [CATALOG, JSON.stringify({
+    models: [{
+      modelName: "qwen3.8-flash", displayName: "Qwen 3.8 Flash", serviceTypes: ["text"],
+      pricing: { unit: "per_million_tokens", inputCU: read, outputCU: written },
+      capabilities: { contextLength: 1_048_576, maxOutputTokens: 131_072, thinking: { supported: true, canDisable: true } },
+    }],
+    ...(left === null ? {} : { quota: { remainingCU: left } }),
+  })]);
+}
+
+/** Every call to the host answered this long after it was sent, in the pages opened after this. */
+export async function slowLink(page: Page, ms: number): Promise<void> {
+  await page.addInitScript((base) => {
+    Object.defineProperty(window, "evermindFake", {
+      configurable: true,
+      set(fake: NonNullable<Window["evermindFake"]>) {
+        fake.host.link = { base, rate: 0 };
+        Object.defineProperty(window, "evermindFake", { configurable: true, writable: true, value: fake });
+      },
+    });
+  }, ms);
 }
 
 /** The host's clock put `ms` further ahead of the page's, for the pages opened after this: a turn

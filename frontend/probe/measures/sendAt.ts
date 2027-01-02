@@ -4,10 +4,10 @@
 import { CLOCK_RETRY_MS, serverTime } from "@/data/anna/clock";
 import { data } from "@/data/anna/index";
 import { id32 } from "@/data/anna/kv";
-import { amount, DEFAULT_MODEL, HOST_WINDOW, REPLY_CEILING_MAX } from "@/data/anna/model";
+import { DEFAULT_MODEL, HOST_WINDOW, REPLY_CEILING_MAX } from "@/data/anna/model";
 import { MAINTENANCE_EVERY } from "@/data/anna/pass";
 import { ASKS_PER_TURN_MAX } from "@/data/anna/turns";
-import { OUTPUT_UNSAID, type ModelStep } from "../guard";
+import type { ModelStep } from "../guard";
 import { named, pause, refusalOf } from "./shared";
 
 const MINUTE = 60_000;
@@ -59,12 +59,10 @@ export const sendAtStep: ModelStep = {
   input: "Conversation id",
   // The reply is the edition's: priced on its model, as if the prompt filled the whole window it is
   // built for, once for each run its turn may send, each writing the most the edition sends as a
-  // ceiling or, for a run sent none, the most the list says the model writes.
+  // ceiling: it sends none without one.
   spends: (catalog) => {
-    const entry = named(catalog, DEFAULT_MODEL);
-    if (!entry) return null;
-    const maxTokens = Math.max(REPLY_CEILING_MAX, amount(entry.capabilities?.maxOutputTokens) ?? OUTPUT_UNSAID);
-    return Array.from({ length: ASKS_PER_TURN_MAX }, () => ({ model: DEFAULT_MODEL, input: HOST_WINDOW, maxTokens, session: true }));
+    if (!named(catalog, DEFAULT_MODEL)) return null;
+    return Array.from({ length: ASKS_PER_TURN_MAX }, () => ({ model: DEFAULT_MODEL, input: HOST_WINDOW, maxTokens: REPLY_CEILING_MAX, session: true }));
   },
   run: async (_host, { input }) => {
     const conversation = input?.trim();

@@ -66,6 +66,9 @@ export function ChatInput({
   onStop,
   stopping,
   busy,
+  waits = false,
+  agree,
+  costId,
   characterName,
   stopRef,
   say,
@@ -82,6 +85,14 @@ export function ChatInput({
   /** A stop has been asked and the reply has not ended yet. */
   stopping: boolean;
   busy: boolean;
+  /** Neither a reply nor the pen is asked for meanwhile: what they take is still being worked out, or a reply asked for
+   *  has not been taken yet. */
+  waits?: boolean;
+  /** Whether the person agrees to what this takes of their Energy, asked before anything is, with what they typed. Absent,
+   *  nothing is asked. `waits` is told for as long as it has to be worked out first. */
+  agree?: (to: "reply" | "pen", typed: string, waits: (waiting: boolean) => void) => Promise<boolean>;
+  /** The line that says what both take, which describes their buttons to who cannot see it. */
+  costId?: string;
   characterName: string;
   stopRef?: React.Ref<HTMLButtonElement>;
   /** Says something in passing, over the box: a draft come back, the pen failing. */
@@ -90,8 +101,8 @@ export function ChatInput({
   onPenned?: () => void;
   /** Lines the conversation shows over the box, out of the story that scrolls. */
   above?: React.ReactNode;
-  /** The line under the box. */
-  status: React.ReactNode;
+  /** The line under the box, given what is typed in it, and when the pen that writes now was pressed. */
+  status: (typed: string, penSince: number | null) => React.ReactNode;
 }) {
   const t = useT();
   // The page is keyed by conversation: the unsent draft is read once, as the input appears.
@@ -100,7 +111,14 @@ export function ChatInput({
   // Sent from this page before it was left and come back to, it may be on its way still.
   const [onTheWay] = useState(() => onItsWay(conversationId));
   const [sending, setSending] = useState(onTheWay !== undefined);
-  const [ghostwriting, setGhostwriting] = useState(false);
+  const [penSince, setPenSince] = useState<number | null>(null);
+  const ghostwriting = penSince !== null;
+  // What was pressed, while what it takes is worked out: nothing else is asked for. Not while the person is asked about it,
+  // after which a no gives the focus back to its button.
+  const [weighed, setWeighed] = useState<"reply" | "pen" | null>(null);
+  // From the press to what the person answers, whatever that takes: the message stays as it was, which is what was weighed
+  // and what is sent.
+  const [asked, setAsked] = useState(false);
   // The pen's advice on what to change, which takes reading: it stays under the box until the next
   // try or the next turn, whoever starts it, where anything else is only said in passing.
   const [advice, setAdvice] = useState<string | null>(null);
@@ -240,9 +258,17 @@ export function ChatInput({
     saveDraft(conversationId, text);
   }
 
+  const agreed = (to: "reply" | "pen", typed: string) => {
+    if (agree === undefined) return true;
+    setAsked(true);
+    return agree(to, typed, (waiting) => setWeighed(waiting ? to : null)).finally(() => setAsked(false));
+  };
+
   async function submit() {
     const content = value.trim();
-    if (!content || busy || sending) return;
+    if (!content || busy || sending || waits || weighed) return;
+    // After a no, the message is in its box as it was.
+    if (!(await agreed("reply", content))) return;
     // The reply about to be asked for reports its own silence, in the conversation: one notice at a time.
     setSilent(false);
     setFolded(false);
@@ -255,8 +281,9 @@ export function ChatInput({
   }
 
   async function ghostwrite() {
-    if (busy || sending || ghostwriting) return;
-    setGhostwriting(true);
+    if (busy || sending || ghostwriting || waits || weighed) return;
+    if (!(await agreed("pen", value))) return;
+    setPenSince(Date.now());
     setAdvice(null);
     setSilent(false);
     try {
@@ -282,7 +309,7 @@ export function ChatInput({
       }
     }
     onPenned?.();
-    setGhostwriting(false);
+    setPenSince(null);
   }
 
   const ModeIcon = MODES[mode].icon;
@@ -299,8 +326,12 @@ export function ChatInput({
     // box takes a line of its own. Asked of the box, not of the screen: the side panel narrows it too.
     <div
       data-chat-input
-      className="@container border-t border-ink-700 bg-ink-900 px-4 py-3 md:bg-ink-900/80 md:backdrop-blur"
-      style={{ paddingBottom: "max(0.75rem, var(--edge-bottom))", "--input-scale": scale } as React.CSSProperties}
+      className={clsx(
+        "@container border-t border-ink-700 bg-ink-900 px-4 pt-(--above-below) [--above-below:0.75rem] md:bg-ink-900/80 md:backdrop-blur",
+        // As the row under the box, where it says what each action takes: a phone's keyboard leaves the two little room.
+        data.energy && "[@media(max-height:500px)]:[--above-below:min(0.75rem,12px)]",
+      )}
+      style={{ paddingBottom: "max(var(--above-below), var(--edge-bottom))", "--input-scale": scale } as React.CSSProperties}
     >
       {above}
       {/* Right above the box, which is where you were looking when you asked. */}
@@ -339,7 +370,8 @@ export function ChatInput({
               ref.current?.focus();
               void ghostwrite();
             }}
-            disabled={busy || sending || ghostwriting}
+            disabled={busy || sending || ghostwriting || waits || weighed !== null}
+            aria-describedby={costId}
           >
             <PenLine className="size-[18px] shrink-0" />
             <span className={wording}>{t("chat.input.penLabel")}</span>
@@ -358,10 +390,11 @@ export function ChatInput({
         <button
           className={clsx(square, "@max-[18rem]:hidden")}
           onClick={ghostwrite}
-          disabled={busy || sending || ghostwriting}
+          disabled={busy || sending || ghostwriting || waits || weighed !== null}
           title={t("chat.input.ghostwriteTitle")}
+          aria-describedby={costId}
         >
-          {ghostwriting ? (
+          {ghostwriting || weighed === "pen" ? (
             <Loader2 className="size-[18px] animate-spin" />
           ) : (
             <PenLine className="size-[18px]" />
@@ -378,12 +411,13 @@ export function ChatInput({
           aria-expanded={folded}
           aria-label={t("chat.input.more")}
         >
-          <Plus className="size-[18px]" />
+          {/* The pen is pressed from behind it there, and may write for a while where its waits are said. */}
+          {(ghostwriting || weighed === "pen") && data.energy ? <Loader2 className="size-[18px] animate-spin" /> : <Plus className="size-[18px]" />}
         </button>
         <textarea
           ref={ref}
           value={value}
-          readOnly={sending}
+          readOnly={sending || asked}
           onChange={(e) => {
             change(e.target.value);
             onTyped?.();
@@ -421,11 +455,12 @@ export function ChatInput({
           <button
             className="btn btn-primary size-[44px] min-h-0 shrink-0 !rounded-2xl !p-0 sm:size-[48px] @max-[240px]:ml-auto"
             onClick={submit}
-            disabled={!value.trim() || sending}
+            disabled={!value.trim() || sending || waits || weighed !== null}
             title={t("chat.input.sendTitle")}
+            aria-describedby={costId}
           >
             {/* Waking on wifi can take a few seconds, and the message waits here for the server. */}
-            {sending ? <Loader2 className="size-[20px] animate-spin" /> : <Send className="size-[20px]" />}
+            {sending || weighed === "reply" ? <Loader2 className="size-[20px] animate-spin" /> : <Send className="size-[20px]" />}
           </button>
         )}
       </div>
@@ -433,7 +468,7 @@ export function ChatInput({
       <p data-input-hint className="mx-auto mt-1.5 max-w-3xl text-center text-[0.7rem] text-mist-dim empty:hidden">
         {advice}
       </p>
-      {status}
+      {status(value, penSince)}
     </div>
   );
 }

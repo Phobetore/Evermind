@@ -2,8 +2,9 @@ import { readFileSync } from "node:fs";
 import { describe, expect, test, vi } from "vitest";
 import type { CharacterInput, ConversationPatch } from "../types";
 import { buildChatPayload } from "@/engine";
+import type { Outlook } from "@/types";
 import { fakePrepare } from "./fake/media";
-import { hostReply } from "./model";
+import { HOST_WINDOW, hostReply } from "./model";
 import { FakeHost, FakeStore, type Call } from "./fake/store";
 import { openWindow } from "./fake/window";
 import type { StoredMessage } from "./story";
@@ -23,6 +24,9 @@ async function windowOn(store: FakeStore) {
 }
 
 type Win = Awaited<ReturnType<typeof windowOn>>;
+
+/** What a model that reads more than we count may be sent. */
+const WIDE = { window: HOST_WINDOW, output: 131_072 };
 
 const writes = (w: Win) => w.calls.filter((c) => c.call === "set" || c.call === "delete").map((c) => c.key);
 
@@ -427,6 +431,12 @@ type Case = { name: string; input: { story: Record<string, any>; conversation: R
 const recorded = (JSON.parse(readFileSync(new URL("../../../../backend/tests/cases/outlook.json", import.meta.url), "utf8")) as { cases: Case[] })
   .cases;
 
+/** An outlook without what the server never says: the Energy each action takes, which is this edition's own. */
+function asTheServers({ current: { energy, ...current }, ...rest }: Outlook) {
+  expect(energy).toBeDefined();
+  return { current, ...rest };
+}
+
 describe("what a conversation reads, worked out in the page", () => {
   for (const name of ["a short story, its own way alone", "a short story, every way"]) {
     test(`the outlook computed in the page equals the server's on the same story: ${name}`, async () => {
@@ -445,7 +455,7 @@ describe("what a conversation reads, worked out in the page", () => {
         await w.story.append(convo.id, { ...message, id: messageId, created_at: "2026-11-28T10:00:00+00:00" }, messageId);
       }
 
-      expect(await w.data.conversations.outlook(convo.id, c.input.only_current ? { only: "current" } : undefined))
+      expect(asTheServers(await w.data.conversations.outlook(convo.id, c.input.only_current ? { only: "current" } : undefined)))
         .toStrictEqual(c.expected);
     });
   }
@@ -487,7 +497,7 @@ describe("what a conversation reads, worked out in the page", () => {
       await patch(again, convo.id, {
         summary: conversation.summary, play_style: conversation.play_style, play_overrides: conversation.play_overrides,
       });
-      expect(await again.data.conversations.outlook(convo.id, c.input.only_current ? { only: "current" } : undefined))
+      expect(asTheServers(await again.data.conversations.outlook(convo.id, c.input.only_current ? { only: "current" } : undefined)))
         .toStrictEqual(c.expected);
     });
   }
@@ -519,7 +529,7 @@ describe("what a conversation reads, worked out in the page", () => {
     const read = await w.data.conversations.outlook(convo.id);
     for (const entry of [read.current, ...read.ways]) {
       // The prompt a turn builds, on the connection the turn is given under that way.
-      const given = hostReply(entry.way.reply_room);
+      const given = hostReply(entry.way.reply_room, null, WIDE);
       const prompt = buildChatPayload({
         character: { name: "Vane" }, persona: null, conversation: null, messages: [], connection: given.connection,
       });
@@ -528,9 +538,9 @@ describe("what a conversation reads, worked out in the page", () => {
     }
   });
 
-  test("the turn sends the way's room as its ceiling, at most half the window, and none for a way that leaves it", () => {
-    expect(hostReply(1024).sent).toBe(1024);
-    expect(hostReply(12_000).sent).toBe(8192);
-    expect(hostReply(null)).toMatchObject({ sent: null, connection: { max_tokens: 4096, context_size: 16_384 } });
+  test("the turn sends the way's room as its ceiling, at most half the window, and what its prompt keeps for a way that leaves it", () => {
+    expect(hostReply(1024, null, WIDE).sent).toBe(1024);
+    expect(hostReply(12_000, null, WIDE).sent).toBe(8192);
+    expect(hostReply(null, null, WIDE)).toMatchObject({ sent: 4096, connection: { max_tokens: 4096, context_size: 16_384 } });
   });
 });
