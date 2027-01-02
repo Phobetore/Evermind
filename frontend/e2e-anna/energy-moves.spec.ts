@@ -105,7 +105,8 @@ for (const locale of ["en", "fr", "de", "es"]) {
     for (const [width, root] of [[390, "16px"], [320, "16px"], [320, "32px"]] as const) {
       await page.setViewportSize({ width, height: 800 });
       await page.evaluate((size) => (document.documentElement.style.fontSize = size), root);
-      expect.soft((await misfits(page, "aside:has(textarea) div:has(> p.text-moss)", { words: true })).filter((one) => !FINGER.test(one)), `at ${width}px, a root of ${root}`).toEqual([]);
+      // The page sets the height of its boxes again once the text has its new size.
+      await expect.poll(async () => (await misfits(page, "aside:has(textarea) div:has(> p.text-moss)", { words: true })).filter((one) => !FINGER.test(one)), `at ${width}px, a root of ${root}`).toEqual([]);
     }
   });
 }
