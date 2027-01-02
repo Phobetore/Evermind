@@ -69,7 +69,8 @@ function replyAhead(entry: Outlook["current"], counted: Counted, known: Known): 
   const estimate = estimateOfEntry({ ...reader, replyTokens }, entry.way, { ...entry, ...counted });
   const likely = estimate.kind === "amount" ? (estimate.fuller ?? estimate.per100) / 100 : 0;
   const { most } = energyOf(counted.used_tokens, 0, hostReply(entry.way.reply_room, known.learned, known.limits).sent, known.price);
-  return { likely: Math.min(likely, most), most };
+  const unmeasured = thinkingTaken(known.learned ?? {}) === Infinity;
+  return { likely: unmeasured ? most : Math.min(likely, most), most };
 }
 
 /** The least budget the engine gives a prompt, whatever the reply keeps. */

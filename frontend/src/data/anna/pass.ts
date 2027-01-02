@@ -16,7 +16,7 @@ import type { DataSource } from "../contract";
 import { DataError } from "../errors";
 import type { ConsolidateResult, ExtractResult } from "../types";
 import { answeredBy, asCounted, forConversation, recording, type Recording, type Who } from "./calls";
-import { askedNow, limitsNow, priceNow } from "./catalog";
+import { limitsNow, modelToAsk, priceNow } from "./catalog";
 import { energyOfPrompt, FORECAST_WRITES } from "./foreseen";
 import { age, fresh, serverMs, serverStamp, serverTime } from "./clock";
 import { learnReasons, ratioIn, readLearned, servedBefore, showsThinking } from "./hostModel";
@@ -406,7 +406,7 @@ async function ask(
   held: Held, payload: { system: string; messages: { role: string; content: string }[] }, way: Way,
   reads: (text: string) => boolean, messages: readonly Message[], who: Who,
 ): Promise<Answer> {
-  const model = askedNow();
+  const model = modelToAsk();
   const limits = limitsNow(model);
   const served = servedBefore(messages, model);
   const known = await Promise.all([...new Set([served, model])].map((name) => readLearned(name)));

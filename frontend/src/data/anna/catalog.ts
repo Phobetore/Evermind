@@ -4,6 +4,7 @@
  *  waits for it. One that cannot be read fails nothing: our model is then asked for, and foreseen, by what the list
  *  said of it once (`FALLBACK`). */
 import { isRecord } from "@/engine/llmJson";
+import { DataError } from "../errors";
 import { FALLBACK } from "./fallback";
 import { connect, mono, type Catalog, type CatalogEntry } from "./host";
 import { amount, count, DEFAULT_MODEL, HOST_WINDOW, type Limits } from "./model";
@@ -91,7 +92,9 @@ function listOf(got: Catalog): List {
     const weight = weightOf(entry, listed);
     if (weight !== null && (standIn === null || weight < standIn.weight)) standIn = { name: entry.modelName, weight };
   }
-  return { models, standIn: standIn?.name ?? null, remainingCU: isRecord(got.quota) ? amount(got.quota.remainingCU) : null };
+  // A list that names no model says nothing of them: what the last one said of them still stands.
+  const known = models.size > 0 || last === null ? { models, standIn: standIn?.name ?? null } : last;
+  return { models: known.models, standIn: known.standIn, remainingCU: isRecord(got.quota) ? amount(got.quota.remainingCU) : null };
 }
 
 async function read(): Promise<void> {
@@ -134,10 +137,21 @@ export async function priceOf(model: string): Promise<Listed | null> {
 
 /** The model to ask for now: ours, while the list holds it or none was read. Once it has left the list, the host would
  *  serve in its place the one the person prefers, then its own default, whatever they take: the cheapest that writes is
- *  asked for instead. Ours again when the list has none to stand in: nothing it holds is known to do better. */
+ *  asked for instead. Still ours by name when the list has none to stand in, for what is only said of it: nothing is then
+ *  asked of any (`modelToAsk`). */
 export function askedNow(): string {
   if (last === null || last.models.has(DEFAULT_MODEL)) return DEFAULT_MODEL;
   return last.standIn ?? DEFAULT_MODEL;
+}
+
+/** The same for a call about to leave, which is refused where the list holds neither ours nor one to stand in for it: the host
+ *  would serve one of its own choosing, whatever it takes. The list is then read again at once, never twice in
+ *  CATALOG_RETRY_MS, for who tries again. */
+export function modelToAsk(): string {
+  const model = askedNow();
+  if (last === null || last.models.size === 0 || last.models.has(model)) return model;
+  if (mono() - askedAt >= CATALOG_RETRY_MS) void readAgain();
+  throw new DataError("The host's list holds no model this app may ask for.", { kind: "model_none_listed" });
 }
 
 /** What a model may be sent, by the list last read: what it reads, which only lowers what we count (`HOST_WINDOW`), and

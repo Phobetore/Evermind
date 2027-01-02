@@ -176,13 +176,42 @@ describe("the model asked for", () => {
     expect(p.askedNow()).toBe("maker/writes");
   });
 
-  test("a list with nothing to take its place leaves it asked for, as before any list", async () => {
-    for (const models of [[], [{ modelName: "maker/default", isPlatformDefault: true, serviceTypes: ["stt", "text"] }]]) {
-      const p = await page();
-      p.store.model.setCatalog({ models });
-      await p.priceOf("x");
-      expect(p.askedNow()).toBe(DEFAULT_MODEL);
-    }
+  test("with nothing in the list to take its place, no call is asked of any; who tries again has the list read again, a minute later at the soonest", async () => {
+    const p = await page();
+    expect(p.modelToAsk()).toBe(DEFAULT_MODEL);
+    p.store.model.setCatalog({ models: [{ modelName: "maker/default", isPlatformDefault: true, serviceTypes: ["stt", "text"] }] });
+    await p.priceOf("x");
+    // Still ours by name, for what is only said of it.
+    expect(p.askedNow()).toBe(DEFAULT_MODEL);
+    const refused = () => {
+      try {
+        return p.modelToAsk();
+      } catch (error) {
+        return (error as { kind?: string }).kind;
+      }
+    };
+    expect(refused()).toBe("model_none_listed");
+    expect(p.asked()).toBe(1);
+    p.store.model.setCatalog(listing(writer("maker/next", perMillion(60, 200))));
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(refused()).toBe("model_none_listed");
+    await vi.advanceTimersByTimeAsync(SECOND);
+    expect(p.asked()).toBe(2);
+    expect(refused()).toBe("maker/next");
+  });
+
+  test("a list that names no model says nothing of them: ours is asked for, or what the last one said still stands", async () => {
+    const p = await page();
+    p.store.model.setCatalog({ models: [] });
+    await p.priceOf("x");
+    expect(p.modelToAsk()).toBe(DEFAULT_MODEL);
+    const q = await page();
+    q.store.model.setCatalog(listing(writer("maker/next", perMillion(60, 200))));
+    await q.priceOf("x");
+    q.store.model.setCatalog({ models: [], quota: { remainingCU: 7 } });
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(await q.quotaOf({ fresh: true })).toEqual({ remainingCU: 7 });
+    expect(q.modelToAsk()).toBe("maker/next");
   });
 });
 

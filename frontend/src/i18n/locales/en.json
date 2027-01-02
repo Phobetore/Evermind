@@ -908,6 +908,8 @@
     "schema": "What is saved here was written by another version of Evermind, or cannot be read. Nothing was changed.",
     "unavailable": "This is not available in this edition yet.",
     "windowClosed": "The window that was writing this reply was closed too long for it to be read back.",
+    "modelThinksTooLong": "The model spent all the room Evermind can give it on thinking, and wrote nothing. Another try would use as much Energy for the same result: choose a lighter way to play, or go on with the story.",
+    "modelNoneListed": "Anna offers no model right now that Evermind can use without taking too much of your Energy. Nothing was sent; try again later.",
     "windowClosedMemory": "The window that was updating the memory was closed before it was done. Nothing was kept; try again.",
     "storyIncomplete": "A part of this story could not be read. The memory waits until it can be read again; nothing was changed.",
     "modelError@anna": "The model could not write this reply. Try again in a moment.",

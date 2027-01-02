@@ -240,6 +240,8 @@ export type Watch = {
    *  and were told so. */
   knows: boolean;
   thought: number;
+  /** Those of them whose model had all the room there is, told that another try would not help. */
+  noMore: number;
   takeovers: number;
   /** The marks each story held when a turn was taken, by its run: what its prompt may carry. */
   heldAtStart: Map<string, Set<string>>;
@@ -390,9 +392,14 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
       if (read?.position === 0 && (told?.last_position ?? 0) >= 2 * MAINTENANCE_EVERY) watch.stopped++;
     }
     if (over && watch.knows && over.script.pieces.length === 0 && over.script.stop === "maxTokens") {
-      // T12: a model known to reason that thought its room away: no Energy lacked, and nobody is told so.
+      // T12: a model known to reason that thought its room away: no Energy lacked, and nobody is told so. Told to try again
+      // only while there is more room to try in: the same again would be paid for again.
+      const most = over.maxTokens! >= REPLY_CEILING_MAX;
       if (last!.kind === "model_no_credit") watch.violations.push(`T12 ${key.slice(2, 8)} is told that Energy lacks for a reply that was paid for`);
+      if (last!.kind === "model_only_thought" && most) watch.violations.push(`T12 ${key.slice(2, 8)} is told to try again in the room its model just thought away, the most there is`);
+      if (last!.kind === "model_thinks_too_long" && !most) watch.violations.push(`T12 ${key.slice(2, 8)} is told that no try helps, where the next has more room`);
       if (last!.kind === "model_only_thought") watch.thought++;
+      if (last!.kind === "model_thinks_too_long") watch.noMore++;
     }
     if (turn && was && turn.run_id === was.run_id) {
       // T9: what another window is shown of a turn never goes back.
@@ -918,8 +925,9 @@ export type Checked = {
   owed: number;
   /** Replies refused for their price in the stream, before a word: never asked again. */
   dear: number;
-  /** Replies of a model known to reason told that they only thought. */
+  /** Replies of a model known to reason told that they only thought, and those told that no more room is to be had. */
   thought: number;
+  noMore: number;
   /** Whole replies after which a pass would have left, had its memory not stopped. */
   stopped: number;
   /** Calls asked of the model that stands in for ours, which the host's list no longer holds. */
@@ -966,18 +974,21 @@ export async function storm(
   const books = booksOf(store);
   books.trace = options.trace;
   models(store, seed);
-  // Three seeds in ten begin with a model known to reason: its turns are sent room for its thinking.
+  // Three seeds in ten begin with a model known to reason: its turns are sent room for its thinking, all there is of it in
+  // one seed of the three, whose model was seen to think for long.
   const knows = seed % 10 < 3;
   // One in ten, on a host whose list no longer holds our model: a page asks for it until it has read that list.
   if (seed % 10 === 9) store.model.setCatalog(withoutOurs((await new FakeHost(store).llm.catalog())));
-  if (knows) await new FakeHost(store).storage.set({ key: `hm/${DEFAULT_MODEL}`, value: { reasons: 1 } });
+  if (knows) await new FakeHost(store).storage.set({ key: `hm/${DEFAULT_MODEL}`, value: {
+    reasons: 1, ...(seed % 10 === 2 ? { reply_tokens_avg: { thinking: { avg: 6_000, n: 5 } } } : {}),
+  } });
   const raw = server(store);
   const ops: Op[] = [];
   const retries: Op[] = [];
   const faults: string[] = [];
   const watch: Watch = {
     seq: 0, roots: new Map(), replies: new Map(), sessions: new Map(), cancels: new Map(), held: new Set(),
-    knows, thought: 0, violations: [], dead: new Set(), takeovers: 0, heldAtStart: new Map(), leases: new Map(), leased: new Map(), memories: new Map(), misses: new Map(), stopped: 0, claimedAt: new Map(), belowRead: [], owners: new Map(), trace: options.trace,
+    knows, thought: 0, noMore: 0, violations: [], dead: new Set(), takeovers: 0, heldAtStart: new Map(), leases: new Map(), leased: new Map(), memories: new Map(), misses: new Map(), stopped: 0, claimedAt: new Map(), belowRead: [], owners: new Map(), trace: options.trace,
   };
   /** Passes landed and operations settled, in the order they happened. */
   let events = 0;
@@ -2599,7 +2610,7 @@ export async function check(result: Result): Promise<Checked> {
   if (errors.length) throw new Error(`seed ${result.seed}:\n  ${errors.slice(0, 20).join("\n  ")}`);
   const model = result.store.model;
   return {
-    dear: model.runs.filter(isDear).length, thought: result.watch.thought,
+    dear: model.runs.filter(isDear).length, thought: result.watch.thought, noMore: result.watch.noMore,
     standIn: model.runs.filter((run) => run.model !== DEFAULT_MODEL).length,
     repeated, echoed, named, acted, stopped: result.watch.stopped, echoesShown: result.echoesShown, owed: result.owed, runs: model.runs.length, takeovers: result.watch.takeovers,
     passes: model.completions.filter((c) => c.mark?.startsWith("f/")).length, spending,

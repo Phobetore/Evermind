@@ -224,9 +224,13 @@ export function measuredReplies(model: ModelRow): Record<(typeof LENGTHS)[number
   return { short, medium, long, thinking };
 }
 
-/** What a model known to reason takes for its thinking, as measured, or as guessed until it is; nothing of another. */
-export const thinkingTaken = (model: ModelRow): number =>
-  (model.reasons === 1 ? measuredReplies(model).thinking ?? THINKING_ALLOWANCE : 0);
+/** What a model known to reason takes for its thinking, as measured, or as guessed until it is; nothing of another. Of one
+ *  that last thought its whole room away, only the least it takes is known (`least`): as much as it may be sent, then. */
+export function thinkingTaken(model: ModelRow): number {
+  if (model.reasons !== 1) return 0;
+  if (recordOf(replyAverages(model).thinking).least === true) return Infinity;
+  return measuredReplies(model).thinking ?? THINKING_ALLOWANCE;
+}
 
 /** What a model that reasons is given on top of the reply for its thinking. */
 export function thinkingAllowance(model: ModelRow): number {
@@ -237,11 +241,16 @@ export function thinkingAllowance(model: ModelRow): number {
 /** What a reply that thought through all its room, `room` tokens, and wrote nothing teaches of its model: that its thinking
  *  takes as much at least, so that the next is given twice that. Without it, a model that thinks for longer than its
  *  replies showed, or than is guessed of one never measured, is sent the same room at every try, and each is paid for. The
- *  server sends such a model no ceiling, and has nothing to learn there. Nothing when it is given as much already; what
- *  whole replies take then brings it back. */
+ *  server sends such a model no ceiling, and has nothing to learn there. It is given no more where it has as much already;
+ *  what whole replies take then brings it back. `least`: it took that much, and nothing says how much more it would have:
+ *  kept until a whole reply tells, whatever it is given. */
 export function thoughtThrough(model: ModelRow, room: number): Pick<ModelRow, "reply_tokens_avg"> {
-  if (THINKING_HEADROOM * room <= thinkingAllowance(model)) return {};
-  return { reply_tokens_avg: { ...replyAverages(model), thinking: { avg: room, n: 1 } } };
+  const averages = replyAverages(model);
+  const given = THINKING_HEADROOM * room <= thinkingAllowance(model);
+  const kept = averageOf(averages.thinking);
+  // Measured by no reply (`n`), a room smaller than what is guessed of its thinking does not take the place of that guess.
+  const measured = given ? kept ?? { avg: room, n: 0 } : { avg: room, n: 1 };
+  return { reply_tokens_avg: { ...averages, thinking: { ...measured, least: true } } };
 }
 
 /** What the host counts of a prompt for each token the engine estimates, as the model's replies showed on average. */

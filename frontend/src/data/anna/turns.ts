@@ -21,7 +21,7 @@ import type { Message, Outlook, SpentTotal, TurnEvent, TurnFailure, TurnState } 
 import type { DataSource } from "../contract";
 import { DataError } from "../errors";
 import type { Asking, TurnRequest } from "../types";
-import { askedNow, limitsNow } from "./catalog";
+import { limitsNow, modelToAsk } from "./catalog";
 import { asCounted, endedByStory, forConversation, forTurn, heardBy, recording, takenOver, type Recording, type Who } from "./calls";
 import { isId, stamp } from "./characters";
 import { age, fresh, serverMs } from "./clock";
@@ -31,7 +31,7 @@ import * as kv from "./kv";
 import { outlook } from "./forecast";
 import { countsOf, measuredReplies, replyLesson, thoughtThrough, type ModelRow } from "./learning";
 import {
-  askedBounded, cancelRun, closeSession, HOST_WINDOW, NO_USAGE, openSession, promptTokens, replay, runTurn, STOPPED_FOR_LENGTH, stream,
+  askedBounded, cancelRun, closeSession, highestCeiling, HOST_WINDOW, NO_USAGE, openSession, promptTokens, replay, runTurn, STOPPED_FOR_LENGTH, stream,
   type ModelEvent, type PlainCall, type Usage,
 } from "./model";
 import { isSaidToCome, lookComing, scheduleIfDue } from "./pass";
@@ -67,6 +67,7 @@ const turnRunning = () => new DataError("A reply is still being written.", { kin
 const SAID: Record<string, string> = {
   model_empty: "The model gave no reply.",
   model_only_thought: "The model spent its whole answer thinking and wrote nothing.",
+  model_thinks_too_long: "The model thought through all the room it can be given and wrote nothing.",
   model_no_credit: "Not enough is left to pay for this reply.",
   nothing_added: "The model added nothing.",
   model_withheld: "The model's answer was withheld.",
@@ -163,9 +164,10 @@ type Leading = {
   streamId: string | null;
   /** The model served, as the host said it. */
   model: string | null;
-  /** The max tokens the turn sends, null until its prompt is built, what its model is counted to read, and how the prompt
-   *  was built: for the end of the reply. */
+  /** The max tokens the turn sends, null until its prompt is built, the most any turn of its model would be (`highest`), what
+   *  its model is counted to read, and how the prompt was built: for the end of the reply. */
   ceiling: number | null;
+  highest: number;
   window: number;
   reserve: number;
   stats: PromptStats | null;
@@ -202,7 +204,7 @@ const led = (id: string, rec: TurnRecord, known: Partial<Leading> = {}): Leading
   id, rec,
   raw: "", final: false, keep: null, stopped: false, dropped: false, finished: false, done: false, sent: false, sentRun: null,
   wrote: false, arrived: 0, looked: 0, repeat: null, thinking: false, began: null, said: null, nextRun: null,
-  session: null, streamId: null, model: null, ceiling: null, window: HOST_WINDOW, reserve: 0, stats: null, historyLimit: 0, replyLength: "medium",
+  session: null, streamId: null, model: null, ceiling: null, highest: Infinity, window: HOST_WINDOW, reserve: 0, stats: null, historyLimit: 0, replyLength: "medium",
   story: [], learned: null, ratio: null, who: null, call: null, shown: "", prefix: "", resumed: false, reader: new AbortController(),
   accepted: deferred(), ended: deferred(), failure: null, userMessage: null, readers: new Set(), wake: () => {},
   unhold: root.hold(id, "turn"),
@@ -556,14 +558,17 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
     body, 0, stop, error ? (error.kind ?? "model_error") : withheld ? "model_withheld" : null, T.stopped, continues,
     stripThought(T.raw) !== "", said,
   );
+  // What a thinking with no word after it had to itself, when it filled it.
+  const filled = end.failure?.kind === "model_only_thought" && result.kind !== "stopped" && result.stop === STOPPED_FOR_LENGTH ? T.ceiling : null;
   let failure: TurnFailure | null = null;
   if (end.failure) {
-    // What is left does not pay for the room this model needs: only more of it helps, not another try.
+    // What is left does not pay for the room this model needs: only more of it helps, not another try. Nor does one help that
+    // filled all the room there is, which another would be sent again, and take as much.
     const spent = T.rec.capped === true && end.failure.kind === "model_only_thought";
-    const kind = spent ? "model_no_credit" : end.failure.kind;
+    const kind = spent ? "model_no_credit" : filled !== null && filled >= T.highest ? "model_thinks_too_long" : end.failure.kind;
     const reason = end.failure.reason ?? error?.reason ?? (withheld ? stop ?? undefined : undefined);
     failure = {
-      kind, message: (spent ? null : error?.message) ?? SAID[kind] ?? kind,
+      kind, message: (kind === end.failure.kind ? error?.message : null) ?? SAID[kind] ?? kind,
       ...(error?.resource ? { resource: error.resource } : {}),
       ...(reason ? { reason } : {}),
     };
@@ -620,8 +625,6 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   const thought = T.thinking || (result.kind !== "stopped" && (result.usage?.reasoning ?? 0) > 0)
     || end.failure?.kind === "model_only_thought";
   const lesson = lessonOf;
-  // What that thinking had to itself, when it filled it.
-  const filled = end.failure?.kind === "model_only_thought" && result.kind !== "stopped" && result.stop === STOPPED_FOR_LENGTH ? T.ceiling : null;
   const reasoned = (current: ModelRow): Partial<ModelRow> => ({ reasons: 1, ...(filled === null ? {} : thoughtThrough(current, filled)) });
   // The model the next turn is built for: the one served, when this reply is kept with its count,
   // which names it. With none kept, or one cut short or stopped for repeating itself, it is the one
@@ -992,7 +995,7 @@ async function takeBack(id: string, seen: TurnRecord, stopped: boolean, began: n
         { continuing: rec.mode === "continue" },
       );
       Object.assign(T, {
-        ceiling: prompt.sent, window: limits.window, reserve: prompt.reserve, stats: prompt.payload.stats,
+        ceiling: prompt.sent, highest: highestCeiling(limits), window: limits.window, reserve: prompt.reserve, stats: prompt.payload.stats,
         historyLimit: prompt.way.history_limit, replyLength: prompt.way.reply_length,
         story: inputs.messages, learned, ratio: prompt.ratio,
       });
@@ -1057,10 +1060,12 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
     }
     return { user_message: local.userMessage };
   }
+  // Before the turn is taken: with no model to ask, nothing of it is.
+  const model = modelToAsk();
   const T = led(id, {
     client_id: clientId, mode, reply_id: kv.id32(),
     base: { target: null, at: null, index: 0, answering: null, answering_at: null },
-    session: null, run_id: kv.id32(), stream_id: null, model: askedNow(), names: { char: "", user: "" }, cut_at: [],
+    session: null, run_id: kv.id32(), stream_id: null, model, names: { char: "", user: "" }, cut_at: [],
     partial: "", seconds: 0, thinking: false, placed: mode !== "send", beat: 0, page: PAGE, window: WINDOW(),
   }, { began: mono(), said: isSaidToCome(id) });
   // In the page before anything is awaited: the same message asked again meanwhile joins it.
@@ -1171,7 +1176,7 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
     const prompt = turnPrompt(inputs, history, limits, learned, { continuing: mode === "continue" });
     ({ system, content: turnContent } = sessionPrompt(prompt.payload, who));
     Object.assign(T, {
-      ceiling: prompt.sent, window: limits.window, reserve: prompt.reserve, stats: prompt.payload.stats,
+      ceiling: prompt.sent, highest: highestCeiling(limits), window: limits.window, reserve: prompt.reserve, stats: prompt.payload.stats,
       historyLimit: prompt.way.history_limit, replyLength: prompt.way.reply_length,
       story: messages, learned, ratio: prompt.ratio,
     });
@@ -1594,9 +1599,10 @@ async function impersonate(id: string, draft = ""): Promise<{ text: string }> {
   if (!inputs.messages.length) {
     throw new DataError("Nothing to write: the conversation is empty.", { kind: "conversation_empty", status: 400 });
   }
-  const model = askedNow();
+  const model = modelToAsk();
+  const limits = limitsNow(model);
   const { served, learned } = await learnedFor(inputs.messages, model);
-  const { payload, room, again, own } = penAsk(inputs, learned, limitsNow(model), draft);
+  const { payload, room, again, own } = penAsk(inputs, learned, limits, draft);
   const call: PlainCall = {
     system: payload.system,
     messages: payload.messages.map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content })),
@@ -1611,12 +1617,14 @@ async function impersonate(id: string, draft = ""): Promise<{ text: string }> {
   pen.call.ended({ wrote: end.text !== "", cut: pen.kept !== null });
   // As a reply teaches it: the next ceiling leaves room for its thinking. Nothing kept names the
   // model that wrote this, so the next press is built for the one the story names.
-  if (end.reasons || end.failure?.kind === "model_only_thought") learnReasons(pen.model, served);
+  const thought = end.failure?.kind === "model_only_thought";
+  const filled = thought && pen.stop === STOPPED_FOR_LENGTH ? (pen.capped ? again : room) : null;
+  if (end.reasons || thought) learnReasons(pen.model, served, filled);
   if (end.failure) {
     const { reason } = end.failure;
     // As a reply's: the same press would ask the same, and be paid for.
-    const spent = pen.capped && learned?.reasons === 1 && end.failure.kind === "model_only_thought";
-    const kind = spent ? "model_no_credit" : end.failure.kind;
+    const spent = pen.capped && learned?.reasons === 1 && thought;
+    const kind = spent ? "model_no_credit" : filled !== null && filled >= highestCeiling(limits) ? "model_thinks_too_long" : end.failure.kind;
     throw new DataError(SAID[kind] ?? kind, { kind, status: 502, ...(reason ? { reason } : {}) });
   }
   return { text: end.text };

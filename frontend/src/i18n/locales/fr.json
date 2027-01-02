@@ -908,6 +908,8 @@
     "schema": "Ce qui est enregistré ici a été écrit par une autre version d'Evermind, ou ne peut pas être lu. Rien n'a été modifié.",
     "unavailable": "Ce n'est pas encore disponible dans cette édition.",
     "windowClosed": "La fenêtre qui écrivait cette réponse a été fermée trop longtemps pour la relire.",
+    "modelThinksTooLong": "Le modèle a passé à réfléchir toute la place qu'Evermind peut lui laisser, et n'a rien écrit. Un nouvel essai prendrait autant d'Energy pour le même résultat\u00a0: choisissez une façon de jouer plus légère, ou passez à la suite de l'histoire.",
+    "modelNoneListed": "Anna ne propose en ce moment aucun modèle qu'Evermind puisse employer sans trop prendre de votre Energy. Rien n'a été envoyé\u202f; réessayez plus tard.",
     "windowClosedMemory": "La fenêtre qui mettait la mémoire à jour a été fermée avant la fin. Rien n'a été gardé\u202f; réessayez.",
     "storyIncomplete": "Une partie de cette histoire n'a pas pu être lue. La mémoire attend de pouvoir la relire\u202f; rien n'a été modifié.",
     "modelError@anna": "Le modèle n'a pas pu écrire cette réponse. Réessayez dans un instant.",

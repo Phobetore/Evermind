@@ -12,7 +12,7 @@ import type { DataSource } from "../contract";
 import { DataError } from "../errors";
 import type { AssistField, AssistResult, AssistState, Asking } from "../types";
 import { asCounted, forCard, heardBy, recording, type Recording } from "./calls";
-import { askedNow, limitsNow } from "./catalog";
+import { askedNow, limitsNow, modelToAsk } from "./catalog";
 import { textField } from "./characters";
 import { fresh, serverStamp, serverTime } from "./clock";
 import { mono } from "./host";
@@ -399,12 +399,13 @@ export async function cardAsk({ prompt, kind, existing }: { prompt: string; kind
   return { payload, model, learned, reasons, room, maxTokens: reasons ? Math.max(room, Math.min(windowLeft(payload, limits.window), mostWritten(limits))) : room };
 }
 
-/** A card begun: refused before anything is written when its brief, with the instructions and the
+/** A card begun: refused before anything is written when no model can be asked for it, or when its brief, with the instructions and the
  *  least room a card needs, cannot fit the host's window, as the server refuses one before its
  *  model; then its root, the person's fields written once beside it; then its stream, not waited
  *  for. A root that could not be written starts no stream. */
 async function begin(asked: ReturnType<typeof checkedAssist>): Promise<string> {
   const { prompt, kind, existing } = asked;
+  modelToAsk();
   const refusal = cardBriefFits({ context_size: limitsNow().window }, buildCardPayload({ prompt, kind, existing }), prompt, existing, kind);
   if (refusal) {
     throw new DataError(

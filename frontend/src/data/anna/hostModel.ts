@@ -5,7 +5,7 @@ import { pyLstrip, stripThought } from "@/engine/text";
 import type { Message } from "@/types";
 import type { Asking } from "../types";
 import * as kv from "./kv";
-import { ratioOf, type Earlier, type ModelRow } from "./learning";
+import { ratioOf, thoughtThrough, type Earlier, type ModelRow } from "./learning";
 import { STOPPED_FOR_LENGTH } from "./model";
 import { keys } from "./schema";
 
@@ -117,10 +117,11 @@ export const showsThinking = (raw: string, thought: number, stop: string | null)
 
 /** An answer no reply of a story keeps (the pen's, a card's, a memory's) showed that its model
  *  reasons: taught of the model served and of `asked`, the one its next ask is built for, as
- *  nothing kept says which was served. Never waited for: nothing hangs on the writing. */
-export function learnReasons(served: string | null | undefined, asked: string): void {
+ *  nothing kept says which was served. `filled`: the room it thought through without a word, when it did: the next
+ *  is given more (`thoughtThrough`). Never waited for: nothing hangs on the writing. */
+export function learnReasons(served: string | null | undefined, asked: string, filled: number | null = null): void {
   for (const name of new Set([served || asked, asked])) {
     shown.add(name);
-    void learn(name, () => ({ reasons: 1 }));
+    void learn(name, (current) => ({ reasons: 1, ...(filled === null ? {} : thoughtThrough(current, filled)) }));
   }
 }

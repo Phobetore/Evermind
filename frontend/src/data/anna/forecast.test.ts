@@ -156,6 +156,33 @@ describe("a reply", () => {
     expect(next.energy!.reply.likely).toBeCloseTo(taken(next.used_tokens, 900), 9);
   });
 
+  test.each([2_500, 5_000, 9_000])("of a model that thinks %i tokens in spite of what it was asked is foreseen with that thinking, as soon as it is known, and at all it may write once it thought its room away", async (thinking) => {
+    const s = await scene();
+    await foreseen(s, [80, 80, 80, 80]);
+    s.store.model.answer("run", (ask) => {
+      const read = Math.round(readBy(ask) * COUNTED);
+      const wrote = Math.min(thinking + 80, ask.maxTokens!);
+      const spare = wrote - thinking;
+      return {
+        pieces: spare > 0 ? [prose(spare)] : [], stop: wrote < thinking + 80 ? "maxTokens" : "endTurn", reasons: true,
+        usage: { prompt: read, completion: wrote, reasoning: Math.min(thinking, wrote) }, credits: taken(read, wrote),
+      };
+    });
+    const off: number[] = [];
+    const ceilings: number[] = [];
+    for (let n = 0; n < 8; n++) {
+      const { reply } = await s.ahead();
+      await s.reply(n === 0 ? "send" : "regenerate");
+      off.push(reply.likely / tookLast(s));
+      ceilings.push(s.store.model.runs.at(-1)!.maxTokens!);
+      if (n > 0) expect(reply.likely).toBeLessThanOrEqual(reply.most);
+    }
+    // The first took its whole room and wrote nothing: nothing said that it thinks.
+    expect(ceilings.slice(0, 2)).toEqual([1_024, 1_024 + 3_072]);
+    for (const ratio of off.slice(1)) expect(ratio).toBeGreaterThan(0.85);
+    for (const ratio of off.slice(3)) expect(ratio).toBeLessThan(1.1);
+  });
+
   test("with a long message typed for it is foreseen near what it takes, on a story that begins as on one that fills what is read", async () => {
     for (const [way, before, tokens] of [["balanced", 3, 1_000], ["maximum", 25, 1_000], ["balanced", 3, 16_000], ["maximum", 25, 16_000]] as const) {
       const s = await scene();
@@ -463,6 +490,49 @@ describe("the update of the memory that a reply sets off", () => {
     await s.reply();
     await until(() => s.passes() === 1);
     expect((await s.ahead()).memory).toBeNull();
+  });
+});
+
+describe("the thinking of a model known to reason", () => {
+  /** What the same story says of each action, its model known to reason or not. */
+  async function both(row: object, more: (s: Scene) => Promise<void> = async () => {}) {
+    const said = [];
+    for (const reasons of [0, 1]) {
+      const s = await scene();
+      await s.talk(9);
+      await more(s);
+      await learned(s, { ...row, reasons });
+      const { memory, remember, pen } = await s.ahead();
+      const card = await settled(s.data.energy!.card({ prompt: "A thief of the docks.", kind: "character", existing: {} }));
+      said.push({ memory: memory!, remember: remember!, pen, card, update: await settled(s.data.energy!.update()) });
+    }
+    return said as [(typeof said)[0], (typeof said)[0]];
+  }
+
+  test("is in what the pen, an update, a card and the settings say, as it was measured", async () => {
+    const thinking = 900;
+    const [plain, thinks] = await both({ token_ratio: 1, token_ratio_n: 4, reply_tokens_avg: { medium: { avg: 980, n: 4 }, thinking: { avg: thinking, n: 4 } } });
+    for (const what of ["memory", "remember", "pen", "card", "update"] as const) {
+      expect(thinks[what].likely - plain[what].likely, what).toBeCloseTo(taken(0, thinking), 6);
+      // What they may write has room for it, and more.
+      expect(thinks[what].most, what).toBeGreaterThan(thinks[what].likely);
+    }
+  });
+
+  test("is at all they may write where it filled the room it had: nothing says how much more it takes", async () => {
+    const [, thinks] = await both({ reply_tokens_avg: { thinking: { avg: 1_024, n: 1, least: true } } });
+    for (const what of ["memory", "remember", "pen", "card", "update"] as const) expect(thinks[what].likely, what).toBe(thinks[what].most);
+  });
+
+  test("is in what an update says when only the model asked for is known to reason, and another answers", async () => {
+    const other = async (s: Scene) => {
+      s.store.model.answer("run", (ask) => ({ ...counting(words(80), readBy(ask), 80), model: "maker/other" }));
+      await s.reply();
+    };
+    const [plain, thinks] = await both({ reply_tokens_avg: { thinking: { avg: 900, n: 4 } } }, other);
+    for (const what of ["memory", "remember"] as const) expect(thinks[what].likely - plain[what].likely, what).toBeCloseTo(taken(0, 900), 6);
+    // Its replies and the pen's words are the other's, of which nothing says that it thinks.
+    expect(thinks.pen).toEqual(plain.pen);
   });
 });
 
