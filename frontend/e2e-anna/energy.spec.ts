@@ -403,10 +403,10 @@ test("a pen whose model thought through all the room there is says what to chang
   await expect(line(page)).toContainText("reply");
   await pen(page).click();
   const advice = page.locator("[data-input-hint]");
-  await expect(advice).toHaveText(t("errors.modelThinksTooLong"));
+  await expect(advice).toHaveText(t("anna.thinksTooLong"));
   // What is only said in passing is gone long before that.
   await page.clock.runFor(60_000);
-  await expect(advice).toHaveText(t("errors.modelThinksTooLong"));
+  await expect(advice).toHaveText(t("anna.thinksTooLong"));
   await expect(advice).toBeInViewport({ ratio: 1 });
   // It goes with the next try.
   await pen(page).click();
@@ -436,7 +436,7 @@ test.describe("what is left of the person's Energy", () => {
     await sendButton(page).click();
     for (let round = 0; round < 2; round++) {
       await expect(page.getByRole("alert")).toHaveText(
-        "You do not have enough Energy left for this. Nothing is lost: your Energy renews every month in Anna, and you can try again then.");
+        "You do not have enough Energy left for this. Nothing is lost: Anna renews your Energy regularly, and you can try again then.");
       await expect(note(page)).toHaveText(SHORT);
       await expect(page.getByRole("button", { name: "Retry", exact: true })).toBeEnabled();
       await lighter(page).click();
@@ -903,7 +903,7 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
     await penThinksTooLong(page);
     await open(page, `/chat/${thinks.id}`);
     await page.getByTitle(say("chat.input.ghostwriteTitle"), { exact: true }).click();
-    await expect(page.locator("[data-input-hint]")).toHaveText(say("errors.modelThinksTooLong"));
+    await expect(page.locator("[data-input-hint]")).toHaveText(say("anna.thinksTooLong"));
     await holds("the pen's advice", "[data-chat-input]");
   });
 }

@@ -25,5 +25,5 @@ export function energyLeft(value: number, locale: string, t: T): string {
   const cents = Math.floor(Number((Math.max(0, value) * 100).toPrecision(12))) / 100;
   const [amount, decimals] = cents >= 10 ? [Math.floor(cents), 0] : [cents, cents > 0 ? 2 : 0];
   const written = new Intl.NumberFormat(locale, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(amount);
-  return t("spending.energy", { amount: written });
+  return t("anna.energy", { amount: written });
 }

@@ -71,10 +71,11 @@ const KIND_KEYS: Record<string, string> = {
   model_no_card: "errors.modelNoCard",
   // The card assistant's: the model reasoned and wrote not one character of answer.
   model_only_thought: "errors.modelOnlyThought",
-  // The browser edition's: the same in all the room a reply may be sent, which another try would be sent again, and take as
-  // much; and a list of the host's that holds no model it may ask for.
-  model_thinks_too_long: "errors.modelThinksTooLong",
-  model_none_listed: "errors.modelNoneListed",
+  // The browser edition's alone: the same in all the room a reply may be sent, which another try would be sent again, and
+  // take as much; and a list of the host's that holds no model it may ask for. A story taken to a server says neither: it
+  // waits for its reply there, with no word of why none came.
+  model_thinks_too_long: "anna.thinksTooLong",
+  model_none_listed: "anna.noneListed",
   // A reply with nothing in it, which the model's server ended with `reason`, a word of its own.
   model_withheld: "errors.modelWithheld",
   // The model's server refused the prompt as too long, twice: the next try sends less.
