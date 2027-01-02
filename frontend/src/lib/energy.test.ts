@@ -114,14 +114,14 @@ describe("a reply with what is typed for it", () => {
 });
 
 describe("the pen with what is typed", () => {
-  const ahead = { pen: { likely: 0.1, most: 0.15 }, typing: { price: 0.0001, ratio: 2, room: 1_000, story: 3_000, pen: { begun: 44, again: 0.05 } } };
+  const ahead = { pen: { likely: 0.1, most: 0.15 }, typing: { price: 0.0001, ratio: 2, room: 1_000, story: 3_000, begun: 44 } };
 
-  it("takes each word of it, as the host counts them, in the instruction it goes with, and reads the story that follows anew", () => {
+  it("takes each word of it, as the host counts them, in the instruction it goes with", () => {
     const { likely, most } = penWith(ahead, "I take the lamp, and");
-    expect(likely).toBeCloseTo(0.1 + (6 + 44) * 2 * 0.0001 + 0.05, 9);
+    expect(likely).toBeCloseTo(0.1 + (6 + 44) * 2 * 0.0001, 9);
     expect(most).toBeCloseTo(0.15 + (6 + 44) * 2 * 0.0001, 9);
     // As much as the whole of it, however little room a reply would have.
-    expect(penWith({ ...ahead, typing: { ...ahead.typing, room: 0 } }, "x".repeat(3_500)).likely).toBeCloseTo(0.1 + (1_001 + 44) * 2 * 0.0001 + 0.05, 9);
+    expect(penWith({ ...ahead, typing: { ...ahead.typing, room: 0 } }, "x".repeat(3_500)).likely).toBeCloseTo(0.1 + (1_001 + 44) * 2 * 0.0001, 9);
   });
 
   it("takes nothing more for blanks, which are not sent", () => {

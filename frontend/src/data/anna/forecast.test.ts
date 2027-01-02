@@ -517,10 +517,9 @@ describe("what its model has just read, which takes a tenth to be read again", (
     }
   });
 
-  test("is counted for an update of the memory only where it will still be so once the reply that sets it off is written", async () => {
+  test("is never counted for an update of the memory, though one asked a minute before read the same turns", async () => {
     const s = await begun();
     await settled(s.data.settings.update({ auto_memory: true } as never));
-    s.store.model.readKeptMs = 4 * MINUTE;
     // The one of the eighth reply cannot be read, and is tried again by the fifteenth, from the same turns on.
     s.store.model.answer("complete", (ask) => counting("Not JSON.", readBy(ask), 400));
     for (let n = 1; n <= 14; n++) {
@@ -528,17 +527,13 @@ describe("what its model has just read, which takes a tenth to be read again", (
       await vi.advanceTimersByTimeAsync(SECOND);
     }
     expect(s.passes()).toBe(1);
-    const at = s.store.model.completions[0].at;
-    const soon = (await s.ahead()).memory!.likely;
-    await vi.advanceTimersByTimeAsync(at + 3 * MINUTE + 10 * SECOND - Date.now());
-    const later = (await s.ahead()).memory!.likely;
-    expect(later).toBeGreaterThan(soon + 0.05);
-    s.store.model.answer("run", (ask) => ({ ...counting(prose(80), readBy(ask), 80), firstAfter: 50 * SECOND }));
+    const said = (await s.ahead()).memory!.likely;
     await s.reply();
     await until(() => s.passes() === 2);
-    const took = s.store.model.completions[1].took!;
-    expect(later / took).toBeGreaterThan(0.85);
-    expect(later / took).toBeLessThan(1.25);
+    const [first, second] = s.store.model.completions;
+    expect(second.at - first.at).toBeLessThan(2 * MINUTE);
+    expect(said / second.took!).toBeGreaterThan(0.95);
+    expect(said / second.took!).toBeLessThan(1.15);
   });
 
   test("is the whole of a prompt whose reply is written again, and is foreseen of it apart", async () => {
@@ -616,7 +611,7 @@ describe("what its model has just read, which takes a tenth to be read again", (
     for (let n = 1; n <= 3; n++) near(await turn(s), `turn ${n}`);
   });
 
-  test("is in what the pen, a Remember and a card asked for twice in a row are foreseen to take", async () => {
+  test("is none of what the pen, a Remember and a card take, which are said to take as much asked for twice in a row", async () => {
     const s = await begun();
     await s.talk(9, () => prose(80));
     s.store.model.answer("stream", (ask) => counting(ask.mark === null ? prose(60) : "{}", readBy(ask), ask.mark === null ? 300 : 1_300));
@@ -624,20 +619,18 @@ describe("what its model has just read, which takes a tenth to be read again", (
     const tookOf = (calls: readonly { took?: number | null }[]) => calls.at(-1)!.took!;
     const prompt = { prompt: `A thief of the docks. ${prose(40)}`, kind: "character" as const, existing: { description: prose(1_200) } };
     const first = { ...(await s.ahead()), card: await settled(s.data.energy!.card(prompt)) };
-    expect(first.card.holds).toBeUndefined();
     await settled(s.data.turns.impersonate(s.id));
     await settled(s.data.memories.extract(s.id)).catch(() => {});
     await settled(s.data.characters.assist.start({ ...prompt, client_id: "c" } as never));
     await vi.advanceTimersByTimeAsync(10 * SECOND);
     const again = { ...(await s.ahead()), card: await settled(s.data.energy!.card(prompt)) };
     for (const what of ["pen", "remember", "card"] as const) {
-      expect(first[what]!.likely - again[what]!.likely, what).toBeGreaterThan(0.05);
-      // Never in the most it takes: that moves only as the host has counted a prompt by now, for a tenth less here than it was
-      // estimated.
-      expect(again[what]!.most / first[what]!.most, what).toBeGreaterThan(0.9);
-      expect(again[what]!.most, what).toBeLessThanOrEqual(first[what]!.most);
+      // It moves only as the host has counted a prompt by now, for a tenth less here than it was estimated.
+      for (const each of ["likely", "most"] as const) {
+        expect(again[what]![each] / first[what]![each], `${what}, ${each}`).toBeGreaterThan(0.89);
+        expect(again[what]![each], `${what}, ${each}`).toBeLessThanOrEqual(first[what]![each]);
+      }
     }
-    expect(again.card.holds).toBeGreaterThan(3 * MINUTE);
     await settled(s.data.turns.impersonate(s.id));
     expect(again.pen.likely / tookOf(s.store.model.streams)).toBeGreaterThan(0.85);
     expect(again.pen.likely / tookOf(s.store.model.streams)).toBeLessThan(1.25);

@@ -2,8 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { t } from "../e2e/fixtures";
 import { answer, conversationWith, listing, open, scriptModel, send } from "./fixtures";
 
-/** What a model has just read takes a tenth to be read again, for some minutes: what the page says is then less, and is
- *  another once those minutes are past: a press goes by what it takes then. */
+/** What a model has just read for a reply takes a tenth to be read again, for some minutes: what the page says of the next is
+ *  then less, and is another once those minutes are past: a press goes by what it takes then. */
 
 const MINUTE = 60_000;
 const line = (page: Page) => page.locator("[data-energy-line]");
@@ -175,81 +175,25 @@ test("the last reply written again is asked about by what it takes, and not by w
   expect(await page.getByRole("alertdialog").count()).toBe(0);
 });
 
-test.describe("a card", () => {
-  const cost = (page: Page) => page.locator("[data-cost]");
-  const costs = async (page: Page) => Number((await cost(page).innerText()).match(/([\d.]+)/)?.[1] ?? NaN);
-  const generate = (page: Page) => page.getByRole("button", { name: "Generate the card", exact: true });
-  const streams = (page: Page) => page.evaluate(() => {
-    const { store } = window.evermindFake!;
-    store.pull();
-    return store.model.streams.length;
-  });
-  const FIELDS = {
+test("a card asked for just after another is said to take as much, as no lower price is given to what is not a reply", async ({ page }) => {
+  const costs = async () => Number((await page.locator("[data-cost]").innerText()).match(/([\d.]+)/)?.[1] ?? NaN);
+  const fields = {
     name: "Mira", tagline: "A thief", description: "She lives by the harbour.", personality: "Quick.", scenario: "A market.", greeting: "Looking?",
     alternate_greetings: [], example_dialogues: "", tags: [], lore_entries: [],
   };
-
-  /** A card written once, at what a model that has just read the most of the next one takes: what it was said to take before, and
-   *  after. */
-  async function written(page: Page, read: number): Promise<{ before: number; after: number }> {
-    await listing(page, { read, written: 100 });
-    await scriptModel(page, "stream", [1, 2].map(() => ({ pieces: [JSON.stringify(FIELDS)], usage: { prompt: 6_000, completion: 900 }, credits: "priced" as const })));
-    await page.clock.install();
-    await open(page, "/characters/new");
-    await page.getByPlaceholder(/^Describe the character you want/).fill("A thief of the docks, wary of everyone. ".repeat(400));
-    await page.waitForTimeout(700);
-    const before = await costs(page);
-    await generate(page).click();
-    if (before > 20) await answer(page, true);
-    await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Mira");
-    await expect.poll(() => costs(page)).toBeLessThan(before * 0.6);
-    // Of the form as it is once its fields are filled.
-    await page.waitForTimeout(1_000);
-    return { before, after: await costs(page) };
-  }
-
-  test("takes less just after another, and as much as ever once the minutes are past, said with no gesture", async ({ page }) => {
-    const { before, after } = await written(page, 57.47);
-    await page.clock.runFor(3 * MINUTE);
-    expect(await costs(page)).toBe(after);
-    await page.clock.runFor(MINUTE);
-    await expect.poll(() => costs(page)).toBeGreaterThan(before * 0.9);
-  });
-
-  test("pressed on a figure of before, as a phone that slept wakes, is asked about by what it takes now", async ({ page }) => {
-    const { before, after } = await written(page, 5_000);
-    expect(before).toBeGreaterThan(20);
-    expect(after).toBeLessThan(20);
-    await wakes(page);
-    await generate(page).click();
-    await expect(question(page)).toBeVisible();
-    expect(await asks(page)).toBeGreaterThan(20);
-    await answer(page, false);
-    expect(await streams(page)).toBe(1);
-  });
-
-  for (const known of [true, false]) {
-    test(`is asked about again where the question was read for longer than its figure was so${known ? "" : ", worked out as it was pressed"}`, async ({ page }) => {
-      const { after } = await written(page, 30_000);
-      expect(after).toBeGreaterThan(20);
-      // Pressed before the page knows what the form of now takes.
-      if (!known) await page.getByPlaceholder(/^Describe the character you want/).press("End");
-      if (!known) await page.getByPlaceholder(/^Describe the character you want/).pressSequentially("A");
-      await generate(page).click();
-      await expect(question(page)).toBeVisible();
-      const first = await asks(page);
-      // What it takes now is in its place before its minutes end, under the question.
-      await page.clock.runFor(3.5 * MINUTE);
-      for (let n = 0; n < 40 && (await costs(page)) < first * 1.5; n++) await page.clock.runFor(1_000);
-      await page.clock.runFor(30_000);
-      await page.waitForTimeout(600);
-      await question(page).getByRole("button").last().click();
-      await expect.poll(async () => ((await question(page).isVisible()) ? asks(page) : 0)).toBeGreaterThan(first * 1.5);
-      expect(await streams(page)).toBe(1);
-      await answer(page, true);
-      await expect.poll(() => streams(page)).toBe(2);
-    });
-  }
+  await listing(page);
+  await open(page, "/characters/new");
+  await page.getByPlaceholder(/^Describe the character you want/).fill("A thief of the docks, wary of everyone. ".repeat(400));
+  // As many as the host would count of it, the engine's estimate being a little over.
+  await scriptModel(page, "stream", [{ pieces: [JSON.stringify(fields)], usage: { prompt: 6_000, completion: 900 }, credits: "priced" as const }]);
+  await expect.poll(costs).toBeGreaterThan(0.4);
+  await page.waitForTimeout(700);
+  const before = await costs();
+  await page.getByRole("button", { name: "Generate the card", exact: true }).click();
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Mira");
+  // Of the form as it is once its fields are filled.
+  await page.waitForTimeout(1_000);
+  expect(await costs()).toBeGreaterThan(before * 0.85);
 });
 
 test("the last reply written again says less than a new one, as its model has just read the whole of it", async ({ page }) => {

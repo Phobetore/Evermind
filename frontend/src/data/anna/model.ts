@@ -447,7 +447,7 @@ export const promptOf = ({ system, content }: Pick<Turn, "system" | "content">):
 export async function* runTurn(a: Turn): AsyncGenerator<ModelEvent> {
   const { session, system, content, model, maxTokens, mark, reasons } = a;
   if (session === null) yield* stream({ system, messages: [{ role: "user", content }], model, maxTokens, mark, reasons }, a.signal);
-  else yield* noted(leaves(model, promptOf(a)), inSession({ ...a, session }));
+  else yield* noted(leaves(model, promptOf(a), "turn"), inSession({ ...a, session }));
 }
 
 async function* inSession(a: Turn & { session: string }): AsyncGenerator<ModelEvent> {
@@ -789,7 +789,7 @@ const usageOf = ({ usage, _meta }: { usage?: LlmUsage; _meta?: LlmMeta }): Usage
  *  read back, and is the connection to the model lost. */
 export async function complete(a: PlainCall): Promise<{ text: string; stop: string | null; usage: Usage; model: string | null }> {
   const host = await connect();
-  const read = leaves(a.model, a);
+  const read = leaves(a.model, a, "plain");
   try {
     const answer = await host.llm.complete(requestOf({ ...a, maxTokens: Math.min(a.maxTokens, COMPLETE_MAX) }), a.mark);
     read({ counted: usageOf(answer).input, by: answer.model });
@@ -809,7 +809,7 @@ export async function complete(a: PlainCall): Promise<{ text: string; stop: stri
  *  phone locked may say nothing more, not even its end, and a plain call cannot be read back. Stopped
  *  (`signal`), it ends there and then, whatever it was waiting for. */
 export async function* stream(a: PlainCall, signal: AbortSignal): AsyncGenerator<ModelEvent> {
-  yield* noted(leaves(a.model, a), streamed(a, signal));
+  yield* noted(leaves(a.model, a, "plain"), streamed(a, signal));
 }
 
 async function* streamed(a: PlainCall, signal: AbortSignal): AsyncGenerator<ModelEvent> {

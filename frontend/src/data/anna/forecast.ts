@@ -11,7 +11,7 @@ import type { Energy, EnergyAhead, LoreAhead, Message, Outlook } from "@/types";
 import type { DataSource } from "../contract";
 import { cardAsk } from "./assist";
 import { askedNow, forecastPrice, limitsNow, onPrices, priceNow, quotaOf, type Price } from "./catalog";
-import { energyOf, energyOfPrompt, FORECAST_WRITES, priceWith, spared, type Foreseen } from "./foreseen";
+import { energyOf, energyOfPrompt, FORECAST_WRITES, priceWith, spared } from "./foreseen";
 import { ratioIn, readLearned, wroteLately } from "./hostModel";
 import { marginFor, measuredReplies, ratioOf, thinkingTaken, type ModelRow } from "./learning";
 import { hostReply, promptOf, promptTokens, type Limits } from "./model";
@@ -33,10 +33,6 @@ const EXCHANGES_A_PASS = pass.MAINTENANCE_EVERY - pass.HOLD_BACK / 2;
 /** How many of a story's newest replies its next is foreseen by, when they were longer than its model's most often are: a
  *  story that has a long one now and then has another, which their average alone would say far under what it takes. */
 const REPLIES_LOOKED_AT = 4;
-
-/** How long after the line that says it an update of the memory leaves, beyond the time that line holds for: a reply is
- *  written first. */
-const AFTER_A_REPLY_MS = 60_000;
 
 /** What is known of the model an action will be served by (`served`), and of the story it is asked in: what the host counts of it
  *  for each token the engine estimates (`ratio`), and its newest replies (`lately`). */
@@ -111,7 +107,7 @@ function allCalled(entries: TurnInputs["lore_entries"], room: number): TurnInput
 function againOf(inputs: TurnInputs, { prompt, older }: Coming, known: Known, typed?: Message, lore?: LoreAhead): Spares {
   const { served, ratio, price } = known;
   const upTo = (chars?: number) => {
-    const { tokens, holds } = readAgain(served, prompt, ratio, { upTo: chars });
+    const { tokens, holds } = readAgain(served, prompt, ratio, chars);
     const reply = spared(tokens, price);
     return { reply, holds: reply > 0 ? holds : Infinity };
   };
@@ -121,6 +117,9 @@ function againOf(inputs: TurnInputs, { prompt, older }: Coming, known: Known, ty
   const lost = (chars: number) => whole.reply - upTo(chars).reply;
   return { ...whole, again: { lore: lost(entries), older: lost(older) } };
 }
+
+/** What is foreseen of a reply, and for how many ms it is so: as long as what was sent lately is read again. */
+type Foreseen = Energy & { holds: number };
 
 /** A reply under the story's way, from what it would read, less what is spared of it. */
 function replyAhead(entry: Outlook["current"], { counted }: Coming, known: Known, spares: Spares): Foreseen {
@@ -156,13 +155,9 @@ const typingAhead = ({ used_tokens, budget, parts }: Counted, { price, ratio }: 
   price: price.price_in / 1_000_000, ratio, room: Math.max(0, budget - used_tokens), story: parts.history, ...(again ? { again } : {}), ...(lore ? { lore } : {}),
 });
 
-/** What the pen's prompt (`pen`) becomes of a message begun in the box: one of a single letter says where it goes, and the
- *  words it goes with. */
-function begunAhead(inputs: TurnInputs, { learned, limits, served, ratio, price }: Known, { payload }: ReturnType<typeof penAsk>): NonNullable<EnergyAhead["typing"]["pen"]> {
-  const begun = penAsk(inputs, learned, limits, "x").payload;
-  const sparedUpTo = (upTo?: number) => spared(readAgain(served, payload, ratio, { upTo }).tokens, price);
-  return { begun: promptTokens(begun) - promptTokens(payload) - 1, again: sparedUpTo() - sparedUpTo(sameUpTo(payload, begun)) };
-}
+/** The words the pen's prompt (`pen`) puts a message begun in the box in, in the engine's tokens: one of a single letter tells. */
+const begunAhead = (inputs: TurnInputs, { learned, limits }: Known, { payload }: ReturnType<typeof penAsk>): number =>
+  promptTokens(penAsk(inputs, learned, limits, "x").payload) - promptTokens(payload) - 1;
 
 /** A message that is not in the story, `after` its last one by that much. */
 const added = ({ id, last_position }: TurnInputs["story"], role: "user" | "assistant", after: number, content: string): Message =>
@@ -190,7 +185,7 @@ function ahead(id: string, inputs: TurnInputs, entry: Outlook["current"], known:
   /** Null when it would ask nothing. */
   const update = (messages: Message[], byHand: boolean): Energy | null => {
     const built = kept && pass.extractionWithin(inputs, kept, messages, way, to);
-    return built && say(pass.passEnergy(built.payload, pass.writesOf(to.rows), way, to, known.price, byHand, byHand ? 0 : AFTER_A_REPLY_MS));
+    return built && pass.passEnergy(built.payload, pass.writesOf(to.rows), way, to, known.price, byHand);
   };
   const merging = kept && pass.condensationOf(inputs, kept);
   const next = withOneMore(inputs);
@@ -214,11 +209,11 @@ function ahead(id: string, inputs: TurnInputs, entry: Outlook["current"], known:
   const said: EnergyAhead = {
     reply: say(replyAhead(entry, coming, known, spares)),
     ...(over && redone ? { redo: say(replyAhead(entry, redone, known, againOf(over, redone, known))) } : {}),
-    typing: { ...typingAhead(coming.counted, known, spares, lore), pen: begunAhead(inputs, known, pen) },
+    typing: { ...typingAhead(coming.counted, known, spares, lore), begun: begunAhead(inputs, known, pen) },
     memory,
-    pen: say(energyOfPrompt(pen.payload, { writes: FORECAST_WRITES.pen, most: pen.room, price, ratio, reasoning: learned, model: known.served })),
+    pen: energyOfPrompt(pen.payload, { writes: FORECAST_WRITES.pen, most: pen.room, price, ratio, reasoning: learned, model: known.served }),
     remember: update(inputs.messages, true),
-    condense: merging && say(pass.passEnergy(merging.payload, pass.condenseWrites(to.rows), way, to, price, true)),
+    condense: merging && pass.passEnergy(merging.payload, pass.condenseWrites(to.rows), way, to, price, true),
   };
   return holds === Infinity ? said : { ...said, holds };
 }
@@ -259,10 +254,7 @@ async function outlookOf(id: string, onlyCurrent: boolean, waits: boolean): Prom
 async function card({ prompt, kind, existing }: Parameters<NonNullable<DataSource["energy"]>["card"]>[0]): Promise<Energy> {
   const price = await forecastPrice(askedNow());
   const { payload, model, learned, maxTokens } = await cardAsk({ prompt, kind, existing });
-  const { holds, ...energy } = energyOfPrompt(payload, {
-    writes: FORECAST_WRITES.card, most: maxTokens, price: priceWith(price, learned, model), ratio: ratioOf(learned), reasoning: learned, model,
-  });
-  return holds === Infinity ? energy : { ...energy, holds };
+  return energyOfPrompt(payload, { writes: FORECAST_WRITES.card, most: maxTokens, price, ratio: ratioOf(learned), reasoning: learned, model });
 }
 
 /** What an automatic update takes under the way offered: for whoever sets the memory, in no story. Of replies and updates as

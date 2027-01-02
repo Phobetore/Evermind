@@ -1,10 +1,11 @@
 /** What the host takes for a prompt it has read before. Typed beside the button: a name, and how many blocks of the
  *  story follow the same beginning ("a 0", then "a 1", "a 2"…). Each press opens a session of its own, as a reply of the
  *  edition does, whose system prompt begins like the one before it of the same name: pressed again a minute, or an hour
- *  later, it says what the host counted as read from its cache, and the Energy it took. */
+ *  later, it says what the host counted as read from its cache, and the Energy it took. "a 0 stream" and "a 0 complete" send
+ *  the same by the plain calls of the quill and of the memory, which have no session. */
 import { DEFAULT_MODEL, THINKING_OFF } from "@/data/anna/model";
 import { unique } from "@/data/anna/kv";
-import type { Frame } from "@/data/anna/host";
+import type { AnnaHost, Frame, LlmFrame } from "@/data/anna/host";
 import type { ModelStep } from "../guard";
 import { hint, named, refusalOf, tokensOf, words } from "./shared";
 
@@ -20,13 +21,30 @@ function promptOf(input: string | undefined): string {
   return [`Story ${name}.${words(START)}`, ...Array.from({ length: count }, (_, i) => `Message ${i + 1}:${words(BLOCK)}`)].join("\n\n");
 }
 
+/** The call typed after the blocks; a session's turn when none is. */
+const callOf = (input: string | undefined) => (["stream", "complete"] as const).find((call) => input?.trim().split(/\s+/)[2] === call) ?? null;
+
+/** What the host says of the same prompt sent by a plain call. */
+async function plainly(host: AnnaHost, call: "stream" | "complete", systemPrompt: string) {
+  const request = { systemPrompt, messages: [{ role: "user" as const, content: ASKED }], modelPreferences: hint(DEFAULT_MODEL), thinking: THINKING_OFF, maxTokens: MOST };
+  if (call === "complete") {
+    const { usage, _meta } = await host.llm.complete(request, null);
+    return { usage, took: _meta?.quotaConsumed ?? null };
+  }
+  let end: LlmFrame | null = null;
+  for await (const frame of host.llm.stream(request, new AbortController().signal, null)) if (frame.event === "complete") end = frame;
+  return { usage: end?.usage ?? null, took: end?._meta?.quotaConsumed ?? null };
+}
+
 export const cacheShareStep: ModelStep = {
   name: "cacheShare",
   input: "Name, and blocks: a 0",
   spends: (catalog, input) => (named(catalog, DEFAULT_MODEL)
-    ? [{ model: DEFAULT_MODEL, input: tokensOf(promptOf(input)), maxTokens: MOST, session: true }] : null),
+    ? [{ model: DEFAULT_MODEL, input: tokensOf(promptOf(input)), maxTokens: MOST, session: callOf(input) === null }] : null),
   run: async (host, { input }) => {
     const system_prompt = promptOf(input);
+    const call = callOf(input);
+    if (call) return { asked: input ?? null, at: new Date().toISOString(), ...(await plainly(host, call, system_prompt).catch((error) => ({ refused: refusalOf(error) }))) };
     const session = (await host.agent.create({ system_prompt }, null)).app_session_uuid;
     const said: Record<string, unknown> = { asked: input ?? null, at: new Date().toISOString() };
     try {

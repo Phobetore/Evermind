@@ -1,29 +1,18 @@
 import { data } from "@/data";
+import type { Energy, EnergyAhead } from "@/types";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RENEWED_BEFORE_MS } from "./energy";
 
 /** How early a timer may fire, by the clocks it is looked at with. */
 const EARLY_MS = 50;
 
-/** How many ms more something said now is so that is for `holds`: by both clocks of the device, as a phone that sleeps stops
- *  one of them. */
-function leftOf(holds: number): () => number {
-  const from = { now: Date.now(), mono: performance.now() };
-  return () => holds - Math.max(Math.abs(Date.now() - from.now), performance.now() - from.mono);
-}
-
-/** Gives what says whether something said now still is so, which is for that many ms, or until something changes it. */
-export function stillSo(holds = Infinity): () => boolean {
-  const left = leftOf(holds);
-  return () => left() > EARLY_MS;
-}
-
 /** Watches over something said that is so for `holds` ms from now: `renew` is called once shortly before its term, for what
  *  comes next to take its place with nothing seen of it, and `over` at that term, should nothing have by then. A phone that
  *  sleeps stops its timers, and one of its clocks with them: it is looked at again as the page is come back to, and as
  *  something is about to be asked for on it (`isOver`). */
 export function watchTerm(holds: number, { renew, over }: { renew: () => void; over: () => void }): { isOver: () => boolean; stop: () => void } {
-  const left = leftOf(holds);
+  const from = { now: Date.now(), mono: performance.now() };
+  const left = () => holds - Math.max(Math.abs(Date.now() - from.now), performance.now() - from.mono);
   let asked = false;
   let ended = false;
   const look = () => {
@@ -63,7 +52,7 @@ export function watchTerm(holds: number, { renew, over }: { renew: () => void; o
  *  worked out again (`renew`): the page is then as it was before anything was said, and `ended` is told of it there and
  *  then: of that figure alone as its minutes end, as another may be there and not drawn yet; of any (null) for a price.
  *  `holds`: the same, looked at as something is asked for. */
-export function useHolding<Said extends { holds?: number }>(said: Said | null, renew: () => void, ended?: (said: Said | null) => void): { over: boolean; holds: () => boolean } {
+export function useHolding<Said extends Energy | EnergyAhead>(said: Said | null, renew: () => void, ended?: (said: Said | null) => void): { over: boolean; holds: () => boolean } {
   const [past, setPast] = useState<Said | null>(null);
   const gone = useRef<Said | null>(null);
   const term = useRef<ReturnType<typeof watchTerm> | null>(null);
@@ -73,8 +62,9 @@ export function useHolding<Said extends { holds?: number }>(said: Said | null, r
     ended?.(what);
   }, [said, ended]);
   useEffect(() => {
-    if (said?.holds === undefined) return;
-    const its = (term.current = watchTerm(said.holds, { renew, over: () => over(said) }));
+    const holds = said && "holds" in said ? said.holds : undefined;
+    if (holds === undefined) return;
+    const its = (term.current = watchTerm(holds, { renew, over: () => over(said) }));
     return () => {
       its.stop();
       term.current = null;

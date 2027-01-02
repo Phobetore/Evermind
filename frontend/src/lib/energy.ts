@@ -77,14 +77,12 @@ export function replyWith({ reply, typing: { price, ratio, room, story, again, l
   return { likely: reply.likely + more + lost, most: reply.most + more };
 }
 
-/** What the pen takes with this text begun in the box, which goes with its prompt and changes it before the turns of the story.
- *  Nothing more for blanks, which are not sent. */
-export function penWith({ pen, typing: { price, ratio, pen: its } }: Pick<EnergyAhead, "pen" | "typing">, text: string): Energy {
+/** What the pen takes with this text begun in the box, which goes with its prompt. Nothing more for blanks, which are not sent. */
+export function penWith({ pen, typing: { price, ratio, begun: around = 0 } }: Pick<EnergyAhead, "pen" | "typing">, text: string): Energy {
   const begun = pyStrip(text);
   if (!begun) return pen;
-  const { begun: around = 0, again = 0 } = its ?? {};
   const more = (estimateTokens(begun) + around) * ratio * price;
-  return { likely: pen.likely + more + again, most: pen.most + more };
+  return { likely: pen.likely + more, most: pen.most + more };
 }
 
 /** The least an action is said to take, when it takes anything. */

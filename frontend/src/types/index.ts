@@ -330,8 +330,6 @@ export interface OutlookEntry {
  *  page says. `most`: what its request may take at most, which is what the host weighs it by. */
 export interface Energy {
   likely: number; most: number;
-  /** For how many ms it is so, where that is not for as long as nothing changes (`EnergyAhead.holds`). */
-  holds?: number;
 }
 
 /** What the engine reads to say which entries of a lorebook the next message calls (`matchLore`): the `entries` and the
@@ -362,9 +360,8 @@ export interface EnergyAhead {
    *  once older words leave it (`older`); absent when nothing is. */
   typing: {
     price: number; ratio: number; room: number; story: number; again?: { lore: number; older: number }; lore?: LoreAhead;
-    /** The same of the pen, which is sent what is typed in the words of an instruction (`begun`, in the engine's tokens), before
-     *  the turns of the story: what was spared of those in `pen` no longer is (`again`). */
-    pen?: { begun: number; again: number };
+    /** What goes with what is typed when the pen is sent it, in the engine's tokens: the words of an instruction. */
+    begun?: number;
   };
   /** The update of the memory that this reply will set off; null when it sets none off. */
   memory: Energy | null;

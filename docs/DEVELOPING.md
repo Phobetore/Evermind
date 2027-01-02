@@ -337,7 +337,8 @@ says which model was served. With none kept, or one cut short or stopped for rep
 for the model an earlier reply names, or for the one asked for: that one is taught it too, or the
 next turn would send the same ceiling, for the thinking to fill again. A pen, a card and a memory
 pass keep nothing that names their model, so they always teach both the one served and the one
-their next ask is built for. The host counts the thinking only when it can: a room that ran out
+their next ask is built for. The platform counts a token of thinking for a model it kept from it: fewer than
+sixteen are none (`thoughtOf` in `src/data/anna/model.ts`). The host counts the thinking only when it can: a room that ran out
 before a word was written shows it too. A server sends a model that reasons no ceiling. Here every
 call carries one, as the platform weighs a request by the most it may write, one with no ceiling
 by the most its model can, and takes what that costs. A reply has its way's room, or what its
@@ -423,9 +424,11 @@ time, four afterwards, and opens its session: each needs what the one before it 
 (`roundTrips.test.ts` says what, and counts them). A call takes the platform a quarter of a second and
 a session about two: one more to wait for is felt at every reply.
 
-The platform takes a tenth for what its model has just read: the beginning a prompt shares with one sent
-some minutes before, in whole blocks of tokens, whatever session it goes in. So the page keeps the last
-prompts it sent, as they left (`src/data/anna/rereads.ts`), and builds the one to come with the functions
+The platform takes a tenth for what its model has just read for a turn: the beginning a prompt shares with
+one sent some minutes before, in whole blocks of tokens, whatever session it goes in. A plain call takes the
+whole price, asked again within seconds: so nothing is taken off what the pen, an update of the memory and a
+card are said to take (the `cacheShare` measure of the probe asks the same by each of the three). The page
+keeps the last prompts it sent, as they left (`src/data/anna/rereads.ts`), and builds the one to come with the functions
 that will build it: a way whose oldest turns leave, a fact added, a summary written over or an entry
 called stop what is read again there by themselves. A page just opened keeps none, and says the whole
 price. What is said so holds for four minutes, two less than the platform was seen to keep a prompt:

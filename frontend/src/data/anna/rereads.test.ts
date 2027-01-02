@@ -23,7 +23,7 @@ afterEach(() => vi.useRealTimers());
 /** A prompt of `system` plain characters, then these: `tail` tells one from another that begins alike. */
 const prompt = (system: number, tail = "", contents: string[] = ["And then?"]) =>
   ({ system: `${`story ${"x".repeat(names)} `.repeat(Math.ceil(system / 8)).slice(0, system)}${tail}`, messages: contents.map((content) => ({ content })) });
-const sent = (of: ReturnType<typeof prompt>, counted: number | null = null) => leaves(MODEL, of)({ counted });
+const sent = (of: ReturnType<typeof prompt>, counted: number | null = null) => leaves(MODEL, of, "turn")({ counted });
 
 describe("what the model reads again of a prompt", () => {
   test("is the beginning it shares with one sent lately, by whole blocks of 1,024 tokens, and never one that is not sure", () => {
@@ -57,7 +57,7 @@ describe("what the model reads again of a prompt", () => {
     sent(first, 5_060);
     expect(readAgain(MODEL, prompt(10_500, " She waits. ".repeat(600)), 1).tokens).toBe(4 * BLOCK);
     expect(readAgain(MODEL, prompt(10_500, " She waited. ".repeat(600)), 1).tokens).toBe(2 * BLOCK);
-    expect(readAgain(MODEL, first, 1, { upTo: 10_500 }).tokens).toBe(2 * BLOCK);
+    expect(readAgain(MODEL, first, 1, 10_500).tokens).toBe(2 * BLOCK);
     expect(readAgain(MODEL, { ...first, system: `A${first.system}` }, 1).tokens).toBe(0);
     // A system prompt that ends where the other goes on is not the same beginning past that place.
     const [short, long] = [prompt(7_000, "", ["x".repeat(7_000)]), prompt(7_000, "x".repeat(7_000))];
@@ -93,7 +93,7 @@ describe("what the model reads again of a prompt", () => {
 
   test("is of its own model, of this page, and of a prompt the host has read: not one that only left", () => {
     const first = prompt(10_500);
-    const read = leaves(MODEL, first);
+    const read = leaves(MODEL, first, "turn");
     expect(readAgain(MODEL, first, 1).tokens).toBe(0);
     read();
     // Read, and not counted yet: foreseen from the words, with room for what the count may be.
@@ -107,11 +107,19 @@ describe("what the model reads again of a prompt", () => {
     expect(readAgain("another", first, 1).tokens).toBe(5 * BLOCK);
   });
 
+  test("is none of a prompt sent by a plain call, which the platform takes the whole price of, asked again or not", () => {
+    const first = prompt(10_500);
+    leaves(MODEL, first, "plain")({ counted: 3_000 });
+    expect(readAgain(MODEL, first, 1)).toEqual({ tokens: 0, holds: Infinity });
+    // What the host counted of it tells of the others all the same.
+    expect(countAhead(MODEL, first, 1)).toBeCloseTo(3_000, 9);
+  });
+
   test("of a prompt the host has not counted is foreseen for a little less than its words make, and for less still when it has counted none", () => {
     // 3,500 tokens by the engine's estimate, whatever the host makes of them.
     for (const [ratio, blocks] of [[0.9, 2], [0.95, 3], [1, 2], [1.01, 3]] as const) {
       const first = prompt(12_250, "", []);
-      leaves(MODEL, first)();
+      leaves(MODEL, first, "turn")();
       expect(readAgain(MODEL, first, ratio).tokens, `at ${ratio}`).toBe(blocks * BLOCK);
       names++;
     }
@@ -119,14 +127,12 @@ describe("what the model reads again of a prompt", () => {
 
   test("is so for four minutes from when it was sent, whenever the host read it, and less a margin for the page to say so again", async () => {
     const first = prompt(10_500);
-    const read = leaves(MODEL, first);
+    const read = leaves(MODEL, first, "turn");
     await vi.advanceTimersByTimeAsync(MINUTE);
     read({ counted: 3_000 });
     expect(readAgain(MODEL, first, 1)).toEqual({ tokens: 2 * BLOCK, holds: 3 * MINUTE });
     await vi.advanceTimersByTimeAsync(3 * MINUTE - 11 * SECOND);
     expect(readAgain(MODEL, first, 1)).toEqual({ tokens: 2 * BLOCK, holds: 11 * SECOND });
-    // What leaves a minute from now will be too late for it.
-    expect(readAgain(MODEL, first, 1, { later: MINUTE })).toEqual({ tokens: 0, holds: Infinity });
     await vi.advanceTimersByTimeAsync(SECOND);
     expect(readAgain(MODEL, first, 1)).toEqual({ tokens: 0, holds: Infinity });
   });
@@ -170,19 +176,19 @@ describe("what the host will count of a prompt", () => {
   test("is what it is taken for until the host has counted one of this page's for the same model", () => {
     const first = all("x".repeat(7_000 + names));
     expect(countAhead("m2", first, 1_234)).toBe(1_234);
-    leaves("m2", first)();
+    leaves("m2", first, "plain")();
     expect(countAhead("m2", first, 1_234)).toBe(1_234);
-    leaves("m2", first)({ counted: 2_000 });
+    leaves("m2", first, "plain")({ counted: 2_000 });
     expect(countAhead("m2", first, 1_234)).toBeCloseTo(2_000, 9);
     expect(countAhead("m3", first, 1_234)).toBe(1_234);
   });
 
   test("is as much for each character as of the same kind before, and as much as a tokenizer may make of the others", () => {
-    leaves("m4", all("x".repeat(8_000)))({ counted: 2_000 });
+    leaves("m4", all("x".repeat(8_000)), "plain")({ counted: 2_000 });
     expect(countAhead("m4", all("y".repeat(4_000)), 0)).toBeCloseTo(1_000, 9);
     expect(countAhead("m4", all("7".repeat(4_000)), 0)).toBeCloseTo(5_000, 9);
     // By the one that tells it best: of numbers too, none of which is counted for more than it was.
-    leaves("m4", all("7".repeat(8_000)))({ counted: 8_000 });
+    leaves("m4", all("7".repeat(8_000)), "turn")({ counted: 8_000 });
     expect(countAhead("m4", all("7".repeat(4_000)), 0)).toBeCloseTo(4_000, 9);
     expect(countAhead("m4", all("y".repeat(4_000)), 0)).toBeCloseTo(1_000, 9);
   });

@@ -175,7 +175,6 @@ export function restartIds(): void {
 
 /** A prompt as its model reads it, the system prompt first. */
 const wholeOf = (system: string, contents: readonly string[]) => [system, ...contents].join("\u0000");
-const textOf = ({ systemPrompt = "", messages }: LlmRequest) => wholeOf(systemPrompt, messages.map(({ content }) => content));
 
 /** How far two texts are the same from their beginning. */
 function alike(a: string, b: string): number {
@@ -282,7 +281,7 @@ export class FakeModel {
     return this.queues[kind].shift() ?? this.answers[kind]?.(ask) ?? this.fallback;
   }
 
-  /** The prompts this model has read by now and still holds: each since its first word, or since it would have come. */
+  /** The prompts of turns this model has read by now and still holds: each since its first word, or since it would have come. */
   private held(model: string): string[] {
     const now = this.now();
     const fresh = (at: number, read: number | null | undefined) => read != null && read <= now && now <= at + this.readKeptMs;
@@ -292,8 +291,7 @@ export class FakeModel {
       const turnedAway = fail !== undefined && fail.after === 0 && fail.code !== "empty_completion" && fail.code !== "transport";
       return (run.script.model ?? run.model ?? SERVED) === model && fresh(run.at, turnedAway || (run.cancelledAt !== null && run.cancelledAt < first) ? null : first);
     });
-    const plain = [...this.completions, ...this.streams].filter(({ at, read, served }) => served === model && fresh(at, read));
-    return [...runs.map(({ system, content }) => wholeOf(system, [content])), ...plain.map(({ request }) => textOf(request))];
+    return runs.map(({ system, content }) => wholeOf(system, [content]));
   }
 
   /** How many of a prompt's tokens its model reads again: those of the longest beginning it shares with one it holds, as
@@ -304,11 +302,12 @@ export class FakeModel {
     return Math.floor(Math.min(same, tokens) / this.blockTokens) * this.blockTokens;
   }
 
-  /** A script as its call begins: with what it takes by the list, where it says that it is priced. */
-  private begun(script: Script, model: string, text: string): { script: Running; again: number } {
+  /** A script as its call begins: with what it takes by the list, where it says that it is priced. `text`: the prompt of a
+   *  turn; none of a plain call, which takes the whole price of what it reads, asked again within seconds. */
+  private begun(script: Script, model: string, text?: string): { script: Running; again: number } {
     const { credits, ...rest } = script;
     const { prompt = 0, completion = 0 } = script.usage ?? {};
-    const again = this.again(model, text, prompt);
+    const again = text === undefined ? 0 : this.again(model, text, prompt);
     const { inputCU, outputCU } = (this.catalog.models.find(({ modelName }) => modelName === model)?.pricing ?? {}) as { inputCU?: number; outputCU?: number };
     const taken = inputCU === undefined || outputCU === undefined ? null
       : ((prompt - again) * inputCU + again * inputCU * AGAIN_SHARE + completion * outputCU) / 1e6;
@@ -562,7 +561,7 @@ export class FakeModel {
       const asked = this.scriptFor(call, { window, request, mark: (args.mark as string | null) ?? null });
       if (asked.fail?.after === -1) throw refusal(asked.fail.code, asked.fail.message, asked.fail.data);
       const served = asked.model ?? hintOf(request.modelPreferences) ?? SERVED;
-      const { script } = this.begun(asked, served, textOf(request));
+      const { script } = this.begun(asked, served);
       const until = now + script.firstAfter + script.every * Math.max(script.pieces.length - 1, 0);
       const record: LlmRecord = {
         window, mark: (args.mark as string | null) ?? null, request, at: now, until, served,

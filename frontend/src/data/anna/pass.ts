@@ -18,7 +18,7 @@ import { DataError } from "../errors";
 import type { ConsolidateResult, ExtractResult } from "../types";
 import { answeredBy, asCounted, forConversation, recording, type Recording, type Who } from "./calls";
 import { limitsNow, modelToAsk, priceNow, type Price } from "./catalog";
-import { energyOfPrompt, FORECAST_WRITES, priceWith, type Foreseen } from "./foreseen";
+import { energyOfPrompt, FORECAST_WRITES } from "./foreseen";
 import { age, fresh, serverMs, serverStamp, serverTime } from "./clock";
 import { learnPass, learnReasons, ratioIn, readLearned, servedBefore, showsThinking } from "./hostModel";
 import * as kv from "./kv";
@@ -414,12 +414,12 @@ export function roomsFor(
 
 /** What a pass over this prompt is foreseen to take, which most often `writes` that much, its thinking in. `again`: one the
  *  person asks for, whose answer is asked for a second time when it runs out of its room: that is in what it may take at
- *  most. `later`: how long after this is said it leaves, for one that a reply sets off. */
+ *  most. */
 export function passEnergy(
-  payload: Parameters<typeof promptTokens>[0], writes: number, way: Way, asked: Asked, price: Price, again: boolean, later = 0,
-): Foreseen {
+  payload: Parameters<typeof promptTokens>[0], writes: number, way: Way, asked: Asked, price: Price, again: boolean,
+): Energy {
   const { own, left, room, first } = roomsFor(payload, way, asked);
-  const its = { writes, most: first, price, ratio: asked.ratio, reasoning: null, model: asked.served, later };
+  const its = { writes, most: first, price, ratio: asked.ratio, reasoning: null, model: asked.served };
   const energy = energyOfPrompt(payload, its);
   const { second } = secondAsk(own, room, left, STOPPED_FOR_LENGTH, 0, true, false);
   if (!again || second === null) return energy;
@@ -445,7 +445,7 @@ async function askedOf(messages: readonly Message[]): Promise<Asked & { price: P
   const rows = await Promise.all([...new Set([served, model])].map((name) => readLearned(name)));
   return {
     model, served, limits: limitsNow(model), rows, ratio: ratioIn(messages, { model_id: model, model: served }, rows[0]),
-    price: priceWith(priceNow(served), rows[0], served),
+    price: priceNow(served),
   };
 }
 

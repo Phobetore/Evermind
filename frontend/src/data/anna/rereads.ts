@@ -71,10 +71,11 @@ const NEVER_COUNTED = 0.85;
 /** A prompt as it goes to a model: what both its calls and what foresees them are given. */
 export type Prompt = { system: string; messages: readonly { content?: string | null }[] };
 
-/** `model`: the one it was asked of, then the one that served it, once the host says which. `read`: whether that one has read
- *  it, which a call refused, or dropped from its line, never is. `counted`: its tokens, as the host said them. `kinds`: its
- *  characters by kind, once they were asked for. */
-type Sent = { model: string; text: string; at: Moment; read: boolean; counted: number | null; kinds?: number[] };
+/** `model`: the one it was asked of, then the one that served it, once the host says which. `turn`: whether it was a turn of a
+ *  session, of which alone the host takes less for what its model has just read. `read`: whether that one has read it, which a
+ *  call refused, or dropped from its line, never is. `counted`: its tokens, as the host said them. `kinds`: its characters by
+ *  kind, once they were asked for. */
+type Sent = { model: string; text: string; turn: boolean; at: Moment; read: boolean; counted: number | null; kinds?: number[] };
 
 /** What was sent last, oldest first. */
 const sent: Sent[] = [];
@@ -91,10 +92,10 @@ export const since = (at: Moment): number => Math.max(Math.abs(now() - at.now), 
 /** What the host says of a prompt its model has read: how many tokens it was, and which model that is. */
 export type Read = (said?: { counted?: number | null; by?: string | null }) => void;
 
-/** A prompt leaves for a model. Gives back what says that it was read, as its first word or its count does: until then it is
- *  counted on for nothing. */
-export function leaves(model: string, prompt: Prompt): Read {
-  const its: Sent = { model, text: textOf(prompt), at: moment(), read: false, counted: null };
+/** A prompt leaves for a model, as a turn of a session or by a plain call. Gives back what says that it was read, as its first
+ *  word or its count does: until then it is counted on for nothing. */
+export function leaves(model: string, prompt: Prompt, as: "turn" | "plain"): Read {
+  const its: Sent = { model, text: textOf(prompt), turn: as === "turn", at: moment(), read: false, counted: null };
   return ({ counted, by } = {}) => {
     if (!its.read) {
       its.read = true;
@@ -121,15 +122,15 @@ export const sameUpTo = (one: Prompt, other: Prompt): number => alike(textOf(one
 export type Again = { tokens: number; holds: number };
 const NOTHING: Again = { tokens: 0, holds: Infinity };
 
-/** What a model (`model`: the one that will serve it) will read again of a prompt, were it sent now, or that much `later`; never
- *  past `upTo` of its characters.
+/** What a model (`model`: the one that will serve it) will read again of the prompt of a turn, were it sent now; never past
+ *  `upTo` of its characters.
  *  `ratio`: what the host counts of this story for each token the engine estimates. */
-export function readAgain(model: string, prompt: Prompt, ratio: number, { later = 0, upTo = Infinity }: { later?: number; upTo?: number } = {}): Again {
+export function readAgain(model: string, prompt: Prompt, ratio: number, upTo = Infinity): Again {
   const text = textOf(prompt);
   let best = NOTHING;
   for (const one of sent) {
-    const holds = KEPT_MS - since(one.at) - later;
-    if (one.model !== model || holds <= RENEWED_BEFORE_MS) continue;
+    const holds = KEPT_MS - since(one.at);
+    if (!one.turn || one.model !== model || holds <= RENEWED_BEFORE_MS) continue;
     const shared = Math.min(alike(one.text, text), upTo);
     const whole = one.counted ?? estimateTokens(one.text) * ratio * (ratio === 1 ? NEVER_COUNTED : UNCOUNTED);
     const beside = mostBeside(kindsIn(one.text, shared, one.text.length), kindsIn(one.text, 0, shared));

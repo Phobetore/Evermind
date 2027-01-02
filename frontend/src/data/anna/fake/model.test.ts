@@ -693,7 +693,7 @@ describe("what the host's model reads again", () => {
     expect((await asked(store, 2_427)).again).toBe(2_048);
   });
 
-  test("is in what a completion and a stream take, which say nothing of it", async () => {
+  test("takes the whole price in a completion and a stream, as the platform was measured to, asked again at once", async () => {
     const store = new FakeStore();
     priced(store);
     const host = new FakeHost(store);
@@ -707,14 +707,13 @@ describe("what the host's model reads again", () => {
       return answer;
     };
     const full = (2_427 * IN + 9 * OUT) / 1e6;
-    const less = ((2_427 - 2_048) * IN + 2_048 * AGAIN + 9 * OUT) / 1e6;
     const first = await took();
     expect(first._meta!.quotaConsumed).toBeCloseTo(full, 9);
     expect(JSON.stringify(first.usage)).not.toContain("cache");
-    expect((await took())._meta!.quotaConsumed).toBeCloseTo(less, 9);
+    expect((await took())._meta!.quotaConsumed).toBeCloseTo(full, 9);
     const live = reader(host.llm.stream(request, new AbortController().signal, null));
     await vi.advanceTimersByTimeAsync(1_000);
-    expect((live.frames.at(-1) as { _meta?: { quotaConsumed?: number } })._meta!.quotaConsumed).toBeCloseTo(less, 9);
+    expect((live.frames.at(-1) as { _meta?: { quotaConsumed?: number } })._meta!.quotaConsumed).toBeCloseTo(full, 9);
   });
 
   test("with a price of the script's own, or none in the list, what it took is as the script says, or is not said", async () => {
