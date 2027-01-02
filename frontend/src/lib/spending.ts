@@ -95,10 +95,11 @@ function format(locale: string, currency: string, decimals: number): Intl.Number
   return made;
 }
 
-/** A number of a unit: a currency by its sign, Energy by its name. */
-function written(amount: number, currency: string, decimals: number, locale: string, t: T): string {
+/** A number of a unit: a currency by its sign, Energy by its name, which is the same in every language. This page is drawn by
+ *  both editions, and the sentences on Energy are the browser edition's alone. */
+function written(amount: number, currency: string, decimals: number, locale: string): string {
   const said = format(locale, currency, decimals).format(amount);
-  return currency === ENERGY ? t("anna.energy", { amount: said }) : said;
+  return currency === ENERGY ? `${said}\u00a0Energy` : said;
 }
 
 /** From ten cents an amount is said to the cent. */
@@ -110,11 +111,11 @@ const LEAST_SAID = 0.0001;
  *  written (lib/money.ts): a cheap model's replies are "0.0042", not all "less than 0.01". Nothing
  *  at all has no cents to show. */
 export function amountText(cost: number, currency: string, locale: string, t: T): string {
-  if (!(cost > 0)) return written(0, currency, 0, locale, t);
-  if (cost < LEAST_SAID) return t("spending.money.under", { money: written(LEAST_SAID, currency, 4, locale, t) });
-  if (cost >= TO_THE_CENT) return written(cost, currency, 2, locale, t);
+  if (!(cost > 0)) return written(0, currency, 0, locale);
+  if (cost < LEAST_SAID) return t("spending.money.under", { money: written(LEAST_SAID, currency, 4, locale) });
+  if (cost >= TO_THE_CENT) return written(cost, currency, 2, locale);
   const { rounded, decimals } = twoFigures(cost);
-  return written(rounded, currency, decimals, locale, t);
+  return written(rounded, currency, decimals, locale);
 }
 
 /** The amount of a line or a total, with the calls it could not price; never zero for calls that
@@ -155,7 +156,7 @@ export function duringText(per: Period, since: string, locale: string, t: T, tod
 /** What a hundred replies of an AI cost, measured from its last ones, in the unit of what it speaks of. */
 export function measuredText(measured: { cost: number; n: number; typed: boolean }, currency: string, locale: string, t: T): string {
   const { rounded, decimals } = figuresOf100(measured.cost);
-  const said = t("money.measured", { amount: written(rounded, currency, decimals, locale, t), count: measured.n });
+  const said = t("money.measured", { amount: written(rounded, currency, decimals, locale), count: measured.n });
   return measured.typed ? said + t("money.measuredTyped") : said;
 }
 
