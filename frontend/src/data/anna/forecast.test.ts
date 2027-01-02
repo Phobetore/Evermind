@@ -55,12 +55,13 @@ const priced = (inputCU: number, outputCU: number, more: object = {}): Catalog =
 
 const words = (tokens: number) => "The tide comes in, and she waits. ".repeat(Math.ceil((tokens / COUNTED) * 3.5 / 34)).slice(0, Math.round((tokens / COUNTED) * 3.5));
 
-/** The same in words that never repeat themselves, as a reply that does is stopped there. */
+/** The same in words that never repeat themselves, as a reply that does is stopped there: of plain letters, which the host
+ *  here counts as any other character. */
 let drawn = 0;
 function prose(tokens: number): string {
   const most = Math.round((tokens / COUNTED) * 3.5);
   let text = "";
-  while (text.length < most) text += `${((++drawn * 7_919) % 999_983).toString(36)}x${drawn % 9 ? " " : ". "}`;
+  while (text.length < most) text += `${((++drawn * 7_919) % 999_983).toString(26).replace(/\d/g, (digit) => "qrstuvwxyz"[Number(digit)])}x${drawn % 9 ? " " : ". "}`;
   return text.slice(0, most).trim();
 }
 

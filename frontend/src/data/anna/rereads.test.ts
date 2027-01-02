@@ -20,21 +20,22 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-/** A prompt of `system` characters, then these: `tail` tells one from another that begins alike. */
+/** A prompt of `system` plain characters, then these: `tail` tells one from another that begins alike. */
 const prompt = (system: number, tail = "", contents: string[] = ["And then?"]) =>
-  ({ system: `${`story ${names}, `.repeat(Math.ceil(system / 8)).slice(0, system)}${tail}`, messages: contents.map((content) => ({ content })) });
+  ({ system: `${`story ${"x".repeat(names)} `.repeat(Math.ceil(system / 8)).slice(0, system)}${tail}`, messages: contents.map((content) => ({ content })) });
 const sent = (of: ReturnType<typeof prompt>, counted: number | null = null) => leaves(MODEL, of)({ counted });
 
 describe("what the model reads again of a prompt", () => {
   test("is the beginning it shares with one sent lately, by whole blocks of 1,024 tokens, and never one that is not sure", () => {
-    // 10,500 characters, which the host counted 3,000 tokens with what follows them.
+    // 10,500 characters, which the host counted 3,000 tokens with the few that follow them.
     const first = prompt(10_500);
     expect(readAgain(MODEL, first, 1)).toEqual({ tokens: 0, holds: Infinity });
     sent(first, 3_000);
     expect(readAgain(MODEL, prompt(10_500, " More of it."), 1).tokens).toBe(2 * BLOCK);
     // Not the whole of the third block, and next to nothing over it.
     expect(readAgain(MODEL, prompt(10_500, " More."), 1).tokens).toBe(2 * BLOCK);
-    sent(prompt(10_500), 3_075);
+    // 3,074 of these would be in it, two over the third block: as many as the host may put around the text.
+    sent(prompt(10_500), 3_080);
     expect(readAgain(MODEL, prompt(10_500, " More."), 1).tokens).toBe(2 * BLOCK);
     sent(prompt(10_500), 3_090);
     expect(readAgain(MODEL, prompt(10_500, " More."), 1).tokens).toBe(3 * BLOCK);
@@ -64,13 +65,29 @@ describe("what the model reads again of a prompt", () => {
     expect(readAgain(MODEL, long, 1).tokens).toBe(BLOCK);
   });
 
-  test("with words the host counts for more after it than in it, is foreseen for less", () => {
-    // Half of the characters sent are shared, and they are a quarter of the tokens.
-    for (const [after, blocks] of [["a", 3], ["\u00e9", 2], ["\u0436", 2], ["\u6d77", 1]] as const) {
-      const all = prompt(7_300, after.repeat(7_300));
-      sent(all, 6_600);
+  test("with words the host may count for more after it than in it, is foreseen for less", () => {
+    // Half of the characters sent are shared: of plain letters, they are half of the tokens, and as few as a sixth before others.
+    for (const [after, blocks] of [["a", 3], ["\u0436", 2], ["7", 1], ["*", 1], ["\u00e9", 1], ["\u306e", 1], ["\u6d77", 1], ["\ud55c", 1]] as const) {
+      sent(prompt(7_300, after.repeat(7_300)), 8_000);
       expect(readAgain(MODEL, prompt(7_300, " And."), 1).tokens, after).toBe(blocks * BLOCK);
       names++;
+    }
+  });
+
+  test("tells by a few accents a language whose plain letters make more tokens too", () => {
+    for (const [after, blocks] of [["la foret etait deja loin derriere elle ", 3], ["la for\u00eat etait deja loin derriere elle ", 2]] as const) {
+      sent(prompt(7_300, after.repeat(190).slice(0, 7_300)), 7_000);
+      expect(readAgain(MODEL, prompt(7_300, " And."), 1).tokens, after).toBe(blocks * BLOCK);
+      names++;
+    }
+  });
+
+  test("is no less for words of the same kind on both sides, which a tokenizer counts alike whatever it makes of them", () => {
+    for (const kind of ["\u306e", "\u6d77", "7", "\u0436"]) {
+      const first = { system: kind.repeat(7_300), messages: [] };
+      sent({ system: kind.repeat(10_950), messages: [] }, 9_000);
+      // Two thirds of it are shared, less the room left for the rest to be denser.
+      expect(readAgain(MODEL, first, 1).tokens, kind).toBe(5 * BLOCK);
     }
   });
 
@@ -88,6 +105,16 @@ describe("what the model reads again of a prompt", () => {
     read({ by: "another" });
     expect(readAgain(MODEL, first, 1).tokens).toBe(0);
     expect(readAgain("another", first, 1).tokens).toBe(5 * BLOCK);
+  });
+
+  test("of a prompt the host has not counted is foreseen for a little less than its words make, and for less still when it has counted none", () => {
+    // 3,500 tokens by the engine's estimate, whatever the host makes of them.
+    for (const [ratio, blocks] of [[0.9, 2], [0.95, 3], [1, 2], [1.01, 3]] as const) {
+      const first = prompt(12_250, "", []);
+      leaves(MODEL, first)();
+      expect(readAgain(MODEL, first, ratio).tokens, `at ${ratio}`).toBe(blocks * BLOCK);
+      names++;
+    }
   });
 
   test("is so for four minutes from when it was sent, whenever the host read it, and less a margin for the page to say so again", async () => {
@@ -162,6 +189,11 @@ describe("what a token read again costs, beside one that is read", () => {
       expect(againLesson(usage(more), price, 2_048), JSON.stringify(more)).toEqual({});
     }
     expect(againLesson(usage({}), null, 2_048)).toEqual({});
+  });
+
+  test("is not told by a model that thought, whose thinking may be at a price of its own, and whose miss is one all the same", () => {
+    expect(againLesson(usage({ reasoning: 40 }), price, 2_048)).toEqual({});
+    expect(againLesson(usage({ reasoning: 40, cached: 0 }), price, 2_048)).toEqual({ again_share: 1 });
   });
 
   test("is as the platform took for our model until one says otherwise, and as much as any for a model nothing is known of", () => {

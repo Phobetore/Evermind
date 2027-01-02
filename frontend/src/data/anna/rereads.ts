@@ -17,18 +17,51 @@ export const BLOCK = 1_024;
 /** The prompts kept: a few stories, a card and a pen. */
 const MOST = 8;
 
-/** How many tokens a character makes beside one of plain English, by where it stands among all of them: accented letters,
- *  Cyrillic and its neighbours, then the scripts of Asia. The host gives one count for a whole prompt, whose instructions are
- *  in English and whose story is in any language: it is shared out between its beginning and the rest by this, as a
- *  tokenizer of many languages was seen to. */
-const weightOf = (code: number) => (code < 0x80 ? 1 : code < 0x250 ? 2 : code < 0x530 ? 1.4 : code < 0x2e80 ? 1.5 : code < 0x3100 ? 2 : 2.5);
-function weigh(text: string, from: number, to: number): number {
-  let sum = 0;
-  for (let i = from; i < to; i++) sum += weightOf(text.charCodeAt(i));
-  return sum;
+/** How many tokens a character makes beside a letter of plain English, at the least and at the most, by its kind: tokenizers
+ *  do not agree, and one makes a token of each digit where another makes one of three. The host gives one count for a whole
+ *  prompt, whose instructions are in English and whose story is in any language: it is shared out between its beginning and
+ *  the rest by these. */
+const KINDS: readonly (readonly [least: number, most: number])[] = [
+  [1, 1], // plain letters, and the spaces between them
+  [1, 1.4], // the same in a language that has accents, whose words are cut in more pieces
+  [1, 4], // accented letters
+  [1, 5], // signs and ends of line
+  [1.3, 5], // digits
+  [1.2, 2.5], // Greek, Cyrillic
+  [1, 5], // what stands between them and Asia, curly quotes among it
+  [2, 5], // kana
+  [2, 5], // Han characters
+  [1.5, 6], // Hangul, wide signs, pictures
+];
+const [PLAIN, AMONG_ACCENTS, ACCENTED] = [0, 1, 2];
+function kindOf(code: number): number {
+  if (code < 0x80) return code === 0x20 || ((code | 0x20) >= 0x61 && (code | 0x20) <= 0x7a) ? PLAIN : code >= 0x30 && code <= 0x39 ? 4 : 3;
+  return code < 0x250 ? ACCENTED : code < 0x530 ? 5 : code < 0x3040 ? 6 : code < 0x3100 ? 7 : code < 0xa000 ? 8 : 9;
+}
+/** How many plain characters an accented letter tells to be of its language: more than Spanish or German has for each. */
+const AROUND = 60;
+/** How many characters of each kind are in a part of a text. */
+function kindsIn(text: string, from: number, to: number): number[] {
+  const count = KINDS.map(() => 0);
+  for (let i = from; i < to; i++) count[kindOf(text.charCodeAt(i))]++;
+  count[AMONG_ACCENTS] = Math.min(count[PLAIN], count[ACCENTED] * AROUND);
+  count[PLAIN] -= count[AMONG_ACCENTS];
+  return count;
 }
 /** How much denser still the rest may be than it is taken to be. */
 const DENSER = 1.1;
+/** The least share of a text's tokens that its beginning may hold, whatever the tokenizer. One makes as much of a kind of
+ *  character in the beginning as in the rest: so the kinds the rest has more of are taken at their most, the others at their
+ *  least, and where the one begins and the other ends is where that share is the smallest. */
+function leastShare(beginning: readonly number[], rest: readonly number[]): number {
+  const found = KINDS.flatMap(([least, most], kind) => (beginning[kind] + rest[kind] > 0 ? [{ least, most, before: beginning[kind], after: rest[kind] }] : []))
+    .sort((a, b) => a.before * b.after - b.before * a.after);
+  const shares = [...found.keys(), found.length].map((dense) => {
+    const weigh = (part: "before" | "after") => found.reduce((sum, kind, i) => sum + kind[part] * (i < dense ? kind.most : kind.least), 0);
+    return weigh("before") / (weigh("before") + DENSER * weigh("after"));
+  });
+  return Math.min(1, ...shares);
+}
 /** The tokens a count may be off by where a text changes, and in what the host puts around it. */
 const SLACK = 6;
 /** What is taken off the count of a prompt the host has not counted: worked out from its words, by what it counted of the
@@ -99,8 +132,7 @@ export function readAgain(model: string, prompt: Prompt, ratio: number, { later 
     if (one.model !== model || holds <= RENEWED_BEFORE_MS) continue;
     const shared = Math.min(alike(one.text, text), upTo);
     const whole = one.counted ?? estimateTokens(one.text) * ratio * (ratio === 1 ? NEVER_COUNTED : UNCOUNTED);
-    const beginning = weigh(one.text, 0, shared);
-    const sure = (whole * beginning) / (beginning + DENSER * weigh(one.text, shared, one.text.length)) - SLACK;
+    const sure = whole * leastShare(kindsIn(one.text, 0, shared), kindsIn(one.text, shared, one.text.length)) - SLACK;
     const tokens = Math.max(0, Math.floor(sure / BLOCK)) * BLOCK;
     if (tokens > best.tokens || (tokens > 0 && tokens === best.tokens && holds > best.holds)) best = { tokens, holds };
   }
