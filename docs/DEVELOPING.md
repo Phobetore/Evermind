@@ -381,14 +381,19 @@ figures of a conversation come with its outlook (`Outlook.current.energy`), from
 that they add no trip. Until they are there, as the page opens and from a change of the way of
 playing, the line under the box says that they are being worked out and the buttons wait for them,
 twelve seconds at most (`useCounting`). They are rounded up, and an action over `HEAVY` is asked about
-first (`useEnergyAsk`).
+first (`useEnergyAsk`). After any other change of what a prompt reads, or of what is known of the
+model, they are read again behind, and the old ones stay drawn meanwhile; but no press goes by them:
+one made before the new ones are there waits for them (`src/lib/energyNow.ts`; the card's form does
+the same of its own). A press nobody can tell the figures of, twelve seconds on, is asked about too,
+with that said: nothing is taken that the page has not spoken of.
 
 What holds them: `forecast.test.ts` compares each figure with what the stand-in of the host then
 takes, and with what the platform once took; `roundTrips.test.ts` counts the trips; the storm fails
 on an automatic pass that leaves unsaid; `e2e-anna/energy.spec.ts` presses each button of the
 interface that asks a model, and opens every state of these sentences in the four languages, at 390
-and 320 px, with ordinary text and with the largest. A new call to a model needs its figure there,
-and its line in the table of gestures.
+and 320 px, with ordinary text and with the largest; `e2e-anna/energy-press.spec.ts` changes what a
+prompt reads, then presses. A new call to a model needs its figure there, and its line in the table
+of gestures.
 
 The price is that of the platform's list (`catalog.ts`), read once an hour at most. Where no list
 comes within two seconds, an amount said ahead goes by `src/data/anna/fallback.ts`: what the list said
@@ -396,6 +401,12 @@ of our model on a day written there, its price and its sizes. It grows old as pr
 amount that was taken is ever counted by it. To write it again, press the measure `catalog` of the
 probe (below), which reads the list and asks no model, copy the entry of `DEFAULT_MODEL` from the
 `[probe]` line it writes, and change the date.
+
+What a person does by hand (a message changed, a title, a card saved) shows nothing of itself until
+the storage has it: after three seconds the page says that the platform is slow to answer (`onSlow`).
+The wait is counted from the press to the end of what was done, however many calls that takes one
+after the other (`waitedFor` in `src/data/anna/host.ts`), and a single call that goes unanswered as
+long is told of too. What the page does by itself, such as its daily sweep, is no wait of theirs.
 
 Between the press and the model, a turn makes five calls of the storage one after the other the first
 time, four afterwards, and opens its session: each needs what the one before it gave
