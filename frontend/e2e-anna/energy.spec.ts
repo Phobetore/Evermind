@@ -929,6 +929,12 @@ test("with a keyboard up and the largest text, the figures stay on the screen an
     await roomToRead(page, where);
   }
 
+  // Lower still, there is no room for the story: what each action takes stays whole.
+  await page.setViewportSize({ width: 320, height: 315 });
+  await expect(line(page)).toBeInViewport({ ratio: 1 });
+  await expect(page.locator("[data-energy-note]")).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 320, height: 400 });
+
   // The longest that is told there, on the last of those pages.
   await listing(page);
   await scriptModel(page, "run", [{ pieces: ["The eighth."] }]);

@@ -8,8 +8,9 @@ import { useEffect, useState } from "react";
 import { InItsRoom } from "./InItsRoom";
 
 /** The smallest text of the row, as large as the system's text makes it; but on a page a phone's keyboard leaves low, no
- *  larger than ordinary text: at the largest, the line and its note would push the story out, then themselves. */
-const SMALL = "min-w-0 text-[0.7rem] leading-snug [overflow-wrap:anywhere] [@media(max-height:500px)]:text-[length:min(0.7rem,15px)]";
+ *  larger than ordinary text: at the largest, the line and its note would push the story out, then themselves. On the
+ *  lowest, a little smaller still: it is the line, or a part of it under the keyboard. */
+const SMALL = "min-w-0 text-[0.7rem] leading-snug [overflow-wrap:anywhere] [@media(min-height:351px)_and_(max-height:500px)]:text-[length:min(0.7rem,15px)] [@media(max-height:350px)]:text-[length:min(0.7rem,12px)]";
 
 /** How many seconds a pen pressed then has been writing, from the third. */
 function usePenSeconds(since: number | null): number | null {
