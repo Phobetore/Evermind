@@ -38,6 +38,7 @@ async function counted(page: Page, { once = false } = {}): Promise<() => Promise
     let open = () => {};
     const gate = new Promise<void>((resolve) => (open = resolve));
     let caught = false;
+    Object.assign(window, { caught: () => caught });
     (window as unknown as Held).letGo = () => {
       window.evermindFake!.host.beforeCall = null;
       open();
@@ -51,6 +52,8 @@ async function counted(page: Page, { once = false } = {}): Promise<() => Promise
   return () => page.evaluate(() => (window as unknown as Held).letGo());
 }
 
+/** Whether something is held by it. */
+const caught = (page: Page) => page.evaluate(() => (window as unknown as { caught: () => boolean }).caught());
 /** Holds what the page writes of its conversations and of their memory, as on a link that has yet to answer; gives what lets it go, or has it
  *  refused. */
 async function saving(page: Page): Promise<(how?: "kept" | "refused") => Promise<void>> {
@@ -310,6 +313,32 @@ test.describe("while a change is on its way to the storage", () => {
     await page.waitForTimeout(400);
     expect(await figure(page, "reply")).toBeGreaterThan(20);
   });
+});
+
+test("a change made while the end of a reply is worked out is in what the page then says", async ({ page }) => {
+  await listing(page, HALF);
+  await chat(page);
+  const before = await figure(page, "reply");
+  await shutPanel(page);
+  await scriptModel(page, "run", [{ pieces: ["The door gives way."], firstAfter: 3_000 }]);
+  await redo(page).click();
+  await expect.poll(() => asked(page)).toBe(1);
+  await openPanel(page);
+  // A fact is kept apart from the story, whose revision it does not move.
+  const fact = page.getByPlaceholder(t("chat.panel.facts.addPlaceholder"));
+  await fact.fill("She keeps the lamp lit at night. ".repeat(50));
+  await page.waitForTimeout(500);
+  // The end of the reply is held as it is worked out, its story read.
+  const letGo = await counted(page, { once: true });
+  await expect.poll(() => caught(page)).toBe(true);
+  await fact.press("Enter");
+  await expect.poll(() => figure(page, "reply")).toBeGreaterThan(before + 1);
+  await letGo();
+  await expect(page.getByTitle("Stop generation")).toHaveCount(0);
+  for (let n = 0; n < 10; n++) {
+    await page.waitForTimeout(100);
+    expect(await figure(page, "reply")).toBeGreaterThan(before + 1);
+  }
 });
 
 test.describe("what an action takes is worked out again", () => {

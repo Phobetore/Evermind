@@ -613,10 +613,14 @@ function ChatView({ id }: { id: string }) {
   // Counts the ends seen that did not say it, and the presses of the pen, which never do: the line of an open
   // panel is then read again, or it would stay at what it was.
   const [costUnsaid, setCostUnsaid] = useState(0);
+  // What the turn under way was seen to run as of: what its end says was read after that, and nobody knows when.
+  const turnAsOf = useRef(0);
   const settled = useCallback((ended: Ended) => {
     if (ended.spent) setSpent(ended.spent);
     else if (ended.seen) setCostUnsaid((n) => n + 1);
-    if (ended.glance && !(waySheetShown.current || aiSheetShown.current)) {
+    // Where something was changed by hand while it ran, its end may say what the next takes without that.
+    const isOfNow = !data.energy || turnAsOf.current === figures.asOf();
+    if (ended.glance && isOfNow && !(waySheetShown.current || aiSheetShown.current)) {
       glanceAsked.current += 1; // a short read sent before does not overwrite it
       setWhole(null);
       takeGlance(ended.glance, figures.asOf());
@@ -638,6 +642,9 @@ function ChatView({ id }: { id: string }) {
   const reasoning = useSyncExternalStore(text.subscribe, text.reasoning);
   const thinking = turn.thinking || reasoning;
   const busy = writing !== null;
+  useEffect(() => {
+    if (busy) turnAsOf.current = figures.asOf();
+  }, [busy, figures]);
   // The same from the press of what asks for a reply, where the edition says so, rather than from when it was taken:
   // nothing else is asked of the story meanwhile.
   const underWay = busy || preparing !== null;
