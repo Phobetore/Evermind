@@ -217,9 +217,11 @@ type Win = Modules & {
   /** The calls to a model on their way, by their mark: when each left, oldest first. */
   left: Map<string, { at: number }[]>;
   /** What this window last said of each conversation: whether its next reply would set an automatic pass off; the same as
-   *  the reply it asks for was asked for; and, of each reply it wrote, when it let it go and which of the two it goes by. */
+   *  the reply it asks for was asked for, then as its turn was taken; and, of each reply it wrote, when it let it go and
+   *  which of these it goes by. */
   said: Map<string, boolean>;
   asking: Map<string, boolean>;
+  claimed: Map<string, boolean>;
   wrote: Map<string, { at: number; said: boolean }[]>;
   /** Hooks an operation sets for a while, around each call. */
   before: ((call: Call, key: string) => void | Promise<void>) | null;
@@ -409,7 +411,11 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
     const conv = key.slice(2);
     // Its second ask goes by what was said before the first.
     const earlier = was ? watch.comes.get(`${w.page}|${was.run_id}`) : undefined;
-    if (turn && turn.run_id !== was?.run_id) watch.comes.set(`${turn.page}|${turn.run_id}`, earlier ?? w.asking.get(conv) ?? false);
+    if (turn && turn.run_id !== was?.run_id) {
+      const comes = earlier ?? w.asking.get(conv) ?? false;
+      watch.comes.set(`${turn.page}|${turn.run_id}`, comes);
+      w.claimed.set(conv, comes);
+    }
     // Let go by this page, be it after another took it over for a moment. One this page took over goes by what it said by
     // its end, which a line read since may have changed.
     if (was && !turn) w.wrote.set(conv, [...(w.wrote.get(conv) ?? []), { at: now, said: earlier ?? w.said.has(conv) }]);
@@ -552,7 +558,8 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
       // T15: none leaves that the line before its reply had not said.
       const taken = (watch.leases.get(key) ?? []).filter((l) => l.page === w.page).at(-1)?.at ?? now;
       const reply = (w.wrote.get(key.slice(2)) ?? []).filter((r) => r.at <= taken).at(-1);
-      if (!reply?.said) watch.violations.push(`T15 an automatic pass of ${key.slice(2, 8)} left that ${w.name} had not said${reply ? "" : ", after no reply of its own"}`);
+      // A reply of its own that another window let go, as this one slept, is its own all the same: it reads its end as it wakes.
+      if (!(reply?.said ?? w.claimed.get(key.slice(2)))) watch.violations.push(`T15 an automatic pass of ${key.slice(2, 8)} left that ${w.name} had not said`);
       // T16: nor does one leave once as many as may fail were paid for, and took the memory no further.
       if ((watch.paid.get(key) ?? 0) >= MISSES_MOST) watch.violations.push(`T16 an automatic pass of ${key.slice(2, 8)} left after ${watch.paid.get(key)} that brought nothing (${w.name})`);
       if (store.model.completions.at(-1)?.mark === key && store.model.completions.at(-1)?.at === now) watch.paid.set(key, (watch.paid.get(key) ?? 0) + 1);
@@ -587,7 +594,7 @@ async function windowOn(
   const w: Win = {
     name, data, host, kv, story, sweep, schema, memories, turnRoot, clock, spendStore, spentHere, page: turnRoot.PAGE, device: host.id,
     calls: 0, haltAt: 0, halted: false, writer, troubles: 0, full: null, leafMs: device.leafMs, fast: device.link === null, link: Promise.resolve(),
-    sleeping: false, frozen: false, sleptAt: null, left: new Map(), said: new Map(), asking: new Map(), wrote: new Map(), before: null, after: null,
+    sleeping: false, frozen: false, sleptAt: null, left: new Map(), said: new Map(), asking: new Map(), claimed: new Map(), wrote: new Map(), before: null, after: null,
   };
   // What its page is told of the next reply, each time it is, and what it had been told as it asks for one.
   const { conversations, turns } = data;
