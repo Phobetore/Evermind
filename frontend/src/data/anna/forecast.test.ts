@@ -845,6 +845,26 @@ describe("the update of the memory that a reply sets off", () => {
     await until(() => s.passes() === 1);
   });
 
+  // Its price is such that the update is foreseen just over 20, until the reply that would set it off is counted.
+  test.each([6_400, 6_800, 7_200, 7_600, 9_000])("one foreseen over 20 Energy is not on the line, and does not leave though it takes less by then: a price of %i", async (price) => {
+    const s = await scene({ catalog: priced(price, price * 3) });
+    await learned(s, { token_ratio: 1.15, token_ratio_n: 20, reply_tokens_avg: { medium: { avg: 80, n: 20 } } });
+    await s.talk(7);
+    let said = await s.ahead();
+    for (let n = 1; n <= 3; n++) {
+      const before = s.passes();
+      await s.reply();
+      await s.quiet();
+      if (said.memory === null) expect(s.passes(), `reply ${n}`).toBe(before);
+      if (s.passes() > before) return;
+      // Kept from leaving for what it takes, it waits for the person, who is told so; or it is on the next line.
+      const kind = (await settled(s.data.conversations.get(s.id))).memory_error?.kind;
+      said = await s.ahead();
+      expect(kind === "memory_heavy" || said.memory !== null, `after reply ${n}: ${kind}`).toBe(true);
+      if (kind === "memory_heavy") return;
+    }
+  });
+
   test("with the automatic memory off, none is counted", async () => {
     const s = await scene();
     await s.talk(12);

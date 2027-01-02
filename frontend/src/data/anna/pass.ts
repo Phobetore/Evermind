@@ -254,7 +254,7 @@ export function setsOff(id: string, messages: readonly Message[], next: readonly
  *  there was too little to merge, or it could not be read whole. Whoever asked is told; nothing is
  *  kept of them. A storage or a clock that did not answer is not the memory's failure either. */
 const NOT_FAILURES = new Set([
-  "memory_busy", "conversation_changed", "facts_changed", "too_few_facts", "not_found", "story_incomplete", "network",
+  "memory_busy", "conversation_changed", "facts_changed", "too_few_facts", "not_found", "story_incomplete", "network", "memory_unsaid",
 ]);
 
 const busy = () => new DataError("Another memory task is running.", { kind: "memory_busy", status: 409 });
@@ -308,8 +308,8 @@ type Answer = { text: string; thought: number; stop: string | null; model: strin
 /** The lease this page holds, as it last wrote it, and the bytes of the memory it read: what the
  *  write at its end may carry, a new set of slices with them. `asked`: whether a call of it left for the
  *  model; `took`: what the host said its calls took, null once one was not said; `energy`: what an automatic
- *  pass was foreseen to take. */
-type Held = { id: string; op: Operation; since: string; weight: number; asked: boolean; took: number | null; energy: Energy | null };
+ *  pass was foreseen to take; `said`: whether the page had said that it would leave. */
+type Held = { id: string; op: Operation; since: string; weight: number; asked: boolean; took: number | null; energy: Energy | null; said: boolean };
 
 const mine = (memory: StoredMemory, held: Held) =>
   memory.running !== null && memory.running.page === PAGE && memory.running.since === held.since;
@@ -332,7 +332,7 @@ async function take(id: string, op: Operation): Promise<Held> {
     return { memory: { ...afterLost(memory), running: { since, op, page: PAGE } } };
   });
   if (refused) throw busy();
-  return { id, op, since, weight: 0, asked: false, took: 0, energy: null };
+  return { id, op, since, weight: 0, asked: false, took: 0, energy: null, said: true };
 }
 
 /** A new date for the lease before a call that carries `bytes`, only while it is still this
@@ -444,7 +444,8 @@ async function askedOf(messages: readonly Message[]): Promise<Asked & { price: P
 
 /** The model's answer to a pass, asked again once, with more room, if it ran out of it: the
  *  server's `_ask`. An automatic one is not: it was said to take what one ask does, and the room it lacked is kept for the
- *  next, which says it. Nor is one foreseen to take more than HEAVY asked at all: it waits for the person. The lease is
+ *  next, which says it. Nor is one foreseen to take more than HEAVY asked at all: it waits for the person, who is told so. And
+ *  one that the page had not said (`said`) goes no further: it is on the next line. The lease is
  *  renewed before each call. A call whose answer was lost throws `model_connection_lost`, its lease to be kept. An answer that does not read is of no use to anyone, whatever is asked after it. */
 async function ask(
   held: Held, payload: { system: string; messages: { role: string; content: string }[] }, way: Way,
@@ -458,6 +459,7 @@ async function ask(
     if (held.energy.likely > HEAVY) {
       throw new DataError("This update of the memory would take a lot of Energy: it waits for the person.", { kind: "memory_heavy" });
     }
+    if (!held.said) throw new DataError("Nobody was told that this update would leave.", { kind: "memory_unsaid" });
   }
   const turns = payload.messages.map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content }) as const);
   const tokens_in = asCounted(promptTokens(payload), rows[0]);
@@ -605,8 +607,9 @@ export function condensationOf(inputs: Pick<TurnInputs, "character" | "persona">
  *  holds (`extractionWithin`): the rest is the next pass's.
  *  Whether the lease is still this page's is told by the renewal before each call and by the
  *  write at the end, not by the memory read here. */
-async function remember(id: string, op: "pass" | "extract", holdBack: number): Promise<ExtractResult> {
+async function remember(id: string, op: "pass" | "extract", holdBack: number, said = true): Promise<ExtractResult> {
   return underLease(id, op, async (held) => {
+    held.said = said;
     const inputs = await readInputs(id);
     const read = inputs.memory;
     if (!read) throw busy();
@@ -843,7 +846,7 @@ async function passIfDue(id: string, said: boolean, looked: () => void): Promise
   }
   // In the same step as the pass is in `working`: one of the two always says what the next reply will find.
   looked();
-  if (said && passDue(got.messages, memory.position, app?.value.values?.auto_memory)) await remember(id, "pass", HOLD_BACK);
+  if (passDue(got.messages, memory.position, app?.value.values?.auto_memory)) await remember(id, "pass", HOLD_BACK, said);
 }
 
 /** What a conversation says of its memory, from its root: an operation under way while its lease

@@ -172,7 +172,7 @@ function withOneMore({ messages, story }: Pick<TurnInputs, "messages" | "story">
  *  gives the pass room for it. */
 function ahead(id: string, inputs: TurnInputs, entry: Outlook["current"], known: Known, asked: ModelRow | null): EnergyAhead {
   const way = wayFor(inputs.conversation, inputs.settings);
-  const { memory } = inputs;
+  const { memory: kept } = inputs;
   const to: pass.Asked = { model: askedNow(), served: known.served, limits: known.limits, rows: [known.learned, asked], ratio: known.ratio };
   let holds = Infinity;
   /** As it is said: how long it is so goes with all the rest. */
@@ -182,16 +182,18 @@ function ahead(id: string, inputs: TurnInputs, entry: Outlook["current"], known:
   };
   /** Null when it would ask nothing. */
   const update = (messages: Message[], byHand: boolean): Energy | null => {
-    const built = memory && pass.extractionWithin(inputs, memory, messages, way, to);
+    const built = kept && pass.extractionWithin(inputs, kept, messages, way, to);
     return built && say(pass.passEnergy(built.payload, pass.writesOf(to.rows), way, to, known.price, byHand, byHand ? 0 : AFTER_A_REPLY_MS));
   };
-  const merging = memory && pass.condensationOf(inputs, memory);
+  const merging = kept && pass.condensationOf(inputs, kept);
   const next = withOneMore(inputs);
   const pen = penAsk(inputs, known.learned, known.limits);
-  const comes = memory !== null && pass.setsOff(id, inputs.messages, next, memory, inputs.auto_memory);
+  const comes = kept !== null && pass.setsOff(id, inputs.messages, next, kept, inputs.auto_memory);
   const setOff = comes ? update(pass.passWindow(next, null, pass.HOLD_BACK), false) : null;
-  // What the page is told is what it says: a pass leaves only after it.
-  pass.sayToCome(id, comes);
+  // One that heavy waits for the person: no reply sets it off.
+  const memory = setOff !== null && setOff.likely > HEAVY ? null : setOff;
+  // What the page is told is what it says: a pass leaves only after it, and one left out of the line was not said.
+  pass.sayToCome(id, memory !== null);
   const { price, ratio, learned } = known;
   const last = inputs.messages.at(-1);
   const typed = last?.role === "user" ? null : added(inputs.story, "user", 1, unsaid(ratio));
@@ -204,8 +206,7 @@ function ahead(id: string, inputs: TurnInputs, entry: Outlook["current"], known:
     reply: say(replyAhead(entry, coming, known, spares)),
     ...(over && redone ? { redo: say(replyAhead(entry, redone, known, againOf(over, redone, known))) } : {}),
     typing: { ...typingAhead(coming.counted, known, spares, loreAhead(inputs, entry, known, typed)), pen: begunAhead(inputs, known, pen) },
-    // One that heavy waits for the person: no reply sets it off.
-    memory: setOff !== null && setOff.likely > HEAVY ? null : setOff,
+    memory,
     pen: say(energyOfPrompt(pen.payload, { writes: FORECAST_WRITES.pen, most: pen.room, price, ratio, reasoning: learned, model: known.served })),
     remember: update(inputs.messages, true),
     condense: merging && say(pass.passEnergy(merging.payload, pass.condenseWrites(to.rows), way, to, price, true)),
