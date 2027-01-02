@@ -16,7 +16,7 @@ const withMemory: EnergyAhead = { ...ahead, memory: { likely: 0.18, most: 0.5 } 
 function both(props: Partial<ComponentProps<typeof EnergyLine>>, locale: "en" | "fr" = "en") {
   const html = renderToString(createElement(I18nProvider, {
     initialLocale: locale,
-    children: createElement(EnergyLine, { ahead, text: "", update: null, left: null, ...props }),
+    children: createElement(EnergyLine, { ahead, text: "", update: null, penSince: null, left: null, ...props }),
   }));
   const part = (name: string) => html.match(new RegExp(`<p[^>]*${name}[^>]*>(.*?)</p>`, "s"))?.[1].replace(/<!-- -->/g, "") ?? null;
   return { note: part("data-energy-note"), line: part("data-energy-line"), blood: html.includes("text-blood") };
@@ -59,4 +59,11 @@ test("a balance that does not cover the most a reply may take is said in red, wi
   expect(both({ left: 0.35, ahead: withMemory }).note).toBeNull();
   // An update under way, which is over in a moment, is said before it.
   expect(both({ left: 0.1, update: { amount: 0.2, over: false } })).toMatchObject({ note: expect.stringContaining("Updating"), blood: false });
+});
+
+test("a pen that writes is said from the third second, before anything else, and what the next action takes stays", () => {
+  expect(both({ penSince: Date.now() - 2_000 }).note).toBeNull();
+  expect(both({ penSince: Date.now() - 4_100, update: { amount: 0.2, over: false }, left: 0.1 })).toEqual({
+    note: "The model is writing your line… 4 s", line: said({}), blood: false,
+  });
 });

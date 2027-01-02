@@ -276,7 +276,7 @@ test("the file shows that it is being made, says what refuses it until it is ask
   const came = page.waitForEvent("download");
   await released(page);
   expect((await came).suggestedFilename()).toMatch(/^evermind-spending-.*\.csv$/);
-  await expect(page.getByRole("status")).toContainText("File saved:");
+  await expect(page.locator("main").getByRole("status")).toContainText("File saved:");
   await expect(file).not.toHaveAttribute("aria-busy", "true");
   expect(files).toHaveLength(1);
 
@@ -454,7 +454,7 @@ test("once a clear is over, the period shows that it is read again, and none of 
     window.evermindFake!.host.beforeCall = (call, key) => (call === "list" && /^spend\/\d{4}-\d\d-$/.test(key) ? wait : undefined);
   });
   await sheet.getByRole("button", { name: "Clear", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("History cleared: 12 calls.");
+  await expect(page.locator("main").getByRole("status")).toContainText("History cleared: 12 calls.");
   await expect(page.locator("main [aria-busy=true]")).toContainText("Loading…");
   await expect(total).toHaveCount(0);
   await expect(page.locator("[data-cut-list]")).toHaveCount(0);
@@ -492,7 +492,7 @@ test("a clear is held until it is over, then says what went", async ({ page }) =
   await expect(sheet.getByRole("radio", { name: "Everything" })).toBeChecked();
   await released(page);
   await expect(sheet).toHaveCount(0);
-  await expect(page.getByRole("status")).toContainText("History cleared: 12 calls.");
+  await expect(page.locator("main").getByRole("status")).toContainText("History cleared: 12 calls.");
   await expect(page.locator("[data-total]")).toContainText(/^0\sEnergy$/);
 });
 
@@ -560,7 +560,7 @@ test("a clear refused part-way says so, counts what is left, and has the page re
   });
   await clear.click();
   await expect(sheet).toHaveCount(0);
-  await expect(page.getByRole("status")).toContainText("History cleared: 8 calls.");
+  await expect(page.locator("main").getByRole("status")).toContainText("History cleared: 8 calls.");
   await expect(total).toContainText(/^0\sEnergy$/);
 });
 

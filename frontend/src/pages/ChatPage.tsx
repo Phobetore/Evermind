@@ -583,17 +583,20 @@ function ChatView({ id }: { id: string }) {
   const turn = useTurn(id, read, add, settled);
   // The facts the last reply went with, for the panel to mark.
   const sentFacts = useMemo(() => factsSent(messages), [messages]);
-  const { writing, text, since, lost, outcome, refused, stop, stopping, forget, typed } = turn;
+  const { writing, preparing, text, since, lost, outcome, refused, stop, stopping, forget, typed } = turn;
   // A model that writes its thinking into the reply reasons too, for the bubble and the screen reader
   // alike. Only a change of it draws this view again, not each word.
   const reasoning = useSyncExternalStore(text.subscribe, text.reasoning);
   const thinking = turn.thinking || reasoning;
   const busy = writing !== null;
+  // The same from the press of what asks for a reply, where the edition says so, rather than from when it was taken:
+  // nothing else is asked of the story meanwhile.
+  const underWay = busy || preparing !== null;
   // The message last written here: it comes back in place of the bubble that showed it written,
   // and is not faded in again.
   const [written, setWritten] = useState<string | null>(null);
   if (writing && writing !== written) setWritten(writing);
-  const { toast, node: toastNode, heard: toastHeard } = useChatToast(busy);
+  const { toast, node: toastNode, heard: toastHeard } = useChatToast(underWay);
 
   // A reply redone by the AI just chosen, said once it is in: not when it failed or was refused.
   const redoing = useRef<string | null>(null);
@@ -640,11 +643,13 @@ function ChatView({ id }: { id: string }) {
   const replyButton = useRef<HTMLButtonElement>(null);
   const keepFocus = useRef(false);
   useEffect(() => {
+    // Neither is there yet: one will be once the reply is taken, the other once it is refused.
+    if (preparing !== null) return;
     if (keepFocus.current && nothingFocused()) {
       (busy ? stopButton : replyButton).current?.focus({ preventScroll: true });
     }
     if (!busy) keepFocus.current = false;
-  }, [busy]);
+  }, [busy, preparing]);
 
   // A closed panel reads nothing, and no read follows a cut or a swipe: the summary is read here then.
   const summaryRead = useRef<AbortController | null>(null);
@@ -711,7 +716,7 @@ function ChatView({ id }: { id: string }) {
     const el = scrollRef.current;
     if (el && stickToBottom.current) el.scrollTop = el.scrollHeight;
   }, []);
-  useEffect(followBottom, [messages, writing, followBottom]);
+  useEffect(followBottom, [messages, writing, preparing, followBottom]);
 
   // The part of the story drawn: the last messages as the page opens, around the message an address
   // names (?at=<position>), from the start, around a find. A message being written is drawn from its
@@ -935,11 +940,11 @@ function ChatView({ id }: { id: string }) {
   }
 
   const last = messages.at(-1);
-  const unanswered = busy ? null : whyUnanswered(last);
+  const unanswered = underWay ? null : whyUnanswered(last);
   // A closed window's end is said on every page that opens the story, until a newer turn ends: not
   // once the story was cut back past what it speaks of.
   const endSaid = outcome?.kind === "window_closed" && !closedWindowSpeaksOf(outcome.unwritten, last) ? null : outcome;
-  const failure: TurnFailure | null = busy
+  const failure: TurnFailure | null = underWay
     ? null
     : (endSaid ?? (unanswered === true ? null : unanswered));
 
@@ -968,7 +973,7 @@ function ChatView({ id }: { id: string }) {
     // The reply under the person's last message was written to the words it had: said, with the
     // way to redo it (the reply before kept beside it), once its words really changed.
     const answered = message.role === "user" && messages.at(-2)?.id === message.id
-      && messages.at(-1)?.role === "assistant" && !busy;
+      && messages.at(-1)?.role === "assistant" && !underWay;
     const updated = await data.messages.update(message.id, { content, active_index: index });
     changesByHand.current += 1;
     setMessages((prev) => prev.map((m) => (m.id === message.id ? updated : m)));
@@ -1202,7 +1207,7 @@ function ChatView({ id }: { id: string }) {
   // Back to the end, while the window stops short of it, or a reply is being written under the view.
   // Not while the search is open: going from find to find, the person has its own way out, and on a
   // small screen the pill would cover the little of the story left under it, the find with it.
-  const pill = !searching && (!atEnd || (busy && away));
+  const pill = !searching && (!atEnd || (underWay && away));
   // Where each message stands in the story, for Delete from here to say how many follow it.
   const placeOf = new Map(messages.map((m, at) => [m.id, at]));
   const leftUnanswered = unansweredMarks(messages);
@@ -1421,7 +1426,7 @@ function ChatView({ id }: { id: string }) {
                   persona={persona ?? null}
                   isLast={message.id === last?.id}
                   after={messages.length - 1 - placeOf.get(message.id)!}
-                  busy={busy}
+                  busy={underWay}
                   counting={counting}
                   replyCost={message.id === last?.id ? replyCost : undefined}
                   replyRef={message.id === last?.id ? replyButton : undefined}
@@ -1461,10 +1466,10 @@ function ChatView({ id }: { id: string }) {
                 </div>
               )}
 
-              {busy && atEnd && (
+              {underWay && atEnd && (
                 <StreamBubble
                   text={text} base={messages.find((m) => m.id === writing)?.content ?? ""} character={character}
-                  arriving={!lost} thinking={thinking} since={since} onGrow={followBottom}
+                  arriving={!lost} thinking={thinking} since={since ?? preparing} onGrow={followBottom}
                 />
               )}
 
@@ -1525,7 +1530,7 @@ function ChatView({ id }: { id: string }) {
               className="btn btn-ghost absolute inset-x-0 bottom-3 z-10 mx-auto w-fit max-w-[calc(100%-2rem)] whitespace-normal rounded-full bg-ink-900 !px-3 !py-1.5 text-xs shadow-card hover:bg-ink-800"
               onClick={toEnd}
             >
-              {busy && <Loader2 className="size-[14px] shrink-0 animate-spin" aria-hidden />}
+              {underWay && <Loader2 className="size-[14px] shrink-0 animate-spin" aria-hidden />}
               {t("chat.toEnd")}
             </button>
           )}
@@ -1533,7 +1538,7 @@ function ChatView({ id }: { id: string }) {
 
         {/* The page's one status line, which says the toasts too: each part is heard as it changes. */}
         <p role="status" aria-atomic="false" className="sr-only">
-          {heard.said && t(`chat.stream.${heard.said}`, { name: character.name })}
+          {(heard.said || preparing !== null) && t(`chat.stream.${heard.said && preparing === null ? heard.said : "preparing"}`, { name: character.name })}
           {heard.cut && ` ${heard.cut}`}
           {busy && stopping && ` ${t("chat.input.stoppingTitle")}`}
           {update && ` ${updateSaid(update, locale, t)}`}
@@ -1553,14 +1558,14 @@ function ChatView({ id }: { id: string }) {
           onStop={stop}
           stopping={stopping}
           busy={busy && !lost}
-          counting={counting}
+          waits={counting || preparing !== null}
           agree={data.energy && ((to, typed) => agreed(energy && (to === "pen" ? energy.pen : replyInAll(energy, typed))))}
           characterName={character.name}
           stopRef={stopButton}
           say={toast}
           onPenned={() => setCostUnsaid((n) => n + 1)}
           above={<>{toastNode}{lostLine}</>}
-          status={(typed) => (
+          status={(typed, penSince) => (
             // On a touch screen the chips take the place of the keyboard's sentence. It steps aside while
             // the line over the input is said, where there is no room for both and a line of the story.
             <ChatStatusRow keyboardHint={hasKeyboard() ? t("chat.input.hintDefault") : null} hintAside={Boolean(truncatedLine) && hintAside}>
@@ -1575,7 +1580,7 @@ function ChatView({ id }: { id: string }) {
                 capacityTold={answeringAi ? sizeTold(answeringAi) : data.connections !== undefined}
                 onOpen={openWaySheet}
               />
-              {data.energy && <EnergyLine ahead={energy} text={typed} update={update} left={left} />}
+              {data.energy && <EnergyLine ahead={energy} text={typed} update={update} penSince={penSince} left={left} />}
             </ChatStatusRow>
           )}
         />
@@ -1589,7 +1594,7 @@ function ChatView({ id }: { id: string }) {
           personas={personas}
           personasFailure={personasFailure}
           onReadPersonas={readPersonas}
-          busy={busy}
+          busy={underWay}
           storyCuts={storyCuts}
           spent={spent}
           costUnsaid={costUnsaid}

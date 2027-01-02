@@ -1,9 +1,28 @@
 import { MobileNav } from "@/components/layout/MobileNav";
 import { Sidebar } from "@/components/layout/Sidebar";
+import { data } from "@/data";
 import { useT } from "@/i18n/useT";
 import { clsx } from "clsx";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router";
+
+/** That the storage is slow to answer, where the edition tells it: one sign for a title, a version, a message or a
+ *  setting on its way, which shows nothing of itself. Against the top of the screen, no higher than what the headers
+ *  leave free there at any size of the text: it moves nothing, and a touch goes through it. */
+function SlowStorage() {
+  const t = useT();
+  const [slow, setSlow] = useState(false);
+  useEffect(() => data.onSlow?.(setSlow), []);
+  return (
+    <p data-slow role="status" className="pointer-events-none fixed inset-x-0 top-(--edge-top) z-50 flex justify-center">
+      {slow && (
+        <span className="animate-fade rounded-b-lg border border-t-0 border-ink-600 bg-ink-800 px-2.5 text-[11px] leading-[12px] text-parchment-dim">
+          {t("anna.slow")}
+        </span>
+      )}
+    </p>
+  );
+}
 
 /** Desktop: fixed sidebar. Mobile: bottom tab bar, except inside a
     conversation (immersion + keyboard) and on the login gate. */
@@ -38,6 +57,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       >
         {t("nav.skipToContent")}
       </a>
+      {data.onSlow && <SlowStorage />}
       <Sidebar />
       <main
         id="main"

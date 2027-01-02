@@ -459,6 +459,145 @@ test.describe("what is left of the person's Energy", () => {
   });
 });
 
+/** Holds the next write of a key that starts so, in the page open now, until `letGo`; or refuses it then. */
+async function held(page: Page, prefix: string): Promise<(how?: "refused") => Promise<void>> {
+  await page.evaluate((prefix) => {
+    const { host } = window.evermindFake!;
+    let caught = false;
+    host.beforeCall = (call, key) => {
+      if (caught || call !== "set" || !key.startsWith(prefix)) return;
+      caught = true;
+      return new Promise<void>((resolve) => {
+        (window as unknown as { letGo: (how?: string) => void }).letGo = (how) => {
+          if (how) host.failNext("set", "quota_exceeded");
+          resolve();
+        };
+      });
+    };
+  }, prefix);
+  return async (how) => {
+    await page.waitForFunction(() => "letGo" in window);
+    await page.evaluate((how) => (window as unknown as { letGo: (how?: string) => void }).letGo(how), how);
+  };
+}
+
+test.describe("a wait is seen", () => {
+  const preparing = (page: Page) => page.locator(".animate-pulse-soft");
+  const talk = async (page: Page) => {
+    const convo = await conversationWith(page, ["Where is the key?"]);
+    await seed(page, async ({ story }, id) => {
+      const message = { id: crypto.randomUUID().replace(/-/g, ""), role: "assistant", variants: ["Under the mat.", "On the shelf."], active_index: 1, meta: {}, created_at: new Date().toISOString().slice(0, 19) + "+00:00" };
+      await story.append(id, message as never, message.id);
+    }, convo.id);
+    await scriptModel(page, "run", [{ pieces: [" Or by the door."], firstAfter: 2_500 }]);
+    await open(page, `/chat/${convo.id}`);
+    await expect(line(page)).toContainText("reply");
+  };
+
+  for (const [name, press] of [
+    ["written again", (page: Page) => reply(page).getByTitle(/^Regenerate/).click()],
+    ["gone on with", (page: Page) => reply(page).getByTitle(/^Continue the reply/).click()],
+    ["past the last version", (page: Page) => reply(page).getByRole("button", { name: /^Next variant or regenerate/ }).click()],
+  ] as const) {
+    test(`a reply ${name} says at once that it is being prepared, and counts from the press`, async ({ page }) => {
+      await talk(page);
+      const letGo = await held(page, "t/");
+      await press(page);
+      await expect(preparing(page)).toHaveText("Vane is preparing a reply…", { timeout: 1_500 });
+      await expect(preparing(page)).toBeInViewport();
+      await expect(page.locator("main [role=status].sr-only")).toContainText("Vane is preparing a reply…");
+      // Nothing else is asked for meanwhile, and there is no turn to stop yet.
+      await expect(page.getByTitle(/^Regenerate/)).toHaveCount(0);
+      await expect(page.getByTitle("Stop generation")).toHaveCount(0);
+      await page.locator("textarea").first().fill("And the door?");
+      await expect(sendButton(page)).toBeDisabled();
+      await expect(pen(page)).toBeDisabled();
+      await expect(preparing(page)).toHaveText("Vane is preparing a reply… 3 s", { timeout: 5_000 });
+      await letGo();
+      await expect(page.getByTitle("Stop generation")).toBeVisible();
+      // Its seconds go on from there, rather than from the turn's beginning: not even for a page come back to, which
+      // asks how long the turn has been running.
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await page.waitForTimeout(800);
+      expect(await preparing(page).innerText()).toMatch(/… [3-9] s$/);
+      await expect(reply(page)).toContainText("Or by the door.");
+      await expect(preparing(page)).toHaveCount(0);
+    });
+  }
+
+  test("one refused goes back to the reply as it was, with why, and the focus to its button", async ({ page }) => {
+    await talk(page);
+    const letGo = await held(page, "t/");
+    const again = reply(page).getByTitle(/^Regenerate/);
+    await again.focus();
+    await page.keyboard.press("Enter");
+    await expect(preparing(page)).toBeVisible();
+    await letGo("refused");
+    await expect(page.getByRole("alert")).toBeVisible();
+    await expect(preparing(page)).toHaveCount(0);
+    await expect(again).toBeFocused();
+    expect(await asked(page)).toBe(0);
+  });
+
+  test("the pen says that it writes from the third second, and what each action takes stays", async ({ page }) => {
+    await talk(page);
+    await scriptModel(page, "stream", [{ pieces: ["Where else?"], firstAfter: 5_500 }]);
+    await pen(page).click();
+    const note = page.locator("[data-energy-note]");
+    await expect(note).toHaveText("The model is writing your line… 3 s", { timeout: 6_000 });
+    await expect(line(page)).toContainText("reply");
+    await expect(page.locator("textarea").first()).toHaveValue("Where else?");
+    await expect(note).toHaveCount(0);
+  });
+
+  test("the pen pressed from the folded row turns on the button that opens it", async ({ page }) => {
+    await page.setViewportSize({ width: 280, height: 640 });
+    await talk(page);
+    await scriptModel(page, "stream", [{ pieces: ["Where else?"], firstAfter: 2_000 }]);
+    const more = page.getByRole("button", { name: t("chat.input.more"), exact: true });
+    await more.click();
+    await page.getByRole("button", { name: t("chat.input.penLabel"), exact: true }).click();
+    await expect(more.locator(".animate-spin")).toBeVisible();
+    await expect(page.locator("textarea").first()).toHaveValue("Where else?");
+    await expect(more.locator(".animate-spin")).toHaveCount(0);
+  });
+
+  test("a storage slow to answer is said after three seconds at the top, over no button and moving nothing, and no more once it has", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await talk(page);
+    const slow = page.locator("[data-slow]");
+    const boxes = () => page.locator("header button:visible, header a:visible").evaluateAll((all) => all.map((el) => JSON.stringify(el.getBoundingClientRect())));
+    await page.getByTitle(t("chat.header.renameTitle"), { exact: true }).click();
+    await page.locator("header input").fill("The key");
+    const letGo = await held(page, "c/");
+    await page.locator("header input").press("Enter");
+    await expect(page.locator("header input")).toHaveCount(0);
+    const before = await boxes();
+    await page.waitForTimeout(2_000);
+    await expect(slow).toHaveText("");
+    await expect(slow).toHaveText("Anna is taking a while to answer…", { timeout: 2_500 });
+    await expect(slow).toHaveRole("status");
+    expect(await boxes()).toEqual(before);
+    const covers = await page.evaluate(() => {
+      const said = document.querySelector("[data-slow] > *")!.getBoundingClientRect();
+      const over = (box: DOMRect) => box.left < said.right && box.right > said.left && box.top < said.bottom && box.bottom > said.top;
+      return {
+        inside: said.left >= 0 && said.right <= innerWidth,
+        drawn: [...document.querySelectorAll("header button svg, header a svg, header h1")].filter((el) => over(el.getBoundingClientRect())).length,
+        // A touch there still goes to what is under it.
+        pressed: [...document.querySelectorAll<HTMLElement>("header button, header a")].filter((el) => {
+          const box = el.getBoundingClientRect();
+          return box.width > 0 && !el.contains(document.elementFromPoint(box.left + box.width / 2, box.top + 2));
+        }).length,
+      };
+    });
+    expect(covers).toEqual({ inside: true, drawn: 0, pressed: 0 });
+    await letGo();
+    await expect(slow).toHaveText("");
+    await expect(page.locator("header")).toContainText("The key");
+  });
+});
+
 /** The area a finger is given around an icon, wider than the icon's own button, which is drawn whole. */
 const FINGER = / wide in [12]\d$/;
 
@@ -517,6 +656,21 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
       await expect(page.locator("aside:has(textarea) [data-cost]")).toHaveCount(2);
       await holds(`a memory ${kind}`, "aside:has(textarea) div:has(> [data-cost])");
     }
+
+    // The pen that writes for long, and a storage slow to answer.
+    await scriptModel(page, "stream", [{ pieces: ["Where else?"], firstAfter: 6_000 }]);
+    await open(page, `/chat/${(await conversationWith(page, ["Is there bread?", "There is."])).id}`);
+    await page.getByTitle(say("chat.input.ghostwriteTitle"), { exact: true }).click();
+    await expect(page.locator("[data-energy-note]")).toContainText(around("anna.penWriting")[0]);
+    await holds("anna.penWriting", "[data-status-row]");
+    await expect(page.locator("textarea").first()).toHaveValue("Where else?");
+    await page.getByTitle(say("chat.header.renameTitle"), { exact: true }).click();
+    await page.locator("header input").fill("The key");
+    const letGo = await held(page, "c/");
+    await page.locator("header input").press("Enter");
+    await expect(page.locator("[data-slow]")).toHaveText(say("anna.slow"));
+    await holds("anna.slow", "[data-slow]");
+    await letGo();
 
     // A reply refused for want of Energy, and what is left.
     await listing(page, { left: 0.05 });

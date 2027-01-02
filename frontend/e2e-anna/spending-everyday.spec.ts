@@ -213,7 +213,7 @@ test("a clear of what came before a day says what goes, and leaves that day and 
   await expect(sheet).toContainText("12 calls, from March 6 to March 8.");
   await sheet.getByRole("button", { name: "Clear", exact: true }).click();
   await expect(sheet).toHaveCount(0);
-  await expect(page.getByRole("status")).toContainText("History cleared: 12 calls.");
+  await expect(page.locator("main").getByRole("status")).toContainText("History cleared: 12 calls.");
   await expect(total(page)).toHaveText("3.62 Energy + 2 calls at an unknown price");
 
   await page.reload();
@@ -334,7 +334,7 @@ test("a clear made in another window is read as this one comes back, and a split
   await sheet.locator("input[type=date]").fill("2026-03-09");
   await expect(sheet).toContainText("12 calls, from March 6 to March 8.");
   await sheet.getByRole("button", { name: "Clear", exact: true }).click();
-  await expect(other.getByRole("status")).toContainText("History cleared: 12 calls.");
+  await expect(other.locator("main").getByRole("status")).toContainText("History cleared: 12 calls.");
   await other.close();
 
   await page.bringToFront();
@@ -357,7 +357,7 @@ test("this window reads Spending again as it takes the focus back", async ({ pag
   await sheet.getByRole("radio", { name: "Everything" }).click();
   await expect(sheet).toContainText("20 calls, from");
   await sheet.getByRole("button", { name: "Clear", exact: true }).click();
-  await expect(other.getByRole("status")).toContainText("History cleared: 20 calls.");
+  await expect(other.locator("main").getByRole("status")).toContainText("History cleared: 20 calls.");
   await other.close();
   await page.bringToFront();
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
