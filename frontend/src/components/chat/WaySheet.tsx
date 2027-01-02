@@ -26,14 +26,16 @@ const FOLD_GUTTER = "px-[min(0.75rem,12px)]";
  *  what it would reread and cost, then what may cut its replies short, then its own adjustments.
  *  A row touched is sent at once and the sheet closes only at the answer, as the AI's sheet does;
  *  an adjustment is sent at once too and the sheet stays. `onPicked`: the conversation as the
- *  server saved it, after either. `onLetEvermind`: the ceiling of the AI answering lifted, a
+ *  server saved it, after either. `changing`: makes each, for the page to know that it is on its way.
+ *  `onLetEvermind`: the ceiling of the AI answering lifted, a
  *  setting of the AI's that the page saves and says. `ais` null: an edition with no AIs of its own,
  *  where nothing is priced and no capacity is said. `outlook` null: nothing read yet, and the sheet
  *  answers the touch with its title while it comes; `outlook.ways` empty: the rows on their way. */
-export function WaySheet({ conversation, outlook, ais, onPicked, onClose, onLetEvermind }: {
+export function WaySheet({ conversation, outlook, ais, changing = (change) => change(), onPicked, onClose, onLetEvermind }: {
   conversation: Conversation;
   outlook: Outlook | null;
   ais: Ai[] | null;
+  changing?: <T>(change: () => Promise<T>) => Promise<T>;
   onPicked(conversation: Conversation): void;
   onClose(): void;
   onLetEvermind(ai: Ai): void;
@@ -60,7 +62,7 @@ export function WaySheet({ conversation, outlook, ais, onPicked, onClose, onLetE
     const sent = ++asked.current;
     setFailed(null);
     try {
-      const saved = await data.conversations.update(conversation.id, changes);
+      const saved = await changing(() => data.conversations.update(conversation.id, changes));
       return sent === asked.current ? saved : null;
     } catch (error) {
       if (sent === asked.current) setFailed(describeError(error, t));
