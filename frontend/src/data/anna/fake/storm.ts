@@ -474,8 +474,9 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
       const [read, told] = [store.peek(memory), store.peek(`c/${key.slice(2)}`)] as ({ position?: number; last_position?: number } | undefined)[];
       if (read?.position === 0 && (told?.last_position ?? 0) >= 2 * MAINTENANCE_EVERY) watch.stopped++;
     }
-    // T12: a reply refused for its price before a word took nothing, and is told so.
-    if (over && isDear(over) && last!.kind !== "model_no_credit") watch.violations.push(`T12 ${key.slice(2, 8)} is told ${last!.kind} of a reply refused for its price`);
+    // T12: a reply refused for its price before a word took nothing, and is told so: never as a fault of its model. A page that
+    // takes it over once the host keeps nothing of it says only that it was lost.
+    if (over && isDear(over) && OF_ITS_MODEL.has(last!.kind ?? "")) watch.violations.push(`T12 ${key.slice(2, 8)} is told ${last!.kind} of a reply refused for its price`);
     // One that failed is no thinking, whatever it would have written: the host says what it was.
     if (over && watch.knows && over.script.pieces.length === 0 && over.script.stop === "maxTokens" && !over.script.fail) {
       // T12: a model known to reason that thought its room away: no Energy lacked, and nobody is told so. Told to try again
@@ -755,6 +756,9 @@ function headed(r: () => number, name: string | null, script: Script): Script {
   const at = 1 + Math.floor(r() * (name.length - 1));
   return { ...script, pieces: [name.slice(0, at), `${name.slice(at)}${r() < 0.3 ? " " : ""}: ${first}`, ...rest] };
 }
+
+/** What a reply is told that its model did wrong. */
+const OF_ITS_MODEL = new Set(["model_error", "model_empty", "model_only_thought", "model_thinks_too_long", "model_withheld"]);
 
 /** Whether the host refused a run for its price in its stream, before a word of it. */
 const isDear = ({ script: { fail, pieces } }: RunRecord): boolean => fail?.code === "APP_QUOTA_EXCEEDED" && (fail.after === 0 || pieces.length === 0);
