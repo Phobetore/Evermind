@@ -278,9 +278,10 @@ export type Watch = {
   paid: Map<string, number>;
   /** Automatic passes whose page was gone, or had lost the storage, before it wrote what came of them. */
   lost: number;
-  /** Of each run a page asked for, by both, whether its window had said that an automatic pass would follow. None for one it
-   *  took over, which another window asked for. */
+  /** Of each run a page led, by both, whether its window had said that an automatic pass would follow: before it asked for it;
+   *  for one it took over, of another page or its own that another had taken meanwhile (`taken`), at any time up to its end. */
   comes: Map<string, boolean>;
+  taken: Set<string>;
   /** Of each run asked for by the page that was told what it takes, by both, what that was; how many were judged by it, and how
    *  many of those read again what their model had just read. */
   told: Map<string, Said>;
@@ -497,6 +498,8 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
       }
       if (turn.page !== was.page) {
         watch.takeovers++;
+        watch.taken.add(`${turn.page}|${turn.run_id}`);
+        watch.comes.set(`${turn.page}|${turn.run_id}`, w.said.get(conv) ?? false);
         // T8: a turn whose page lives and whose root moved less than a minute ago is never taken
         // over by a window on a fast link; a tab of its own window may, once it is under way. A
         // page knows the server's time within half the time its measure took, its attempts and its
@@ -658,15 +661,18 @@ async function windowOn(
     calls: 0, haltAt: 0, halted: false, writer, troubles: 0, full: null, leafMs: device.leafMs, fast: device.link === null, link: Promise.resolve(),
     sleeping: false, frozen: false, sleptAt: null, left: new Map(), said: new Map(), asking: new Map(), told: new Map(), led: new Map(), looks: new Map(), before: null, after: null,
   };
-  // One this page took over goes by what it said by its end, which a line read since may have changed.
   looks = (id) => void w.looks.set(id, [...(w.looks.get(id) ?? []), {
-    seq: options.watch?.seq ?? 0, said: options.watch?.comes.get(`${w.page}|${w.led.get(id)}`) ?? w.said.has(id),
+    seq: options.watch?.seq ?? 0, said: options.watch?.comes.get(`${w.page}|${w.led.get(id)}`) ?? false,
   }]);
   // What its page is told of the next reply, each time it is, and what it had been told as it asks for one.
   const { conversations, turns } = data;
   const [outlook, state, start] = [conversations.outlook, turns.state, turns.start];
   const heard = (id: string, current: Outlook["current"] | null | undefined) => {
-    if (current?.energy) w.said.set(id, current.energy.memory !== null);
+    if (!current?.energy) return;
+    const comes = current.energy.memory !== null;
+    w.said.set(id, comes);
+    const led = `${w.page}|${w.led.get(id)}`;
+    if (comes && options.watch?.taken.has(led)) options.watch.comes.set(led, true);
   };
   conversations.outlook = (id, ...rest) => outlook(id, ...rest).then((read) => (heard(id, read.current), read));
   turns.state = (id, ...rest) => state(id, ...rest).then((now) => (heard(id, now.running ? null : now.glance), now));
@@ -1125,7 +1131,7 @@ export async function storm(
   const faults: string[] = [];
   const watch: Watch = {
     seq: 0, roots: new Map(), replies: new Map(), sessions: new Map(), cancels: new Map(), held: new Set(),
-    knows, thought: 0, noMore: 0, violations: [], dead: new Set(), takeovers: 0, heldAtStart: new Map(), leases: new Map(), leased: new Map(), memories: new Map(), misses: new Map(), paid: new Map(), lost: 0, comes: new Map(), told: new Map(), foreseen: 0, reread: 0, ops, stopped: 0, claimedAt: new Map(), belowRead: [], owners: new Map(), trace: options.trace,
+    knows, thought: 0, noMore: 0, violations: [], dead: new Set(), takeovers: 0, heldAtStart: new Map(), leases: new Map(), leased: new Map(), memories: new Map(), misses: new Map(), paid: new Map(), lost: 0, comes: new Map(), taken: new Set(), told: new Map(), foreseen: 0, reread: 0, ops, stopped: 0, claimedAt: new Map(), belowRead: [], owners: new Map(), trace: options.trace,
   };
   /** Passes landed and operations settled, in the order they happened. */
   let events = 0;
