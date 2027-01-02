@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { damageColour, misfits, t } from "../e2e/fixtures";
 import { CATALOG } from "./keys";
-import { answer, changeStore, conversationWith, listing, makeConversation, open, openPanel, scriptModel, seed, send, slowLink, speaks, stored } from "./fixtures";
+import { answer, changeStore, conversationWith, entry, listing, makeConversation, open, openPanel, scriptModel, seed, send, slowLink, speaks, stored } from "./fixtures";
 
 /** What each action takes of the person's Energy, said before it can be asked for. The stand-in of the platform lists
  *  our model at what it took on 27 December 2026, unless a test says otherwise. */
@@ -386,6 +386,32 @@ test("a reply whose model thought through all the room there is offers a lighter
   await expect(page.locator("[data-way-chip]")).toHaveText("Light");
   await expect(page.getByRole("alert")).toBeVisible();
   await expect(page.locator(".chat-banner").getByRole("button")).toHaveCount(0);
+});
+
+/** From then on, a pen whose model thinks through all the room a call may be given: what it was measured to take leaves no
+ *  more to give. */
+const penThinksTooLong = async (page: Page) => {
+  await changeStore(page, (entries) => void entries.set("hm/qwen3.8-flash", entry({ reasons: 1, reply_tokens_avg: { thinking: { avg: 20_000, n: 5 } } })));
+  await scriptModel(page, "stream", [{ pieces: [], stop: "maxTokens", reasons: true }, { pieces: ["Where else?"] }]);
+};
+
+test("a pen whose model thought through all the room there is says what to change for as long as it takes to read it", async ({ page }) => {
+  await page.clock.install();
+  const convo = await conversationWith(page, ["Is there bread?"]);
+  await penThinksTooLong(page);
+  await open(page, `/chat/${convo.id}`);
+  await expect(line(page)).toContainText("reply");
+  await pen(page).click();
+  const advice = page.locator("[data-input-hint]");
+  await expect(advice).toHaveText(t("errors.modelThinksTooLong"));
+  // What is only said in passing is gone long before that.
+  await page.clock.runFor(60_000);
+  await expect(advice).toHaveText(t("errors.modelThinksTooLong"));
+  await expect(advice).toBeInViewport({ ratio: 1 });
+  // It goes with the next try.
+  await pen(page).click();
+  await expect(page.locator("textarea").first()).toHaveValue("Where else?");
+  await expect(advice).toHaveText("");
 });
 
 test.describe("what is left of the person's Energy", () => {
@@ -783,7 +809,7 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
     await speaks(page, locale);
     const say = (key: string, vars?: Record<string, string | number>) => t(key, vars, locale);
     const holds = async (screen: string, within: string) => {
-      for (const [width, root] of [[390, "16px"], [320, "16px"], [320, "32px"]] as const) {
+      for (const [width, root] of [[390, "16px"], [320, "16px"], [390, "32px"], [320, "32px"]] as const) {
         await page.setViewportSize({ width, height: 800 });
         await page.evaluate((size) => (document.documentElement.style.fontSize = size), root);
         await page.waitForFunction((size) => getComputedStyle(document.documentElement).fontSize === size, root);
@@ -807,15 +833,19 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
     await expect(page.locator("[data-cost]")).toContainText(around("anna.cost.one")[0]);
     await holds("a new card", "div:has(> [data-cost])");
 
-    // An update of the memory as it runs, then once it is done, in the row; and the two ways it stops, in the panel.
-    await scriptModel(page, "run", [{ pieces: ["The eighth."] }]);
-    await scriptModel(page, "complete", [{ ...FACTS, firstAfter: 5_000 }]);
-    const { id } = await conversationWith(page, SEVEN);
-    await open(page, `/chat/${id}`);
-    await expect(line(page)).toContainText(/\d/);
-    await page.locator("textarea").first().fill("Message 8.");
-    await page.getByTitle(say("chat.input.sendTitle"), { exact: true }).click();
-    for (const key of ["anna.memory.running", "anna.memory.done"]) {
+    // An update of the memory as it runs, then once it is done or came to nothing, in the row; and the two ways it stops, in
+    // the panel.
+    let id = "";
+    for (const [answers, key] of [[{ pieces: ["Not what was asked for."], credits: 0.25 }, "anna.memory.unkept"], [FACTS, "anna.memory.done"]] as const) {
+      await scriptModel(page, "run", [{ pieces: ["The eighth."] }]);
+      await scriptModel(page, "complete", [{ ...answers, pieces: [...answers.pieces], firstAfter: 4_000 }]);
+      ({ id } = await conversationWith(page, SEVEN));
+      await open(page, `/chat/${id}`);
+      await expect(line(page)).toContainText(/\d/);
+      await page.locator("textarea").first().fill("Message 8.");
+      await page.getByTitle(say("chat.input.sendTitle"), { exact: true }).click();
+      await expect(page.locator("[data-energy-note]")).toContainText(around("anna.memory.running")[0], { timeout: 15_000 });
+      if (key === "anna.memory.done") await holds("anna.memory.running", "[data-status-row]");
       await expect(page.locator("[data-energy-note]")).toContainText(around(key)[0], { timeout: 15_000 });
       await holds(key, "[data-status-row]");
     }
@@ -866,6 +896,15 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
     const [before] = around("settings.autoMemoryHint.after@anna");
     await expect(page.locator("label", { hasText: before })).not.toContainText("…");
     await holds("the settings", "section:has(input[type=checkbox])");
+
+    // The advice of a pen that will not write, which stays.
+    await listing(page);
+    const thinks = await conversationWith(page, ["Is there bread?"]);
+    await penThinksTooLong(page);
+    await open(page, `/chat/${thinks.id}`);
+    await page.getByTitle(say("chat.input.ghostwriteTitle"), { exact: true }).click();
+    await expect(page.locator("[data-input-hint]")).toHaveText(say("errors.modelThinksTooLong"));
+    await holds("the pen's advice", "[data-chat-input]");
   });
 }
 
