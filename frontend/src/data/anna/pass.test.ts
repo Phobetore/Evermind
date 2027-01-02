@@ -877,8 +877,10 @@ describe("the automatic memory says what it takes, and knows when to stop", () =
     expect((await c.memory()).misses).toBeUndefined();
     await settled(b.kv.idle());
 
-    // Once one was counted whole, the next is said at what it took, in the same room.
+    // Once one was counted whole, the next is said at what it took, in the same room; and nothing of that one is read again by
+    // then, which would take less.
     await c.talk(8, b);
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
     const after = await ahead();
     expect(after.memory!.likely).toBeLessThan(after.memory!.most);
     expect(after.memory!.most - after.memory!.likely).toBeCloseTo(((8192 - 2_600) * OUT) / 1e6, 6);
@@ -892,7 +894,11 @@ describe("the automatic memory says what it takes, and knows when to stop", () =
     c.store.model.answer("complete", ({ request }) => ({
       pieces: [], stop: "maxTokens", usage: { prompt: 1_500, completion: request!.maxTokens!, reasoning: request!.maxTokens! },
     }));
-    for (let n = 0; n < 3; n++) await next(c);
+    for (let n = 0; n < 3; n++) {
+      // Long enough apart for nothing of one to be read again by the next, which would take less.
+      await vi.advanceTimersByTimeAsync(5 * MINUTE);
+      await next(c);
+    }
     expect(said.map(({ likely, most }) => likely === most)).toEqual([false, true, true]);
     expect((await c.memory()).failed!.pass!.kind).toBe("memory_paused");
   });

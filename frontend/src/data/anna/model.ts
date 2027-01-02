@@ -8,6 +8,7 @@ import {
   type LlmUsage, type Meta, type RunState, type TaskComplete, type Thinking,
 } from "./host";
 import { marginFor, thinkingAllowance, type ModelRow } from "./learning";
+import { leaves, type Prompt, type Read } from "./rereads";
 import { WholeCharacters, wellFormed } from "./whole";
 
 /** The one way this edition talks to the host's models: a session for a reply, a plain call for
@@ -126,10 +127,10 @@ export const HISTORY_LIMIT = 10;
 
 export { STOPPED_FOR_LENGTH };
 
-/** What the host counted of a call. `credits`: the Energy it says it took; null from an older platform, whose
- *  turns do not say. `said`: all it said of the call's count, as it came, for whoever keeps it; never read. */
+/** What the host counted of a call. `cached`: how much of its `input` the model had read lately, which only a turn says.
+ *  `credits`: the Energy it says it took; null from an older platform, whose turns do not say. `said`: all it said of the call's count, as it came, for whoever keeps it; never read. */
 export type Usage = {
-  input: number | null; output: number | null; reasoning: number | null; credits: number | null; said: Meta | null;
+  input: number | null; output: number | null; reasoning: number | null; cached: number | null; credits: number | null; said: Meta | null;
 };
 
 /** What a turn or a stream gives, in order: its words, what the host says of it, then its end or
@@ -157,7 +158,7 @@ type Bounded = { model: string; maxTokens: number };
 /** `reasons`: its model is known to reason, and may say nothing for long before its first word. */
 export type PlainCall = Bounded & { system: string; messages: LlmMessage[]; mark: string | null; reasons?: boolean };
 
-export const NO_USAGE: Usage = { input: null, output: null, reasoning: null, credits: null, said: null };
+export const NO_USAGE: Usage = { input: null, output: null, reasoning: null, cached: null, credits: null, said: null };
 
 /** The host's words for how a model stopped, in the server's: what the rules after this read. A
  *  word the server has none for stays as the host wrote it. */
@@ -359,7 +360,8 @@ class Reading {
   private took({ usage, totals }: Frame): Record<string, never> {
     this.counted({
       input: count(totals?.input_tokens ?? usage?.input_tokens), output: count(totals?.output_tokens ?? usage?.output_tokens),
-      reasoning: count(totals?.reasoning_tokens ?? usage?.reasoning_tokens), credits: amount(totals?.credits ?? usage?.credits),
+      reasoning: count(totals?.reasoning_tokens ?? usage?.reasoning_tokens),
+      cached: count(totals?.cache_read_tokens ?? usage?.cache_read_tokens), credits: amount(totals?.credits ?? usage?.credits),
       said: isRecord(usage) || isRecord(totals) ? { usage, totals } : null,
     });
     return {};
@@ -368,10 +370,10 @@ class Reading {
   /** Adds what one more frame counts of the turn. The frame that follows a call and the end both say totals of the
    *  turn, which only grow: where the two differ, the larger is the one that knew more. */
   private counted(now: Usage): void {
-    const { input, output, reasoning, credits, said } = this.usage;
+    const { input, output, reasoning, cached, credits, said } = this.usage;
     this.usage = {
       input: most(input, now.input), output: most(output, now.output), reasoning: most(reasoning, now.reasoning),
-      credits: most(credits, now.credits), said: now.said ?? said,
+      cached: most(cached, now.cached), credits: most(credits, now.credits), said: now.said ?? said,
     };
   }
 
@@ -396,7 +398,7 @@ class Reading {
     const usage = done.token_usage;
     this.counted({
       input: count(usage?.total_prompt_tokens), output: count(usage?.total_completion_tokens), reasoning: count(usage?.total_reasoning_tokens),
-      credits: amount(usage?.total_quota_consumed), said: isRecord(usage) ? usage : null,
+      cached: count(usage?.total_cache_read_tokens), credits: amount(usage?.total_quota_consumed), said: isRecord(usage) ? usage : null,
     });
     if (typeof done.model === "string" && done.model) this.model = done.model;
   }
@@ -411,18 +413,35 @@ class Reading {
   }
 }
 
+/** The events of a call as they go by, its prompt noted as read once the host has shown that it was (`leaves`). */
+async function* noted(read: Read, events: AsyncGenerator<ModelEvent>): AsyncGenerator<ModelEvent> {
+  let by: string | null = null;
+  for await (const event of events) {
+    if (event.type === "meta") by = event.model ?? by;
+    else if (event.type === "delta" || event.type === "whole") read({ by });
+    else if (event.usage) read({ counted: event.usage.input, by: event.model ?? by });
+    yield event;
+  }
+}
+
+type Turn = Bounded & {
+  session: string | null; runId: string; system: string; content: string; signal: AbortSignal; mark: string | null; reasons?: boolean;
+};
+
+/** A turn's prompt as its model reads it, whichever way it goes. */
+export const promptOf = ({ system, content }: Pick<Turn, "system" | "content">): Prompt => ({ system, messages: [{ content }] });
+
 /** A turn of a session: sent once, read live, and read back when the live stream goes quiet,
  *  breaks, or the link comes back. Never sent twice: a run the host may have had is read back.
  *  With no session (`session: null`), the prompt goes by a plain stream instead, its model known to
  *  reason or not (`reasons`). */
-export async function* runTurn(a: Bounded & {
-  session: string | null; runId: string; system: string; content: string; signal: AbortSignal; mark: string | null; reasons?: boolean;
-}): AsyncGenerator<ModelEvent> {
-  if (a.session === null) {
-    const { system, content, model, maxTokens, mark, reasons } = a;
-    yield* stream({ system, messages: [{ role: "user", content }], model, maxTokens, mark, reasons }, a.signal);
-    return;
-  }
+export async function* runTurn(a: Turn): AsyncGenerator<ModelEvent> {
+  const { session, system, content, model, maxTokens, mark, reasons } = a;
+  if (session === null) yield* stream({ system, messages: [{ role: "user", content }], model, maxTokens, mark, reasons }, a.signal);
+  else yield* noted(leaves(model, promptOf(a)), inSession({ ...a, session }));
+}
+
+async function* inSession(a: Turn & { session: string }): AsyncGenerator<ModelEvent> {
   const host = await connect();
   const turn = host.agent.run(
     {
@@ -752,7 +771,7 @@ function requestOf(a: PlainCall): LlmRequest {
 export const amount = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null);
 
 const usageOf = ({ usage, _meta }: { usage?: LlmUsage; _meta?: LlmMeta }): Usage => ({
-  input: count(usage?.inputTokens), output: count(usage?.outputTokens), reasoning: count(usage?.reasoningTokens),
+  input: count(usage?.inputTokens), output: count(usage?.outputTokens), reasoning: count(usage?.reasoningTokens), cached: null,
   credits: amount(_meta?.quotaConsumed),
   said: isRecord(usage) || isRecord(_meta) ? { ...usage, ...(_meta ? { _meta } : {}) } : null,
 });
@@ -761,8 +780,10 @@ const usageOf = ({ usage, _meta }: { usage?: LlmUsage; _meta?: LlmMeta }): Usage
  *  read back, and is the connection to the model lost. */
 export async function complete(a: PlainCall): Promise<{ text: string; stop: string | null; usage: Usage; model: string | null }> {
   const host = await connect();
+  const read = leaves(a.model, a);
   try {
     const answer = await host.llm.complete(requestOf({ ...a, maxTokens: Math.min(a.maxTokens, COMPLETE_MAX) }), a.mark);
+    read({ counted: usageOf(answer).input, by: answer.model });
     return {
       text: wellFormed(typeof answer.content?.text === "string" ? answer.content.text : ""),
       stop: stopOf(answer.stopReason), usage: usageOf(answer),
@@ -779,6 +800,10 @@ export async function complete(a: PlainCall): Promise<{ text: string; stop: stri
  *  phone locked may say nothing more, not even its end, and a plain call cannot be read back. Stopped
  *  (`signal`), it ends there and then, whatever it was waiting for. */
 export async function* stream(a: PlainCall, signal: AbortSignal): AsyncGenerator<ModelEvent> {
+  yield* noted(leaves(a.model, a), streamed(a, signal));
+}
+
+async function* streamed(a: PlainCall, signal: AbortSignal): AsyncGenerator<ModelEvent> {
   const host = await connect();
   if (signal.aborted) return;
   const whole = new WholeCharacters();

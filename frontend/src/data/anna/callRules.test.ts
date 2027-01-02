@@ -120,7 +120,7 @@ describe("a call answered", () => {
 
   test("a word that turns a call away is no refusal of one the host took Energy for", async () => {
     const end = { type: "failed", error: failureOf({ code: "APP_QUOTA_EXCEEDED" })! } as const;
-    const usage = { input: 900, output: 0, reasoning: null, credits: 0.1, said: null };
+    const usage = { input: 900, output: 0, reasoning: null, cached: null, credits: 0.1, said: null };
     expect(left({ text: "", end })).toEqual({ outcome: "refused", ...NOTHING });
     expect(left({ text: "", end: { ...end, usage: { ...usage, credits: 0 } } })).toEqual({ outcome: "refused", ...NOTHING });
     expect(left({ text: "", end: { ...end, usage } })).toMatchObject({ outcome: "failed", in: 900, cost: 0.1, from: "reported" });
@@ -179,7 +179,7 @@ describe("a call that did not end", () => {
   test("a reply left before its end is what the host says it took, once it does, however it ended here", async () => {
     const script = { pieces: ["x".repeat(20), "x".repeat(15), "never read"], usage: { prompt: 2_091, completion: 83 } };
     const said = await turn(script, 2);
-    const took = { input: 2_091, output: 61, reasoning: 5, credits: 0.22, said: null };
+    const took = { input: 2_091, output: 61, reasoning: 5, cached: null, credits: 0.22, said: null };
     const counted = { in: 2_091, out: 61, reasoning: 5, counted: "server", cost: 0.22, from: "reported" };
     expect(left({ ...said, took }, { stopped: true })).toEqual({ outcome: "stopped", ...counted });
     expect(left({ ...said, took })).toEqual({ outcome: "whole", ...counted });

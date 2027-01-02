@@ -23,7 +23,8 @@ import { holder } from "@/engine/messageSearch";
 import { consolidationGroups, MIN_FACTS_TO_CONSOLIDATE } from "@/engine/payloads";
 import { cutRepeat } from "@/engine/repeats";
 import { BUILT_IN, stylesOf } from "@/engine/ways";
-import type { Outlook, Spending, TurnEvent } from "@/types";
+import { replyWith } from "@/lib/energy";
+import type { Energy, Outlook, Spending, TurnEvent } from "@/types";
 import type { DataSource } from "../../contract";
 import type { CharacterInput, Cut, LoreEntryInput, OriginalCard } from "../../types";
 import { CLOCK_JUMP_MS, CLOCK_RTT_MAX_MS } from "../clock";
@@ -36,7 +37,7 @@ import type { StoredMessage } from "../story";
 import { ALIVE_MS } from "../turnRoot";
 import { atWork, Books, type Lacks, type Unheard, type Writer } from "./books";
 import { fakePrepare } from "./media";
-import { restartIds, type Ask, type RunRecord, type Script } from "./model";
+import { AGAIN_SHARE, restartIds, SERVED, type Ask, type RunRecord, type Script } from "./model";
 import { apart, kept } from "./spendPage";
 import { FakeHost, FakeStore, type Call, type Fault, type Link } from "./store";
 import type { Catalog } from "../host";
@@ -222,12 +223,18 @@ type Win = Modules & {
    *  short, is followed by no look, and its pass is not that turn's. */
   said: Map<string, boolean>;
   asking: Map<string, boolean>;
+  /** What it was last told that the reply it asks for takes, by conversation. */
+  told: Map<string, Said>;
   led: Map<string, string>;
   looks: Map<string, { seq: number; said: boolean }[]>;
   /** Hooks an operation sets for a while, around each call. */
   before: ((call: Call, key: string) => void | Promise<void>) | null;
   after: ((call: Call, key: string) => void) | null;
 };
+
+/** What a page was told that a reply takes, when, and of what: the operation that asks for it, the roots its prompt is made
+ *  of as they were, for how long that was said to be so, and the price of what is read it was worked out at. */
+type Said = { energy: Energy; at: number; seq: number; op: Op; roots: string; holds: number; price: number };
 
 /** What the storm sees of the turns as calls land: what each turn root said last, the replies the
  *  story holds, the sessions and what they were opened for, the stops asked of the host, and what
@@ -274,6 +281,11 @@ export type Watch = {
   /** Of each run a page asked for, by both, whether its window had said that an automatic pass would follow. None for one it
    *  took over, which another window asked for. */
   comes: Map<string, boolean>;
+  /** Of each run asked for by the page that was told what it takes, by both, what that was; how many were judged by it, and how
+   *  many of those read again what their model had just read. */
+  told: Map<string, Said>;
+  foreseen: number;
+  reread: number;
   /** The whole replies after which a pass would have left, had its memory not stopped. */
   stopped: number;
   /** When each run was first named by its root, in the count of calls. */
@@ -285,6 +297,8 @@ export type Watch = {
   owners: Map<string, Map<string, string>>;
   /** Each write of a turn root, told as it lands, to play a seed again with its story. */
   trace?: (line: string) => void;
+  /** The operations as they are played. */
+  ops: readonly Op[];
 };
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -399,6 +413,39 @@ function memoryAt(store: FakeStore, key: string): MemoryAt {
   };
 }
 
+/** The roots a prompt of a conversation is made of but its story, as they are: a change of any makes it another prompt. */
+function rootsOf(store: FakeStore, conv: string): string {
+  const { character_id, persona_id } = (store.peek(`c/${conv}`) ?? {}) as { character_id?: string; persona_id?: string | null };
+  const { facts, summary, position } = (store.peek(`f/${conv}`) ?? {}) as Record<string, unknown>;
+  const { values, default_persona } = (store.peek("set/app") ?? {}) as Record<string, unknown>;
+  return JSON.stringify([facts, summary, position, values, default_persona, store.peek(`char/${character_id}`), store.peek(`per/${persona_id ?? default_persona}`)]);
+}
+
+/** What changes the story, or what any prompt is made of, as it is under way. */
+const MOVES = new Set<Kind>([
+  "charField", "saveLore", "reread", "notes", "deleteChar", "markPersona", "deletePersona", "createPersona", "setting", "way",
+  "append", "edit", "cut", "deleteConv", "fact", "summary", "pass", "choose", "remember", "condense", "send", "regenerate", "continue", "panel",
+]);
+const OF_ALL = new Set<Kind>(["charField", "saveLore", "reread", "notes", "deleteChar", "markPersona", "deletePersona", "createPersona", "setting", "way"]);
+
+/** T17: a reply is never said to take far less than what its prompt alone does: what its model reads again of it is counted on
+ *  only where it does. Judged where nothing its prompt is made of moved since it was said, while it was said to be so, and at
+ *  the price of the list: a page whose list is slow to come says it at the one kept, and is told when it has. */
+function asSaid(store: FakeStore, watch: Watch, ops: readonly Op[], run: RunRecord, said: Said): void {
+  const conv = run.conv!;
+  if (store.now() - said.at > said.holds || rootsOf(store, conv) !== said.roots) return;
+  if (ops.some((o) => o !== said.op && MOVES.has(o.kind) && (o.conv === conv || OF_ALL.has(o.kind)) && (o.end ?? Infinity) >= said.seq)) return;
+  const served = run.script.model ?? run.model ?? SERVED;
+  const price = (store.model.apply("catalog", {}, "") as Catalog).models.find(({ modelName }) => modelName === served)?.pricing as { inputCU?: number } | undefined;
+  if (price?.inputCU === undefined || Math.abs(price.inputCU - said.price) > 1e-6) return;
+  watch.foreseen++;
+  if (run.again > 0) watch.reread++;
+  const reading = ((run.script.usage!.prompt - run.again * (1 - AGAIN_SHARE)) * price.inputCU) / 1e6;
+  if (said.energy.likely < 0.85 * reading) {
+    watch.violations.push(`T17 a reply of ${conv.slice(0, 6)} was said to take ${said.energy.likely.toFixed(4)}, and its prompt alone took ${reading.toFixed(4)} (${run.script.usage!.prompt} tokens, ${run.again} of them again)`);
+  }
+}
+
 /** What a call that landed says of the invariants, read in the storage at that moment. */
 function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string): void {
   const now = store.now();
@@ -413,7 +460,13 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
     const conv = key.slice(2);
     // Its second ask goes by what was said before the first.
     const earlier = was ? watch.comes.get(`${w.page}|${was.run_id}`) : undefined;
-    if (turn && turn.run_id !== was?.run_id) watch.comes.set(`${turn.page}|${turn.run_id}`, earlier ?? w.asking.get(conv) ?? false);
+    if (turn && turn.run_id !== was?.run_id) {
+      watch.comes.set(`${turn.page}|${turn.run_id}`, earlier ?? w.asking.get(conv) ?? false);
+      // Its second ask is made of another prompt, or weighed otherwise: what was said is of the first.
+      const told = was ? undefined : w.told.get(conv);
+      if (told) watch.told.set(`${turn.page}|${turn.run_id}`, told);
+      w.told.delete(conv);
+    }
     if (turn && turn.page === w.page) w.led.set(conv, turn.run_id);
     const over = was && !turn && last ? store.model.runs.find((r) => r.run_id === was.run_id) : undefined;
     const memory = `f/${key.slice(2)}`;
@@ -491,6 +544,8 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
   if (call === "run" && /^t\/[^/]+$/.test(key)) {
     const run = store.model.runs.findLast((r) => r.conv === key.slice(2));
     if (run) promptChecks(store, watch, `run ${run.run_id.slice(0, 6)}`, key.slice(2), `${run.system}\n${run.content}`, watch.heldAtStart.get(run.run_id));
+    const told = run && watch.told.get(`${w.page}|${run.run_id}`);
+    if (told) asSaid(store, watch, watch.ops, run, told);
   }
   // A pass is judged by the last lease taken before its call left the page; a conversation deleted
   // while the call was on its way has no story left to judge it by.
@@ -598,7 +653,7 @@ async function windowOn(
   const w: Win = {
     name, data, host, kv, story, sweep, schema, memories, turnRoot, clock, spendStore, spentHere, page: turnRoot.PAGE, device: host.id,
     calls: 0, haltAt: 0, halted: false, writer, troubles: 0, full: null, leafMs: device.leafMs, fast: device.link === null, link: Promise.resolve(),
-    sleeping: false, frozen: false, sleptAt: null, left: new Map(), said: new Map(), asking: new Map(), led: new Map(), looks: new Map(), before: null, after: null,
+    sleeping: false, frozen: false, sleptAt: null, left: new Map(), said: new Map(), asking: new Map(), told: new Map(), led: new Map(), looks: new Map(), before: null, after: null,
   };
   // One this page took over goes by what it said by its end, which a line read since may have changed.
   looks = (id) => void w.looks.set(id, [...(w.looks.get(id) ?? []), {
@@ -748,11 +803,12 @@ const inOnePiece = (text: string, rewritten: boolean): boolean => !(rewritten ? 
 const wasRewritten = (run: RunRecord, ops: readonly Op[], watch: Watch): boolean =>
   goesOnActing(run) && ops.some((o) => o.kind === "edit" && o.conv === run.conv && (o.end === null || o.halted ? Infinity : o.end) >= (watch.claimedAt.get(run.run_id) ?? 0));
 
-/** What the host says a turn took: most often the same after its model's call and at its end; sometimes in one of the
- *  two alone, or more at the end. In one seed of three the platform is an older one, whose turns say nothing of it. */
+/** What the host says a turn took, by its list and by what its model had just read: most often the same after its model's call
+ *  and at its end; sometimes in one of the two alone, or more at the end. In one seed of three the platform is an older one,
+ *  whose turns say nothing of it, nor of anything read again. */
 function tookBy(r: () => number): Script["credits"] {
-  const [took, x] = [Math.floor(r() * 1e6) / 1e6, r()];
-  return x < 0.8 ? took : x < 0.9 ? { context: took } : x < 0.95 ? { end: took } : { context: took, end: took + 0.25 };
+  const [, x] = [r(), r()];
+  return (took) => (x < 0.8 ? took : x < 0.9 ? { context: took } : x < 0.95 ? { end: took } : { context: took, end: took + 0.25 });
 }
 
 /** What the host says of a plain call: what it read and wrote, the Energy it took one time in two, and now and
@@ -763,7 +819,7 @@ function plain(r: () => number, script: Script): Script {
   const x = r();
   const told: Script = {
     ...script, usage: { prompt: 50 + Math.floor(r() * 4000), completion: Math.ceil(script.pieces.join("").length / 4) },
-    ...(r() < 0.5 ? { credits: Math.floor(r() * 1e6) / 1e6 } : {}), ...(x < 0.05 ? { model: "fake-free" } : x < 0.1 ? { model: "fake-elsewhere" } : {}),
+    ...(r() < 0.5 ? (r(), { credits: "priced" as const }) : {}), ...(x < 0.05 ? { model: "fake-free" } : x < 0.1 ? { model: "fake-elsewhere" } : {}),
   };
   const y = r();
   if (y < 1 / 15) return { ...told, fail: { code: "APP_QUOTA_EXCEEDED", after: -1 } };
@@ -1001,6 +1057,9 @@ export type Checked = {
   stopped: number;
   /** Automatic passes lost with their page, and counted as failures by another. */
   lost: number;
+  /** Replies judged by what they were said to take, and those of them that read again what their model had just read. */
+  foreseen: number;
+  reread: number;
   /** Calls asked of the model that stands in for ours, which the host's list no longer holds. */
   standIn: number;
   /** What the replies did: runs sent, turns taken over, passes of the memory paid. */
@@ -1059,7 +1118,7 @@ export async function storm(
   const faults: string[] = [];
   const watch: Watch = {
     seq: 0, roots: new Map(), replies: new Map(), sessions: new Map(), cancels: new Map(), held: new Set(),
-    knows, thought: 0, noMore: 0, violations: [], dead: new Set(), takeovers: 0, heldAtStart: new Map(), leases: new Map(), leased: new Map(), memories: new Map(), misses: new Map(), paid: new Map(), lost: 0, comes: new Map(), stopped: 0, claimedAt: new Map(), belowRead: [], owners: new Map(), trace: options.trace,
+    knows, thought: 0, noMore: 0, violations: [], dead: new Set(), takeovers: 0, heldAtStart: new Map(), leases: new Map(), leased: new Map(), memories: new Map(), misses: new Map(), paid: new Map(), lost: 0, comes: new Map(), told: new Map(), foreseen: 0, reread: 0, ops, stopped: 0, claimedAt: new Map(), belowRead: [], owners: new Map(), trace: options.trace,
   };
   /** Passes landed and operations settled, in the order they happened. */
   let events = 0;
@@ -1619,7 +1678,13 @@ export async function storm(
           };
         }
         // The page had read what the reply would take, but one time in ten, when that read failed.
-        if (asks() < 0.9) await data.conversations.outlook(a.conv, { only: "current" }).catch(() => {});
+        if (asks() < 0.9) {
+          const before = { at: store.now(), seq: watch.seq, op: rec, roots: rootsOf(store, a.conv) };
+          const { energy } = (await data.conversations.outlook(a.conv, { only: "current" }).catch(() => null))?.current ?? {};
+          const its = energy && (rec.kind === "regenerate" ? energy.redo ?? energy.reply : rec.kind === "send" ? replyWith(energy, request!.content) : energy.reply);
+          if (its) w.told.set(a.conv, { ...before, energy: its, holds: energy!.holds ?? Infinity, price: energy!.typing.price * 1e6 });
+          else w.told.delete(a.conv);
+        } else w.told.delete(a.conv);
         try {
           const out = await data.turns.start({ conversation_id: a.conv, mode: rec.kind, ...(request ?? {}) });
           if (out.user_message) rec.msgs = [out.user_message.id];
@@ -2698,7 +2763,7 @@ export async function check(result: Result): Promise<Checked> {
   return {
     dear: model.runs.filter(isDear).length, thought: result.watch.thought, noMore: result.watch.noMore,
     standIn: model.runs.filter((run) => run.model !== DEFAULT_MODEL).length,
-    repeated, echoed, named, acted, stopped: result.watch.stopped, lost: result.watch.lost, echoesShown: result.echoesShown, owed: result.owed, runs: model.runs.length, takeovers: result.watch.takeovers,
+    repeated, echoed, named, acted, stopped: result.watch.stopped, lost: result.watch.lost, foreseen: result.watch.foreseen, reread: result.watch.reread, echoesShown: result.echoesShown, owed: result.owed, runs: model.runs.length, takeovers: result.watch.takeovers,
     passes: model.completions.filter((c) => c.mark?.startsWith("f/")).length, spending,
   };
 }

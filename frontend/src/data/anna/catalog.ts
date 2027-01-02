@@ -5,7 +5,7 @@
  *  said of it once (`FALLBACK`). */
 import { isRecord } from "@/engine/llmJson";
 import { DataError } from "../errors";
-import { FALLBACK } from "./fallback";
+import { FALLBACK, FALLBACK_AGAIN } from "./fallback";
 import { connect, mono, type Catalog, type CatalogEntry } from "./host";
 import { amount, count, DEFAULT_MODEL, HOST_WINDOW, type Limits } from "./model";
 
@@ -27,8 +27,9 @@ export const FORECAST_WAIT_MS = 2_000;
 export type Listed = {
   price_in: number | null; price_out: number | null; name: string | null; window: number | null; output: number | null;
 };
-/** Both halves of a price, in Energy a million tokens. */
-export type Price = { price_in: number; price_out: number };
+/** Both halves of a price, in Energy a million tokens; and `price_again`, what is taken for a token the model has just read,
+ *  which the list does not say: as much as any other while nothing does. */
+export type Price = { price_in: number; price_out: number; price_again?: number };
 /** `standIn`: the model asked for once ours has left the list; null when none can be. */
 type List = { models: Map<string, Listed>; standIn: string | null; remainingCU: number | null };
 
@@ -163,6 +164,14 @@ export function limitsNow(model = askedNow()): Limits {
 
 const whole = (listed: Listed | null): Price | null =>
   (listed === null || listed.price_in === null || listed.price_out === null ? null : { price_in: listed.price_in, price_out: listed.price_out });
+
+/** What is taken for a token a model has just read, of the price of one it reads, before a reply has shown it: as the host
+ *  took for ours, by whichever name it is served; as much as any other for a model nothing is known of. */
+export const againAtFirst = (model: string): number =>
+  (model.slice(model.lastIndexOf("/") + 1) === DEFAULT_MODEL ? FALLBACK_AGAIN / FALLBACK.price_in : 1);
+
+/** What the list last read says a model takes, null where it does not. */
+export const listedPrice = (model: string): Price | null => whole(inList(model));
 
 /** The price an action is foreseen at, for the model it will most likely be served by: the list's, as it was last read,
  *  else that of the model asked for, else the one kept. */

@@ -370,6 +370,17 @@ time, four afterwards, and opens its session: each needs what the one before it 
 (`roundTrips.test.ts` says what, and counts them). A call takes the platform a quarter of a second and
 a session about two: one more to wait for is felt at every reply.
 
+The platform takes a tenth for what its model has just read: the beginning a prompt shares with one sent
+some minutes before, in whole blocks of tokens, whatever session it goes in. So the page keeps the last
+prompts it sent, as they left (`src/data/anna/rereads.ts`), and builds the one to come with the functions
+that will build it: a way whose oldest turns leave, a fact added, a summary written over or an entry
+called stop what is read again there by themselves. A page just opened keeps none, and says the whole
+price. What is said so holds for four minutes, two less than the platform was seen to keep a prompt:
+`holds` says for how long, and the page works it out again shortly before, or waits as it does when it
+opens (`src/lib/useHolding.ts`). What a token read again costs is not in the list: a reply that read some
+teaches it (`againLesson`), and `src/data/anna/fallback.ts` says it of our model until one has, with how
+to measure it again. A model whose replies show none is said at the whole price.
+
 A turn gone quiet is read back; a plain stream cannot be, and is taken for lost after two minutes
 without a frame. No frame of one says that its model reasons: one known to is given five minutes
 for its first word. Stopped, either ends there and then, whatever it waits for.
@@ -1340,8 +1351,9 @@ edition runs on it: its prompts, its turns, its memory and its cards. What that
 edition answers of the server's rules outside the engine (what a body is refused for,
 how a list is ordered, what a reply teaches of its model) is played from the same
 files by `frontend/src/data/anna/cases.test.ts`. What a reply teaches of a cache
-(`cache`, in `replyLesson`) is for now played there alone: the platform says
-nothing of one, so a turn of that edition gives none.
+(`cache`, in `replyLesson`) is played there alone: the platform does say what its
+models read again, but that edition counts on the very text its page has just sent
+(`rereads.ts`), and learns of a reply only what reading it again costs.
 
 The two engines owe each other the same answer on typed input, and on anything a
 model answers. Typed input is what the server stores: the header of

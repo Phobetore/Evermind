@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { translatorFor } from "@/i18n/variant";
 import { replyWith } from "./energy";
-import { energyLeft, replyInAll } from "./energySaid";
+import { energyLeft, redoInAll, replyInAll } from "./energySaid";
 
 describe("what is left, as the page says it", () => {
   it("is rounded down, so that it never looks like enough for what it is not", () => {
@@ -24,5 +24,14 @@ describe("a reply with all it sets off", () => {
     const typed = "x".repeat(700);
     expect(replyInAll(ahead, typed)).toEqual(replyWith(ahead, typed));
     expect(replyInAll(ahead, typed).likely).toBeGreaterThan(0.2);
+  });
+
+  it("is less for the last one written again, whose prompt its model may have just read, and as much where nothing says so", () => {
+    expect(redoInAll(ahead)).toEqual(ahead.reply);
+    const redo = { likely: 0.05, most: 0.35 };
+    expect(redoInAll({ ...ahead, redo })).toEqual(redo);
+    const both = redoInAll({ ...ahead, redo, memory: { likely: 0.18, most: 0.5 } });
+    expect(both.likely).toBeCloseTo(0.23, 9);
+    expect(both.most).toBeCloseTo(0.85, 9);
   });
 });

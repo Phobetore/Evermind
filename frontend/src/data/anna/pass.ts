@@ -18,7 +18,7 @@ import { DataError } from "../errors";
 import type { ConsolidateResult, ExtractResult } from "../types";
 import { answeredBy, asCounted, forConversation, recording, type Recording, type Who } from "./calls";
 import { limitsNow, modelToAsk, priceNow, type Price } from "./catalog";
-import { energyOfPrompt, FORECAST_WRITES } from "./foreseen";
+import { energyOfPrompt, FORECAST_WRITES, priceWith, type Foreseen } from "./foreseen";
 import { age, fresh, serverMs, serverStamp, serverTime } from "./clock";
 import { learnPass, learnReasons, ratioIn, readLearned, servedBefore, showsThinking } from "./hostModel";
 import * as kv from "./kv";
@@ -387,9 +387,9 @@ const ownRoom = ({ reply_room }: Way, limits: Limits): number =>
 /** Of what is known of the models a pass may be answered by, that of the one known to reason; null when none is. */
 export const reasoningOf = (rows: readonly (ModelRow | null)[]): ModelRow | null => rows.find((row) => row?.reasons === 1) ?? null;
 
-/** What a pass is asked of: the model, what it may be sent, what is known of the one served last and of this one (`rows`),
+/** What a pass is asked of: the model, the one that will serve it, what it may be sent, what is known of the one served last and of this one (`rows`),
  *  and what the host counts of this story for each token the engine estimates. */
-export type Asked = { model: string; limits: Limits; rows: readonly (ModelRow | null)[]; ratio: number };
+export type Asked = { model: string; served: string; limits: Limits; rows: readonly (ModelRow | null)[]; ratio: number };
 
 /** The ceilings of a pass of this prompt: its own (`own`), what the window leaves beside the prompt, never past what a
  *  plain call of this model may write (`left`), the room an earlier answer showed it needs (`room`), in this page or as
@@ -397,7 +397,7 @@ export type Asked = { model: string; limits: Limits; rows: readonly (ModelRow | 
  *  give it, where the server sends it no ceiling: its thinking would fill the first one's, and every page opened since would
  *  pay for that lost answer again. */
 export function roomsFor(
-  payload: Parameters<typeof promptTokens>[0], way: Way, { model, limits, rows }: Omit<Asked, "ratio">,
+  payload: Parameters<typeof promptTokens>[0], way: Way, { model, limits, rows }: Omit<Asked, "ratio" | "served">,
 ): { own: number; left: number; room: number; first: number } {
   const own = ownRoom(way, limits);
   const left = Math.min(windowLeft(payload, limits.window), mostWritten(limits));
@@ -407,15 +407,16 @@ export function roomsFor(
 
 /** What a pass over this prompt is foreseen to take, which most often `writes` that much, its thinking in. `again`: one the
  *  person asks for, whose answer is asked for a second time when it runs out of its room: that is in what it may take at
- *  most. */
+ *  most. `later`: how long after this is said it leaves, for one that a reply sets off. */
 export function passEnergy(
-  payload: Parameters<typeof promptTokens>[0], writes: number, way: Way, asked: Asked, price: Price, again: boolean,
-): Energy {
+  payload: Parameters<typeof promptTokens>[0], writes: number, way: Way, asked: Asked, price: Price, again: boolean, later = 0,
+): Foreseen {
   const { own, left, room, first } = roomsFor(payload, way, asked);
-  const energy = energyOfPrompt(payload, writes, first, price, asked.ratio, null);
+  const its = { writes, most: first, price, ratio: asked.ratio, reasoning: null, model: asked.served, later };
+  const energy = energyOfPrompt(payload, its);
   const { second } = secondAsk(own, room, left, STOPPED_FOR_LENGTH, 0, true, false);
   if (!again || second === null) return energy;
-  return { likely: energy.likely, most: energy.most + energyOfPrompt(payload, 0, second, price, asked.ratio, null).most };
+  return { ...energy, most: energy.most + energyOfPrompt(payload, { ...its, writes: 0, most: second }).most };
 }
 
 /** What a pass most often writes, its thinking in: as its model's were counted, and never less than its replies showed of its
@@ -435,7 +436,10 @@ async function askedOf(messages: readonly Message[]): Promise<Asked & { price: P
   const model = modelToAsk();
   const served = servedBefore(messages, model);
   const rows = await Promise.all([...new Set([served, model])].map((name) => readLearned(name)));
-  return { model, limits: limitsNow(model), rows, ratio: ratioIn(messages, { model_id: model, model: served }, rows[0]), price: priceNow(served) };
+  return {
+    model, served, limits: limitsNow(model), rows, ratio: ratioIn(messages, { model_id: model, model: served }, rows[0]),
+    price: priceWith(priceNow(served), rows[0], served),
+  };
 }
 
 /** The model's answer to a pass, asked again once, with more room, if it ran out of it: the
@@ -449,7 +453,8 @@ async function ask(
   const { model, limits, rows } = to;
   const { own, left, room, first } = roomsFor(payload, way, to);
   if (held.op === "pass") {
-    held.energy = passEnergy(payload, writesOf(rows), way, to, to.price, false);
+    const { likely, most } = passEnergy(payload, writesOf(rows), way, to, to.price, false);
+    held.energy = { likely, most };
     if (held.energy.likely > HEAVY) {
       throw new DataError("This update of the memory would take a lot of Energy: it waits for the person.", { kind: "memory_heavy" });
     }
