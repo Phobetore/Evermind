@@ -1194,11 +1194,15 @@ export function ChatSidePanel({
                           <span className="min-w-0 [overflow-wrap:anywhere]">
                             {memory.content}
                             {/* Not part of its name, which is its words: said after them, as the message they
-                                come from. Its position counts from 0; a person counts the first message as 1. */}
+                                come from. Its position counts from 0; a person counts the first message as 1. Whole
+                                on a line, its number beside its word, after a space that lets it go to the next. */}
                             {memory.source_position > 0 && (
-                              <span id={`${beforeId}-turn`} aria-hidden className="ml-1 text-[0.68rem] text-mist-dim">
-                                {t("chat.panel.facts.messageBadge", { number: memory.source_position + 1 })}
-                              </span>
+                              <>
+                                {" "}
+                                <span id={`${beforeId}-turn`} aria-hidden className="whitespace-nowrap text-[0.68rem] text-mist-dim">
+                                  {t("chat.panel.facts.messageBadge", { number: memory.source_position + 1 })}
+                                </span>
+                              </>
                             )}
                           </span>
                         </button>
