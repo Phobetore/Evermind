@@ -217,12 +217,13 @@ type Win = Modules & {
   /** The calls to a model on their way, by their mark: when each left, oldest first. */
   left: Map<string, { at: number }[]>;
   /** What this window last said of each conversation: whether its next reply would set an automatic pass off; the same as
-   *  the reply it asks for was asked for, then as its turn was taken; and, of each reply it wrote, when it let it go and
-   *  which of these it goes by. */
+   *  the reply it asks for was asked for; the run it last led there; and each time it looked at its memory after one, in
+   *  the count of calls, with what it had said of that one. A turn it let go of since, which wrote nothing or was cut
+   *  short, is followed by no look, and its pass is not that turn's. */
   said: Map<string, boolean>;
   asking: Map<string, boolean>;
-  claimed: Map<string, boolean>;
-  wrote: Map<string, { at: number; said: boolean }[]>;
+  led: Map<string, string>;
+  looks: Map<string, { seq: number; said: boolean }[]>;
   /** Hooks an operation sets for a while, around each call. */
   before: ((call: Call, key: string) => void | Promise<void>) | null;
   after: ((call: Call, key: string) => void) | null;
@@ -254,8 +255,9 @@ export type Watch = {
   takeovers: number;
   /** The marks each story held when a turn was taken, by its run: what its prompt may carry. */
   heldAtStart: Map<string, Set<string>>;
-  /** Each lease of a memory as it was taken, by its key: when, by which page, and the marks its story held. */
-  leases: Map<string, { at: number; page: unknown; marks: Set<string> }[]>;
+  /** Each lease of a memory as it was taken, by its key: when, in time and in the count of calls, by which page, and the
+   *  marks its story held. */
+  leases: Map<string, { at: number; seq: number; page: unknown; marks: Set<string> }[]>;
   /** The page whose lease each memory holds now, or null. */
   leased: Map<string, unknown>;
   /** What each memory's root said last: the operation it is held for, since when, and whether its call had left, whether a
@@ -411,21 +413,18 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
     const conv = key.slice(2);
     // Its second ask goes by what was said before the first.
     const earlier = was ? watch.comes.get(`${w.page}|${was.run_id}`) : undefined;
-    if (turn && turn.run_id !== was?.run_id) {
-      const comes = earlier ?? w.asking.get(conv) ?? false;
-      watch.comes.set(`${turn.page}|${turn.run_id}`, comes);
-      w.claimed.set(conv, comes);
-    }
-    // Let go by this page, be it after another took it over for a moment. One this page took over goes by what it said by
-    // its end, which a line read since may have changed.
-    if (was && !turn) w.wrote.set(conv, [...(w.wrote.get(conv) ?? []), { at: now, said: earlier ?? w.said.has(conv) }]);
+    if (turn && turn.run_id !== was?.run_id) watch.comes.set(`${turn.page}|${turn.run_id}`, earlier ?? w.asking.get(conv) ?? false);
+    if (turn && turn.page === w.page) w.led.set(conv, turn.run_id);
     const over = was && !turn && last ? store.model.runs.find((r) => r.run_id === was.run_id) : undefined;
     const memory = `f/${key.slice(2)}`;
     if (was && !turn && !last && (watch.misses.get(memory) ?? 0) >= MISSES_MOST) {
       const [read, told] = [store.peek(memory), store.peek(`c/${key.slice(2)}`)] as ({ position?: number; last_position?: number } | undefined)[];
       if (read?.position === 0 && (told?.last_position ?? 0) >= 2 * MAINTENANCE_EVERY) watch.stopped++;
     }
-    if (over && watch.knows && over.script.pieces.length === 0 && over.script.stop === "maxTokens") {
+    // T12: a reply refused for its price before a word took nothing, and is told so.
+    if (over && isDear(over) && last!.kind !== "model_no_credit") watch.violations.push(`T12 ${key.slice(2, 8)} is told ${last!.kind} of a reply refused for its price`);
+    // One that failed is no thinking, whatever it would have written: the host says what it was.
+    if (over && watch.knows && over.script.pieces.length === 0 && over.script.stop === "maxTokens" && !over.script.fail) {
       // T12: a model known to reason that thought its room away: no Energy lacked, and nobody is told so. Told to try again
       // only while there is more room to try in: the same again would be paid for again.
       const most = over.maxTokens! >= REPLY_CEILING_MAX;
@@ -471,7 +470,7 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
     const held = watch.leased.get(key) ?? null;
     // Renewed by its own page before each call, it is the same pass, which began when it was taken.
     if (typeof since === "string" && held !== lease!.page) {
-      watch.leases.set(key, [...leases, { at: now, page: lease!.page, marks: storyMarks(store, key.slice(2)) }]);
+      watch.leases.set(key, [...leases, { at: now, seq: watch.seq, page: lease!.page, marks: storyMarks(store, key.slice(2)) }]);
     }
     watch.leased.set(key, typeof since === "string" ? lease!.page : null);
     const [was, is] = [watch.memories.get(key), memoryAt(store, key)];
@@ -556,10 +555,9 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
     }
     if (lease?.op === "pass") {
       // T15: none leaves that the line before its reply had not said.
-      const taken = (watch.leases.get(key) ?? []).filter((l) => l.page === w.page).at(-1)?.at ?? now;
-      const reply = (w.wrote.get(key.slice(2)) ?? []).filter((r) => r.at <= taken).at(-1);
-      // A reply of its own that another window let go, as this one slept, is its own all the same: it reads its end as it wakes.
-      if (!(reply?.said ?? w.claimed.get(key.slice(2)))) watch.violations.push(`T15 an automatic pass of ${key.slice(2, 8)} left that ${w.name} had not said`);
+      const taken = (watch.leases.get(key) ?? []).filter((l) => l.page === w.page).at(-1)?.seq ?? watch.seq;
+      const look = (w.looks.get(key.slice(2)) ?? []).filter(({ seq }) => seq <= taken).at(-1);
+      if (!look?.said) watch.violations.push(`T15 an automatic pass of ${key.slice(2, 8)} left that ${w.name} had not said`);
       // T16: nor does one leave once as many as may fail were paid for, and took the memory no further.
       if ((watch.paid.get(key) ?? 0) >= MISSES_MOST) watch.violations.push(`T16 an automatic pass of ${key.slice(2, 8)} left after ${watch.paid.get(key)} that brought nothing (${w.name})`);
       if (store.model.completions.at(-1)?.mark === key && store.model.completions.at(-1)?.at === now) watch.paid.set(key, (watch.paid.get(key) ?? 0) + 1);
@@ -582,6 +580,12 @@ async function windowOn(
   const seen = books.modules(writer, () => page.spendStore!.nowHere());
   vi.doMock("@/data/anna/calls", async (real) => seen.calls(await real()));
   vi.doMock("@/data/anna/spendStore", async (real) => seen.spendStore(await real()));
+  // Each look a page takes at a memory, after the reply it has just let go of.
+  let looks: (id: string) => void = () => {};
+  vi.doMock("@/data/anna/pass", async (real) => {
+    const its = await real<typeof import("../pass")>();
+    return { ...its, scheduleIfDue: (...asked: Parameters<typeof its.scheduleIfDue>) => (looks(asked[0]), its.scheduleIfDue(...asked)) };
+  });
   const { data, host } = await openWindow(store, {
     ...(options.id ? { window: options.id } : {}), skew: device.skew, ...(device.link ? { link: device.link } : {}),
   });
@@ -594,8 +598,12 @@ async function windowOn(
   const w: Win = {
     name, data, host, kv, story, sweep, schema, memories, turnRoot, clock, spendStore, spentHere, page: turnRoot.PAGE, device: host.id,
     calls: 0, haltAt: 0, halted: false, writer, troubles: 0, full: null, leafMs: device.leafMs, fast: device.link === null, link: Promise.resolve(),
-    sleeping: false, frozen: false, sleptAt: null, left: new Map(), said: new Map(), asking: new Map(), claimed: new Map(), wrote: new Map(), before: null, after: null,
+    sleeping: false, frozen: false, sleptAt: null, left: new Map(), said: new Map(), asking: new Map(), led: new Map(), looks: new Map(), before: null, after: null,
   };
+  // One this page took over goes by what it said by its end, which a line read since may have changed.
+  looks = (id) => void w.looks.set(id, [...(w.looks.get(id) ?? []), {
+    seq: options.watch?.seq ?? 0, said: options.watch?.comes.get(`${w.page}|${w.led.get(id)}`) ?? w.said.has(id),
+  }]);
   // What its page is told of the next reply, each time it is, and what it had been told as it asks for one.
   const { conversations, turns } = data;
   const [outlook, state, start] = [conversations.outlook, turns.state, turns.start];
@@ -694,7 +702,7 @@ function headed(r: () => number, name: string | null, script: Script): Script {
 }
 
 /** Whether the host refused a run for its price in its stream, before a word of it. */
-const isDear = (run: RunRecord): boolean => run.script.fail?.code === "APP_QUOTA_EXCEEDED" && run.script.fail.after === 0;
+const isDear = ({ script: { fail, pieces } }: RunRecord): boolean => fail?.code === "APP_QUOTA_EXCEEDED" && (fail.after === 0 || pieces.length === 0);
 
 /** That list with our model gone from it. */
 const withoutOurs = ({ models, ...rest }: Catalog): Catalog => ({ ...rest, models: models.filter((entry) => entry.modelName !== DEFAULT_MODEL) });
