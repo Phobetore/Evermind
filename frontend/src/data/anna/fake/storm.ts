@@ -1693,9 +1693,12 @@ export async function storm(
         // The page had read what the reply would take, but one time in ten, when that read failed.
         if (asks() < 0.9) {
           const before = { at: store.now(), seq: watch.seq, op: rec, roots: rootsOf(store, a.conv) };
+          // Said while a reply is being written, it is of the story without that reply: its end says another to its page,
+          // which asks for nothing until then.
+          const writing = (store.peek(`t/${a.conv}`) as { turn?: unknown } | undefined)?.turn != null;
           const { energy } = (await data.conversations.outlook(a.conv, { only: "current" }).catch(() => null))?.current ?? {};
           const its = energy && (rec.kind === "regenerate" ? energy.redo ?? energy.reply : rec.kind === "send" ? replyWith(energy, request!.content) : energy.reply);
-          if (its) w.told.set(a.conv, { ...before, energy: its, holds: energy!.holds ?? Infinity, price: energy!.typing.price * 1e6 });
+          if (its && !writing) w.told.set(a.conv, { ...before, energy: its, holds: energy!.holds ?? Infinity, price: energy!.typing.price * 1e6 });
           else w.told.delete(a.conv);
         } else w.told.delete(a.conv);
         try {
