@@ -694,3 +694,20 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
     await holds("the settings", "section:has(input[type=checkbox])");
   });
 }
+
+test("with a keyboard up and the largest text, the figures stay on the screen and the story over the box", async ({ page, hasTouch }) => {
+  test.skip(!hasTouch, "a phone's keyboard");
+  await speaks(page, "de");
+  await listing(page, { left: 0.05 });
+  const convo = await conversationWith(page, SEVEN);
+  for (const [width, height, root] of [[423, 457, "16px"], [320, 400, "16px"], [423, 457, "32px"], [390, 457, "32px"]] as const) {
+    await page.setViewportSize({ width, height });
+    await open(page, `/chat/${convo.id}`);
+    await page.evaluate((size) => (document.documentElement.style.fontSize = size), root);
+    const where = `${width}x${height}, a root of ${root}`;
+    await expect(page.locator("[data-energy-note]"), where).toContainText("zu wenig");
+    await expect(line(page), where).toBeInViewport({ ratio: 1 });
+    // A line of it, at least, over the box.
+    await expect.poll(async () => (await page.locator("[data-story]").boundingBox())!.height, { message: where }).toBeGreaterThan(50);
+  }
+});

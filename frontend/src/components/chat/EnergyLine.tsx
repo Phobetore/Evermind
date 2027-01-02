@@ -6,6 +6,10 @@ import type { EnergyAhead } from "@/types";
 import { clsx } from "clsx";
 import { useEffect, useState } from "react";
 
+/** The smallest text of the row, as large as the system's text makes it; but on a page a phone's keyboard leaves low, no
+ *  larger than ordinary text: at the largest, the line and its note would push the story out, then themselves. */
+const SMALL = "min-w-0 text-[0.7rem] leading-snug [overflow-wrap:anywhere] [@media(max-height:500px)]:text-[length:min(0.7rem,15px)]";
+
 /** How many seconds a pen pressed then has been writing, from the third. */
 function usePenSeconds(since: number | null): number | null {
   const [now, setNow] = useState(() => Date.now());
@@ -44,12 +48,12 @@ export function EnergyLine({ ahead, text, update, penSince, left }: {
       {note !== null && (
         <p
           data-energy-note
-          className={clsx("min-w-0 flex-[1_1_9rem] text-[0.7rem] leading-snug [overflow-wrap:anywhere]", note === short ? "text-blood" : "text-mist")}
+          className={clsx(SMALL, "flex-[1_1_9rem]", note === short ? "text-blood" : "text-mist")}
         >
           {note}
         </p>
       )}
-      <p data-energy-line className="min-w-0 text-[0.7rem] leading-snug text-mist [overflow-wrap:anywhere]">
+      <p data-energy-line className={clsx(SMALL, "text-mist")}>
         {ahead
           ? t(ahead.memory ? "anna.cost.aheadMemory" : "anna.cost.ahead", {
               reply: energyNumber(replyInAll(ahead, text).likely, locale), pen: energyNumber(ahead.pen.likely, locale),
