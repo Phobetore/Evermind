@@ -360,17 +360,24 @@ describe("what the host counts teaches the page its model", () => {
     }
   });
 
-  test("a reply cut at its ceiling, and its continuation, teach no average of a length", async () => {
+  test("a reply cut at its ceiling teaches that its length takes as much at least, never less than was known of it; its continuation teaches none", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: ["She began to "], stop: "maxTokens", usage: { prompt: 900, completion: 40 } });
     await send(a, id, "Tell me.");
     await until(() => ended(store, id));
-    expect(await learned(store)).toMatchObject({ usage_seen: 1, reply_tokens_avg: {} });
+    expect(await learned(store)).toMatchObject({ usage_seen: 1, reply_tokens_avg: { medium: { avg: 40, n: 1 } } });
     store.model.queue("run", { pieces: ["walk home."], usage: { prompt: 950, completion: 4 } });
     await a.data.turns.start({ conversation_id: id, mode: "continue" });
     await until(() => ended(store, id));
     expect((await lastOf(a, id)).content).toBe("She began to walk home.");
-    expect((await learned(store)).reply_tokens_avg).toEqual({});
+    expect((await learned(store)).reply_tokens_avg).toEqual({ medium: { avg: 40, n: 1 } });
+    // Cut shorter, as under a way of less room, it says nothing of how long a whole one is; cut longer, it does.
+    for (const [completion, known] of [[30, { avg: 40, n: 1 }], [60, { avg: 50, n: 2 }]] as const) {
+      store.model.queue("run", { pieces: ["And so "], stop: "maxTokens", usage: { prompt: 980, completion } });
+      await send(a, id, "And then?");
+      await until(() => ended(store, id));
+      expect((await learned(store)).reply_tokens_avg).toEqual({ medium: known });
+    }
   });
 
   test("what a reply taught is written before its turn is let go: the next turn reads it", async () => {
@@ -455,6 +462,22 @@ describe("what the host counts teaches the page its model", () => {
     expect(store.model.streams.map((call) => call.request.maxTokens ?? null)).toEqual([500, ROOM_TO_THINK]);
   });
 
+  test("a pen that thinks its room away is given twice that at the next press, until there is no more to give, which it then says", async () => {
+    const { store, a, id } = await scene();
+    store.model.answer("stream", (ask) => {
+      const most = ask.request!.maxTokens!;
+      return { pieces: [], stop: "maxTokens", usage: { prompt: 500, completion: most, reasoning: most } };
+    });
+    const kinds: unknown[] = [];
+    for (let n = 0; n < 3; n++) {
+      a.data.turns.impersonate(id).then(() => kinds.push(null), (error: { kind?: string }) => kinds.push(error.kind));
+      await until(() => kinds.length > n);
+      await vi.advanceTimersByTimeAsync(SECOND);
+    }
+    expect(store.model.streams.map((call) => call.request.maxTokens)).toEqual([500, ROOM_TO_THINK, REPLY_CEILING_MAX]);
+    expect(kinds).toEqual(["model_only_thought", "model_only_thought", "model_thinks_too_long"]);
+  });
+
   test("a model that thinks first is learned to reason: its next turn sends and keeps room for its thinking", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: ["<think>Bread.</think>", "Fresh bread."], usage: { prompt: 1000, completion: 300 } });
@@ -493,20 +516,23 @@ describe("what the host counts teaches the page its model", () => {
     expect(store.model.runs.map((run) => run.maxTokens)).toEqual([1024, ROOM_TO_THINK, REPLY_CEILING_MAX]);
   });
 
-  test.each<[string, object, Script, number[]]>([
+  test.each<[string, object, Script, number[], string?]>([
     ["measured, that ran out", { thinking: { avg: 700, n: 5 } }, { pieces: [], stop: "maxTokens", reasons: true }, [1024 + 1400, 1024 + 2 * (1024 + 1400)]],
     // It had room to spare, and did not use it.
     ["measured, that ended on its own", { thinking: { avg: 700, n: 5 } },
       { pieces: [], reasons: true, usage: { prompt: 500, completion: 900, reasoning: 900 }, credits: 0.2 }, [1024 + 1400, 1024 + 1400]],
     ["never measured, that ran out", {}, { pieces: [], stop: "maxTokens", reasons: true }, [ROOM_TO_THINK, REPLY_CEILING_MAX]],
-    ["that has all the room there is", { thinking: { avg: 6_000, n: 5 } }, { pieces: [], stop: "maxTokens", reasons: true }, [REPLY_CEILING_MAX, REPLY_CEILING_MAX]],
-  ])("a reply of a model known to reason %s, is given twice what it only thought through when it is tried again, at most", async (_, averages, script, ceilings) => {
+    // The same room is all it would be sent again: another try is not what is advised.
+    ["that has all the room there is", { thinking: { avg: 6_000, n: 5 } }, { pieces: [], stop: "maxTokens", reasons: true }, [REPLY_CEILING_MAX, REPLY_CEILING_MAX], "model_thinks_too_long"],
+    ["that has all the room there is, and did not use it", { thinking: { avg: 6_000, n: 5 } },
+      { pieces: [], reasons: true, usage: { prompt: 500, completion: 900, reasoning: 900 }, credits: 0.2 }, [REPLY_CEILING_MAX, REPLY_CEILING_MAX]],
+  ])("a reply of a model known to reason %s, is given twice what it only thought through when it is tried again, at most", async (_, averages, script, ceilings, kind = "model_only_thought") => {
     const { store, a, id } = await scene();
     await server(store).set({ key: `hm/${DEFAULT_MODEL}`, value: { reasons: 1, reply_tokens_avg: { ...averages, long: { avg: 900, n: 4 } } } });
     store.model.queue("run", script, { pieces: ["Fresh bread."], reasons: true, usage: { prompt: 900, completion: 300 } });
     await send(a, id, "Hello.");
     await until(() => ended(store, id));
-    expect((await over(a, id)).outcome).toMatchObject({ kind: "model_only_thought" });
+    expect((await over(a, id)).outcome).toMatchObject({ kind });
     await regenerate(a, id);
     await until(() => ended(store, id));
     expect((await lastOf(a, id)).content).toBe("Fresh bread.");
@@ -591,6 +617,24 @@ describe("what the host counts teaches the page its model", () => {
     await until(() => ended(store, id));
     expect((await lastOf(w, id)).content).toBe("At last.");
     expect(store.model.runs.slice(sent).map((run) => run.maxTokens)).toEqual([1024, ROOM_TO_THINK]);
+  });
+
+  test("a reply taken over that only thought is judged by the room it was sent, whatever its model was learned to take since", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: [], stop: "maxTokens", reasons: true, firstAfter: 30 * SECOND });
+    await send(a, id, "Hello.");
+    await until(() => store.model.runs.length === 1);
+    await vi.advanceTimersByTimeAsync(3 * SECOND);
+    a.host.halt();
+    // Another story of hers, meanwhile.
+    await server(store).set({ key: `hm/${DEFAULT_MODEL}`, value: { reasons: 1, reply_tokens_avg: { thinking: { avg: 6_000, n: 5 } } } });
+    await vi.advanceTimersByTimeAsync(2 * MINUTE);
+    const b = await windowOn(store);
+    await until(async () => !(await b.data.turns.state(id)).running);
+    expect(store.model.runs.map((run) => run.maxTokens)).toEqual([1024]);
+    // The next has far more room: it may well write.
+    expect((await over(b, id)).outcome).toMatchObject({ kind: "model_only_thought" });
+    expect(((await learned(store)).reply_tokens_avg as { thinking: object }).thinking).toMatchObject({ avg: 6_000, n: 5 });
   });
 
   test.each<[string, "send" | "regenerate" | "continue", "stopped" | "failed" | "repeated", string[]]>([

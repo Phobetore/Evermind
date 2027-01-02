@@ -5,7 +5,7 @@ import { pyLstrip, stripThought } from "@/engine/text";
 import type { Message } from "@/types";
 import type { Asking } from "../types";
 import * as kv from "./kv";
-import type { Earlier, ModelRow } from "./learning";
+import { passLesson, ratioOf, thoughtThrough, type Earlier, type ModelRow } from "./learning";
 import { STOPPED_FOR_LENGTH } from "./model";
 import { keys } from "./schema";
 
@@ -34,6 +34,10 @@ export function servedBefore(messages: readonly Pick<Message, "role" | "meta">[]
  *  of the writing that tells the other pages. */
 const shown = new Set<string>();
 
+/** What an update of the memory of this page taught of each model, until it is written: what the next takes is said as soon
+ *  as this one is over. */
+const taught = new Map<string, Partial<ModelRow>>();
+
 /** What was learned of a model; null when nothing was, or it cannot be read now: the turn is then
  *  built as for a model never measured, which only keeps a wider margin. */
 export async function readLearned(name: string, asking?: Asking): Promise<ModelRow | null> {
@@ -44,7 +48,8 @@ export async function readLearned(name: string, asking?: Asking): Promise<ModelR
   } catch {
     // Built as for a model never measured.
   }
-  return shown.has(name) ? { ...kept, reasons: 1 } : kept;
+  const more = { ...taught.get(name), ...(shown.has(name) ? { reasons: 1 } : {}) };
+  return Object.keys(more).length ? { ...kept, ...more } : kept;
 }
 
 /** The last two whole replies of the story the host counted for the model asked and the model
@@ -71,8 +76,49 @@ export function countedBefore(
   return found.slice(-2);
 }
 
+/** What the host counts of a prompt of this story for each token the engine estimates: as its newest counted reply showed,
+ *  which is of its own language and its own words; else as the replies of its model did on average. */
+export function ratioIn(messages: Parameters<typeof countedBefore>[0], call: Parameters<typeof countedBefore>[1], learned: ModelRow | null): number {
+  const last = countedBefore(messages, call, null).at(-1);
+  if (last && last[0] > 0 && last[1] > 0) return last[0] / last[1];
+  return ratioOf(learned);
+}
+
+/** The newest replies of a story that the host counted for the model asked and the model served, newest first: what each
+ *  `wrote`, its thinking in, and the words of it that are `shown`. */
+export function wroteLately(
+  messages: readonly Pick<Message, "role" | "content" | "meta">[], call: { model_id: string; model: string }, most: number,
+): { wrote: number; shown: string }[] {
+  const found: { wrote: number; shown: string }[] = [];
+  for (let i = messages.length - 1; i >= 0 && found.length < most; i--) {
+    const { role, content, meta } = messages[i];
+    const usage = role === "assistant" ? meta?.usage : null;
+    if (isRecord(usage) && usage.model_id === call.model_id && usage.model === call.model && typeof usage.completion === "number") {
+      found.push({ wrote: usage.completion, shown: content });
+    }
+  }
+  return found;
+}
+
 /** Whether a reply's words show its model reasoned first, as the server reads them. */
 export const thoughtFirst = (raw: string) => pyLstrip(raw).startsWith("<think>");
+
+/** What an update of the memory taught, of the model served and of the one `asked`, as `learnReasons` does: how much it
+ *  `wrote`, its thinking in, whether that `filled` its room, and the `room` the next needs, if more. */
+export function learnPass(served: string | null, asked: string, took: { wrote: number | null; filled: boolean; room: number | null }): void {
+  const { wrote, filled, room } = took;
+  for (const name of new Set([served || asked, asked])) {
+    const change = (current: ModelRow): Partial<ModelRow> => ({
+      ...(wrote === null ? {} : passLesson(current, { wrote, filled })), ...(room === null ? {} : { pass_room: room }),
+    });
+    void learn(name, (current) => {
+      const now = change(current);
+      taught.set(name, now);
+      return now;
+    }).then(() => taught.delete(name));
+    if (!taught.has(name)) taught.set(name, change({}));
+  }
+}
 
 /** What a turn taught of the model served, written in its root by one conditional update, so that
  *  two replies ending together both count. At best: a reply is never held for it. `change` gets
@@ -93,10 +139,11 @@ export const showsThinking = (raw: string, thought: number, stop: string | null)
 
 /** An answer no reply of a story keeps (the pen's, a card's, a memory's) showed that its model
  *  reasons: taught of the model served and of `asked`, the one its next ask is built for, as
- *  nothing kept says which was served. Never waited for: nothing hangs on the writing. */
-export function learnReasons(served: string | null | undefined, asked: string): void {
+ *  nothing kept says which was served. `filled`: the room it thought through without a word, when it did: the next
+ *  is given more (`thoughtThrough`). Never waited for: nothing hangs on the writing. */
+export function learnReasons(served: string | null | undefined, asked: string, filled: number | null = null): void {
   for (const name of new Set([served || asked, asked])) {
     shown.add(name);
-    void learn(name, () => ({ reasons: 1 }));
+    void learn(name, (current) => ({ reasons: 1, ...(filled === null ? {} : thoughtThrough(current, filled)) }));
   }
 }

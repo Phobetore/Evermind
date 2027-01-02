@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { estimateTokens } from "@/engine/tokens";
+import { replyWith } from "@/lib/energy";
 import type { EnergyAhead, Outlook } from "@/types";
 import type { Catalog } from "./host";
 import { FakeHost, FakeStore, type Call } from "./fake/store";
@@ -51,6 +52,15 @@ const priced = (inputCU: number, outputCU: number, more: object = {}): Catalog =
 });
 
 const words = (tokens: number) => "The tide comes in, and she waits. ".repeat(Math.ceil((tokens / COUNTED) * 3.5 / 34)).slice(0, Math.round((tokens / COUNTED) * 3.5));
+
+/** The same in words that never repeat themselves, as a reply that does is stopped there. */
+let drawn = 0;
+function prose(tokens: number): string {
+  const most = Math.round((tokens / COUNTED) * 3.5);
+  let text = "";
+  while (text.length < most) text += `${((++drawn * 7_919) % 999_983).toString(36)}x${drawn % 9 ? " " : ". "}`;
+  return text.slice(0, most).trim();
+}
 
 /** A script that says what the platform would of a call: its prompt counted, what it wrote, and what both took. */
 function counting(text: string, read: number, wrote = Math.round(estimateTokens(text) * COUNTED)): Script {
@@ -104,6 +114,9 @@ async function scene({ greeting = "Welcome.", catalog = priced(IN, OUT), wrote =
 }
 type Scene = Awaited<ReturnType<typeof scene>>;
 const learned = (s: Scene, value: object) => settled(new FakeHost(s.store).storage.set({ key: `hm/${DEFAULT_MODEL}`, value }));
+/** What is learned of a model that wrote twenty replies of this length elsewhere. */
+const usedTo = (avg: number) =>
+  ({ token_ratio: COUNTED, token_ratio_n: 20, reply_tokens_avg: { short: { avg, n: 20 }, medium: { avg, n: 20 }, long: { avg, n: 20 } } });
 const tookLast = ({ store: { model } }: Scene) => model.tookOf(model.runs.at(-1)!)!;
 
 describe("a reply", () => {
@@ -144,10 +157,49 @@ describe("a reply", () => {
     await learned(s, { reasons: 1, reply_tokens_avg: { medium: { avg: 900, n: 2 }, thinking: { avg: 700, n: 2 } } });
     const next = await s.current();
     expect(next.energy!.reply.likely).toBeCloseTo(taken(next.used_tokens, 900), 9);
+    // Measured at a length before it thought, and thinking since: the thinking comes with the words, which are as long as they
+    // were, and in this story as long as its own are.
+    await learned(s, { reasons: 1, reply_tokens_avg: { medium: { avg: 90, n: 8 }, thinking: { avg: 2_000, n: 2 } } });
+    const since = await s.current();
+    expect(since.energy!.reply.likely).toBeCloseTo(taken(since.used_tokens, 2_000 + 90), 9);
+    // However long an average half of thinking says they are.
+    await learned(s, { reasons: 1, reply_tokens_avg: { medium: { avg: 1_500, n: 8 }, thinking: { avg: 2_000, n: 5 } } });
+    const mixed = await s.current();
+    expect(mixed.energy!.reply.likely).toBeCloseTo(taken(mixed.used_tokens, 2_000 + 400), 9);
+    await s.reply();
+    await learned(s, { reasons: 1, reply_tokens_avg: { medium: { avg: 1_500, n: 8 }, thinking: { avg: 2_000, n: 5 } } });
+    const known = await s.current();
+    expect(known.energy!.reply.likely / taken(known.used_tokens, 2_000 + 80)).toBeCloseTo(1, 1);
+  });
+
+  test.each([2_500, 5_000, 9_000])("of a model that thinks %i tokens in spite of what it was asked is foreseen with that thinking, as soon as it is known, and at all it may write once it thought its room away", async (thinking) => {
+    const s = await scene();
+    await foreseen(s, [80, 80, 80, 80]);
+    s.store.model.answer("run", (ask) => {
+      const read = Math.round(readBy(ask) * COUNTED);
+      const wrote = Math.min(thinking + 80, ask.maxTokens!);
+      const spare = wrote - thinking;
+      return {
+        pieces: spare > 0 ? [prose(spare)] : [], stop: wrote < thinking + 80 ? "maxTokens" : "endTurn", reasons: true,
+        usage: { prompt: read, completion: wrote, reasoning: Math.min(thinking, wrote) }, credits: taken(read, wrote),
+      };
+    });
+    const off: number[] = [];
+    const ceilings: number[] = [];
+    for (let n = 0; n < 8; n++) {
+      const { reply } = await s.ahead();
+      await s.reply(n === 0 ? "send" : "regenerate");
+      off.push(reply.likely / tookLast(s));
+      ceilings.push(s.store.model.runs.at(-1)!.maxTokens!);
+      if (n > 0) expect(reply.likely).toBeLessThanOrEqual(reply.most);
+    }
+    // The first took its whole room and wrote nothing: nothing said that it thinks.
+    expect(ceilings.slice(0, 2)).toEqual([1_024, 1_024 + 3_072]);
+    for (const ratio of off.slice(1)) expect(ratio).toBeGreaterThan(0.85);
+    for (const ratio of off.slice(3)) expect(ratio).toBeLessThan(1.1);
   });
 
   test("with a long message typed for it is foreseen near what it takes, on a story that begins as on one that fills what is read", async () => {
-    const { replyWith } = await import("@/lib/energy");
     for (const [way, before, tokens] of [["balanced", 3, 1_000], ["maximum", 25, 1_000], ["balanced", 3, 16_000], ["maximum", 25, 16_000]] as const) {
       const s = await scene();
       await settled(s.data.conversations.update(s.id, { play_style: way } as never));
@@ -162,6 +214,87 @@ describe("a reply", () => {
       expect(said.likely / tookLast(s), name).toBeGreaterThan(0.85);
       expect(said.likely / tookLast(s), name).toBeLessThan(1.15);
       expect(said.most, name).toBeGreaterThan(said.likely);
+    }
+  });
+
+  /** Replies of these lengths, one after the other: how each was foreseen against what it took. */
+  async function foreseen(s: Scene, lengths: readonly number[], counted = COUNTED): Promise<number[]> {
+    const off: number[] = [];
+    for (const wrote of lengths) {
+      s.store.model.answer("run", (ask) => {
+        const long = Math.min(wrote, ask.maxTokens!);
+        const read = Math.round((readBy(ask) * counted));
+        return { pieces: [prose(long)], stop: long < wrote ? "maxTokens" : "endTurn", usage: { prompt: read, completion: long }, credits: taken(read, long) };
+      });
+      const { reply } = await s.ahead();
+      await s.reply();
+      off.push(reply.likely / tookLast(s));
+    }
+    return off;
+  }
+
+  test.each<[string, string, readonly number[]]>([
+    ["that grow longer", "maximum", Array.from({ length: 10 }, (_, i) => 60 + 60 * i)],
+    ["far longer than those the model wrote elsewhere", "balanced", Array.from({ length: 8 }, () => 600)],
+    ["each cut at the ceiling of its way", "light", Array.from({ length: 8 }, () => 2_500)],
+    ["long one time in four", "immersive", Array.from({ length: 13 }, (_, i) => (i % 4 === 1 ? 700 : 80))],
+  ])("of a story whose replies are %s is foreseen by them, once the first was counted", async (_, way, lengths) => {
+    const s = await scene();
+    await settled(s.data.conversations.update(s.id, { play_style: way } as never));
+    await learned(s, usedTo(80));
+    const off = await foreseen(s, lengths);
+    // The first of its length surprises any forecast.
+    const fair = off.slice(lengths[1] > 2 * lengths[0] ? 2 : 1);
+    for (const ratio of fair) expect(ratio).toBeGreaterThan(0.85);
+    // And what it was foreseen at stays near.
+    if (new Set(lengths).size === 1) expect(fair.at(-1)!).toBeLessThan(1.1);
+  });
+
+  test("in a story the host counts otherwise than most, as in another language, is foreseen at the count of its last one, and so is all else", async () => {
+    const s = await scene();
+    await settled(s.data.settings.update({ auto_memory: false } as never));
+    await s.talk(10);
+    await learned(s, usedTo(80));
+    const [first, ...rest] = await foreseen(s, [80, 80, 80], 1.6);
+    expect(first).toBeLessThan(0.75);
+    for (const ratio of rest) expect(Math.abs(ratio - 1)).toBeLessThan(0.05);
+    // The pen, a pass, a message typed: each of the same story.
+    const { pen, remember, typing } = await s.ahead();
+    expect(Math.abs(typing.ratio / 1.6 - 1)).toBeLessThan(0.03);
+    s.store.model.queue("stream", { pieces: ["I nod."] });
+    await settled(s.data.turns.impersonate(s.id));
+    const { FORECAST_WRITES } = await import("./foreseen");
+    expect(pen.likely).toBeCloseTo(taken(readBy({ window: "", request: s.store.model.streams.at(-1)!.request }) * 1.6, FORECAST_WRITES.pen), 2);
+    s.store.model.queue("complete", { pieces: [FACTS] });
+    await settled(s.data.memories.extract(s.id));
+    expect(remember!.likely).toBeCloseTo(taken(readBy({ window: "", request: s.store.model.completions.at(-1)!.request }) * 1.6, FORECAST_WRITES.pass), 2);
+  });
+
+  const said = (keys: string[], more: object = {}) => ({ keys, content: words(300), enabled: true, ...more });
+  const BOOK = [
+    said(["harbour"]), said(["lamp"], { selective: true, secondary_keys: ["oil"] }), said(["ros"]), said(["old tower"]),
+    said(["far island"], { content: `The harbour master. ${words(200)}` }), said(["asleep"], { enabled: false }),
+  ];
+  test.each<[string, string, boolean]>([
+    ["an entry", "We go down to the Harbour.", true],
+    ["several, of more than the book is given", "The harbour, the old tower, the far island, the lamp and its oil.", true],
+    ["one that calls another", "To the far island!", true],
+    ["one that waits for a second word", "The lamp is out of oil.", true],
+    ["one whose second word is not there", "The lamp is out.", false],
+    ["one only inside another word", "A rose, and a harbourside.", false],
+    ["none", "And then?", false],
+  ])("is foreseen with the entries of the lorebook that the message typed for it calls: %s", async (_, typed, more) => {
+    for (const card_rules of [1, 2]) {
+      const s = await scene({ card: { card_rules, lore_entries: BOOK } });
+      await s.reply();
+      const ahead = await s.ahead();
+      const { likely } = replyWith(ahead, typed);
+      await s.reply("send", typed);
+      expect(Math.abs(likely / tookLast(s) - 1), `on rules ${card_rules}`).toBeLessThan(0.1);
+      if (card_rules === 2) expect(likely > ahead.reply.likely).toBe(more);
+      // Said of the story by now, it is in the prompt already: typed again, it adds nothing.
+      const next = await s.ahead();
+      expect(replyWith(next, typed).likely).toBeCloseTo(next.reply.likely, 9);
     }
   });
 
@@ -191,6 +324,48 @@ describe("a reply", () => {
   });
 });
 
+describe("the host's list", () => {
+  /** How long a call takes, in the page's own time. */
+  async function timed<T>(work: Promise<T>): Promise<{ took: number; value: T }> {
+    const at = Date.now();
+    const value = await settled(work);
+    return { took: Date.now() - at, value };
+  }
+  /** A reply, its end heard as the page hears it, over calls that take their time. */
+  async function heard(s: Scene): Promise<void> {
+    let ended = false;
+    await settled(s.data.turns.start({ conversation_id: s.id, mode: "send", content: "And then?" }));
+    void s.data.turns.follow(s.id, (event) => void (ended ||= "end" in event));
+    await until(() => ended);
+  }
+  const slowly = (s: Scene, list: () => Promise<void> | undefined) => {
+    s.host.beforeCall = (call) => (call === "catalog" ? list() : new Promise((resolve) => setTimeout(resolve, 50)));
+  };
+
+  test("never comes: the page opening waits for it two seconds, and the end of a reply not at all", async () => {
+    const s = await scene();
+    slowly(s, () => new Promise(() => {}));
+    expect((await timed(s.data.conversations.outlook(s.id))).took).toBeGreaterThanOrEqual(2 * SECOND);
+    await heard(s);
+    const { took, value } = await timed(s.data.turns.state(s.id));
+    expect(took).toBeLessThan(0.5 * SECOND);
+    const { glance } = value as { glance?: Outlook["current"] };
+    // Said all the same, at the price kept for our model.
+    expect(glance!.energy!.reply.likely).toBeCloseTo(taken(glance!.used_tokens, 80), 3);
+  });
+
+  test("comes while the page works out what it says, without our model: the one to be asked for is the one it says it of", async () => {
+    const { models } = priced(200, 900, { modelName: "maker/next" });
+    const s = await scene({ catalog: { models } });
+    await settled(new FakeHost(s.store).storage.set({ key: "hm/maker/next", value: { reasons: 1 } }));
+    slowly(s, () => new Promise((resolve) => setTimeout(resolve, SECOND)));
+    const { used_tokens, energy } = await s.current();
+    expect(energy!.reply.likely).toBeCloseTo((used_tokens * 200 + (400 + 3_072) * 900) / 1e6, 6);
+    await heard(s);
+    expect(s.store.model.runs.at(-1)!.maxTokens).toBe(1_024 + 3_072);
+  });
+});
+
 describe("the update of the memory that a reply sets off", () => {
   test("the reply that will set off an update counts it, and no other does", async () => {
     const s = await scene();
@@ -206,10 +381,11 @@ describe("the update of the memory that a reply sets off", () => {
       said.push(memory !== null);
       left.push(s.passes() > before);
       if (memory) {
-        // The very prompt that then left, its newest messages held back, at the length an update most often has.
+        // The very prompt that then left, its newest messages held back, at the length of one on the platform, then of the last.
         const { request } = s.store.model.completions.at(-1)!;
         const read = readBy({ window: "", request }) * COUNTED;
-        for (const off of [memory.likely / taken(read, 400), memory.most / taken(read, request.maxTokens!)]) {
+        const wrote = s.passes() === 1 ? 400 : Math.round(estimateTokens(FACTS) * COUNTED);
+        for (const off of [memory.likely / taken(read, wrote), memory.most / taken(read, request.maxTokens!)]) {
           expect(Math.abs(off - 1), `the update of reply ${n + 1}`).toBeLessThan(0.02);
         }
       }
@@ -287,21 +463,69 @@ describe("the update of the memory that a reply sets off", () => {
     expect((await unlooked(s)).memory).not.toBeNull();
   });
 
-  test("one whose page went is counted again once its lease has lapsed", async () => {
+  test.each([["before it asked", false], ["once it had asked", true]])("one of another page is counted as soon as it is due, as that page may be gone: %s", async (_, asked) => {
     const s = await scene();
     // This page has asked something of the memory before: it knows the server's time.
     await s.talk(1);
     await settled(s.data.memories.extract(s.id));
-    await s.talk(8);
+    await s.talk(7);
     const other = await openWindow(s.store);
-    s.store.model.answer("run", (ask) => ({ ...counting(words(80), readBy(ask)) }));
     s.store.model.answer("complete", (ask) => ({ ...counting(FACTS, readBy(ask)), firstAfter: 60 * SECOND }));
+    if (!asked) other.host.beforeCall = (call) => (call === "complete" ? new Promise(() => {}) : undefined);
+    await settled(other.data.conversations.outlook(s.id, { only: "current" }));
     await settled(other.data.turns.start({ conversation_id: s.id, mode: "send", content: "And then?" }));
-    await until(() => s.passes() === 2);
+    const lease = () => (s.store.peek(`f/${s.id}`) as { running: { asked?: boolean } | null }).running;
+    await until(() => lease()?.asked === true && (!asked || s.passes() === 2));
+    if (!asked) await settled(new FakeHost(s.store).storage.set({ key: `f/${s.id}`, value: { ...(s.store.peek(`f/${s.id}`) as object), running: { ...lease()!, asked: undefined } } }));
     other.host.halt();
-    expect((await s.ahead()).memory).toBeNull();
-    await vi.advanceTimersByTimeAsync(20 * MINUTE);
     expect((await s.ahead()).memory).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(20 * MINUTE);
+    // Gone before it asked, the next reply sets one off. Gone once it had, it is a failure, and waits as one.
+    expect((await s.ahead()).memory !== null).toBe(!asked);
+    const before = s.passes();
+    await s.reply();
+    await s.quiet();
+    expect(s.passes() > before).toBe(!asked);
+  });
+
+  test.each([20, 90])("whatever became of another page's, none leaves that the line before its reply did not say: a reply every %i s", async (every) => {
+    const s = await scene();
+    await s.talk(7);
+    s.store.model.answer("complete", (ask) => ({ ...counting(FACTS, readBy(ask)), firstAfter: 10 * SECOND }));
+    await s.ahead();
+    await s.reply();
+    await until(() => s.passes() === 1);
+    s.host.halt();
+    await vi.advanceTimersByTimeAsync(30 * SECOND);
+    const { data } = await openWindow(s.store);
+    let said = (await settled(data.conversations.outlook(s.id, { only: "current" }))).current.energy!.memory !== null;
+    const left: boolean[] = [];
+    for (let n = 1; n <= 30; n++) {
+      const before = s.passes();
+      await vi.advanceTimersByTimeAsync(every * SECOND);
+      await settled(data.turns.start({ conversation_id: s.id, mode: "send", content: "And then?" }));
+      await until(async () => !(await data.turns.state(s.id)).running);
+      const { glance } = (await settled(data.turns.state(s.id))) as { glance?: Outlook["current"] | null };
+      await vi.advanceTimersByTimeAsync(2 * SECOND);
+      if (s.passes() > before) left.push(said);
+      said = glance!.energy!.memory !== null;
+    }
+    expect(left.length).toBeGreaterThan(1);
+    expect(left).not.toContain(false);
+  });
+
+  test("one that became due behind the page's back waits for the line to say it, and leaves with the next reply", async () => {
+    const s = await scene();
+    await s.talk(3);
+    expect((await s.ahead()).memory).toBeNull();
+    // Written in another window, which this page has not seen.
+    await s.talk(6);
+    await s.reply();
+    expect((await s.glance()).energy!.memory).not.toBeNull();
+    await s.quiet();
+    expect(s.passes()).toBe(0);
+    await s.reply();
+    await until(() => s.passes() === 1);
   });
 
   test("with the automatic memory off, none is counted", async () => {
@@ -315,7 +539,7 @@ describe("the update of the memory that a reply sets off", () => {
     expect(remember!.likely).toBeGreaterThan(0);
   });
 
-  test("one that runs is not counted again by the next reply, in the page that runs it or in another", async () => {
+  test("one that runs is not counted again by the next reply, in the page that runs it", async () => {
     const s = await scene();
     await s.talk(8);
     s.store.model.answer("complete", (ask) => ({ ...counting(FACTS, readBy(ask)), firstAfter: 30 * SECOND }));
@@ -323,8 +547,49 @@ describe("the update of the memory that a reply sets off", () => {
     await s.reply();
     await until(() => s.passes() === 1);
     expect((await s.ahead()).memory).toBeNull();
-    const other = await openWindow(s.store);
-    expect((await settled(other.data.conversations.outlook(s.id, { only: "current" }))).current.energy!.memory).toBeNull();
+  });
+});
+
+describe("the thinking of a model known to reason", () => {
+  /** What the same story says of each action, its model known to reason or not. */
+  async function both(row: object, more: (s: Scene) => Promise<void> = async () => {}) {
+    const said = [];
+    for (const reasons of [0, 1]) {
+      const s = await scene();
+      await s.talk(9);
+      await more(s);
+      await learned(s, { ...row, reasons });
+      const { memory, remember, pen } = await s.ahead();
+      const card = await settled(s.data.energy!.card({ prompt: "A thief of the docks.", kind: "character", existing: {} }));
+      said.push({ memory: memory!, remember: remember!, pen, card, update: await settled(s.data.energy!.update()) });
+    }
+    return said as [(typeof said)[0], (typeof said)[0]];
+  }
+
+  test("is in what the pen, an update, a card and the settings say, as it was measured", async () => {
+    const thinking = 900;
+    const [plain, thinks] = await both({ token_ratio: 1, token_ratio_n: 4, reply_tokens_avg: { medium: { avg: 980, n: 4 }, thinking: { avg: thinking, n: 4 } } });
+    for (const what of ["memory", "remember", "pen", "card", "update"] as const) {
+      expect(thinks[what].likely - plain[what].likely, what).toBeCloseTo(taken(0, thinking), 6);
+      // What they may write has room for it, and more.
+      expect(thinks[what].most, what).toBeGreaterThan(thinks[what].likely);
+    }
+  });
+
+  test("is at all they may write where it filled the room it had: nothing says how much more it takes", async () => {
+    const [, thinks] = await both({ reply_tokens_avg: { thinking: { avg: 1_024, n: 1, least: true } } });
+    for (const what of ["memory", "remember", "pen", "card", "update"] as const) expect(thinks[what].likely, what).toBe(thinks[what].most);
+  });
+
+  test("is in what an update says when only the model asked for is known to reason, and another answers", async () => {
+    const other = async (s: Scene) => {
+      s.store.model.answer("run", (ask) => ({ ...counting(words(80), readBy(ask), 80), model: "maker/other" }));
+      await s.reply();
+    };
+    const [plain, thinks] = await both({ reply_tokens_avg: { thinking: { avg: 900, n: 4 } } }, other);
+    for (const what of ["memory", "remember"] as const) expect(thinks[what].likely - plain[what].likely, what).toBeCloseTo(taken(0, 900), 6);
+    // Its replies and the pen's words are the other's, of which nothing says that it thinks.
+    expect(thinks.pen).toEqual(plain.pen);
   });
 });
 
@@ -354,11 +619,11 @@ describe("what is asked for by hand", () => {
       const { request } = [...s.store.model.completions, ...s.store.model.streams].at(-1)!;
       return { read: readBy({ window: "", request }), most: request.maxTokens! };
     };
-    const near = (energy: { likely: number; most: number }, writes: number) => {
+    const near = (energy: { likely: number; most: number }, writes: number, again = 0) => {
       const { most, ...prompt } = asked();
       const read = Math.round(prompt.read * 0.9);
       expect(energy.likely).toBeCloseTo(taken(read, writes), 9);
-      expect(energy.most).toBeCloseTo(taken(read, most), 9);
+      expect(energy.most).toBeCloseTo(taken(read, most) + (again ? taken(read, again) : 0), 9);
     };
     s.store.model.queue("stream", { pieces: ["I nod."] });
     await settled(s.data.turns.impersonate(s.id));
@@ -366,11 +631,30 @@ describe("what is asked for by hand", () => {
     s.store.model.streams.length = 0;
     s.store.model.queue("complete", { pieces: [JSON.stringify({ groups: [{ group: 1, facts: ["One."] }] })] });
     await settled(s.data.memories.consolidate(s.id));
-    near(condense!, FORECAST_WRITES.condense);
+    // Asked for by the person, its answer may be asked for a second time, with more room: that is in the most it takes.
+    near(condense!, FORECAST_WRITES.condense, 8_192);
     // The facts just merged are fewer to read.
     const { remember } = await s.ahead();
     await settled(s.data.memories.extract(s.id));
-    near(remember!, FORECAST_WRITES.pass);
+    near(remember!, FORECAST_WRITES.pass, 8_192);
+  });
+
+  test("a Remember that runs out of its room is asked again, and takes no more in all than the most it was said to", async () => {
+    const s = await scene();
+    await s.talk(4);
+    await learned(s, usedTo(80));
+    const { remember } = await s.ahead();
+    let took = 0;
+    s.store.model.answer("complete", (ask) => {
+      const wrote = ask.request!.maxTokens!;
+      const read = Math.round(readBy(ask) * COUNTED);
+      took += taken(read, wrote);
+      return { pieces: ['{"facts": ['], stop: "maxTokens", usage: { prompt: read, completion: wrote }, credits: taken(read, wrote) };
+    });
+    await settled(s.data.memories.extract(s.id)).catch(() => {});
+    expect(s.store.model.completions.map(({ request }) => request.maxTokens)).toEqual([2_048, 8_192]);
+    expect(took / remember!.most).toBeGreaterThan(0.98);
+    expect(took / remember!.most).toBeLessThan(1.02);
   });
 
   test("a card is foreseen by its brief and what is written of it already, and an update as the settings tell of one", async () => {
@@ -389,7 +673,34 @@ describe("what is asked for by hand", () => {
     // A brief being typed, not yet one that could be sent, is foreseen all the same.
     expect((await settled(energy.card({ prompt: "", kind: "scenario", existing: {} }))).likely).toBeGreaterThan(0);
 
-    expect((await settled(energy.update())).likely).toBeCloseTo(taken(2_900 + 6 * (70 + 400), FORECAST_WRITES.pass), 9);
+    // As the replies and the updates of the platform were, until the model's own are counted.
+    expect((await settled(energy.update())).likely).toBeCloseTo(taken(1_100 + 6 * (70 + 80), FORECAST_WRITES.pass), 9);
+    await learned(s, { reply_tokens_avg: { medium: { avg: 300, n: 4 } }, pass_tokens: { avg: 250, n: 3, last: 280 } });
+    expect((await settled(energy.update())).likely).toBeCloseTo(taken(1_100 + 6 * (70 + 300), 280), 9);
+  });
+
+  test("what the settings say of an update is near what those that leave take, before any was counted and after", async () => {
+    const s = await scene();
+    const before = (await settled(s.data.energy!.update())).likely;
+    const took: number[] = [];
+    s.store.model.answer("complete", (ask) => {
+      const script = counting(FACTS, readBy(ask));
+      took.push(script.credits as number);
+      return script;
+    });
+    for (let n = 1; n <= 21; n++) {
+      await s.ahead();
+      await s.reply("send", `And then? ${prose(40)}`);
+      await s.quiet();
+    }
+    expect(took).toHaveLength(3);
+    const after = (await settled(s.data.energy!.update())).likely;
+    for (const said of [before, after]) {
+      for (const one of took) {
+        expect(said / one).toBeGreaterThan(0.85);
+        expect(said / one).toBeLessThan(1.5);
+      }
+    }
   });
 
   test("what is left is what the host said last, asked again past a minute when it is asked for fresh", async () => {

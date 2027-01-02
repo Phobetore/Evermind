@@ -199,6 +199,29 @@ describe("the model of a call", () => {
     expect((await settled(s.data.conversations.get(s.id))).messages!.at(-1)!.meta.usage).toMatchObject({ model_id: "maker/next", model: "maker/next" });
   });
 
+  test("with none in the list that may be asked for, each is refused before anything leaves, and nothing of it is kept but why", async () => {
+    const s = await scene(6, { list: listing(writer("maker/draws", { thinking: { supported: false } })), text: "Hm." });
+    const before = s.store.peek(`c/${s.id}`);
+    for (const [name, ask] of ASKS) await expect(ask(s), name).rejects.toMatchObject({ kind: "model_none_listed" });
+    const { runs, streams, completions } = s.store.model;
+    expect([runs, streams, completions].flat()).toEqual([]);
+    expect(s.store.peek(`c/${s.id}`)).toEqual(before);
+    expect(s.store.peek(`t/${s.id}`)).toBeUndefined();
+    // The line still says something: of ours, at the price kept for it.
+    expect((await settled(s.data.conversations.outlook(s.id, { only: "current" }))).current.energy!.reply.likely).toBeGreaterThan(0);
+    // An update that leaves by itself is kept from leaving too, and is no failure of those that stop the memory.
+    await settled(s.data.settings.update({ auto_memory: true } as never));
+    const pass = await import("./pass");
+    const { append } = await import("./story");
+    for (let n = 6; n < 24; n++) await settled(append(s.id, { id: n.toString(16).padStart(32, "0"), role: n % 2 ? "assistant" : "user", variants: ["Hm."], active_index: 0, meta: {}, created_at: "2026-12-28T10:00:00" }, `m${n}`));
+    pass.scheduleIfDue(s.id);
+    const memory = () => s.store.peek(`f/${s.id}`) as { misses?: number; running: unknown; failed: { pass?: { kind: string; operation: string } } | null };
+    await until(() => memory().failed?.pass?.operation === "pass");
+    expect(memory()).toMatchObject({ running: null, failed: { pass: { kind: "model_none_listed" } } });
+    expect(memory().misses).toBeUndefined();
+    expect(completions).toEqual([]);
+  });
+
   test("what is known of the model asked for is what bounds its calls, never what is known of ours", async () => {
     const s = await scene(6, { list: listing(writer("maker/next")), text: "Hm." });
     await knows(s);

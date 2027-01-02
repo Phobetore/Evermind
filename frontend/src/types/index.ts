@@ -330,14 +330,28 @@ export interface OutlookEntry {
  *  page says. `most`: what its request may take at most, which is what the host weighs it by. */
 export interface Energy { likely: number; most: number }
 
+/** What the engine reads to say which entries of a lorebook the next message calls (`matchLore`): the `entries` and the
+ *  `rules` they are called by, the newest turns (`recent`), the names of both, and the room the entries have (`budget`).
+ *  `held`: what those the prompt carries already take, in the engine's tokens, as the budget is. */
+export interface LoreAhead {
+  entries: readonly LoreEntry[];
+  recent: readonly Pick<Message, "role" | "variants" | "active_index" | "position">[];
+  rules: number;
+  budget: number;
+  char: string;
+  user: string;
+  held: number;
+}
+
 /** What may be asked of a conversation next, and what each would take. */
 export interface EnergyAhead {
   /** Sent, written again or gone on with. */
   reply: Energy;
   /** What tells how much a message typed for that reply adds to it (`replyWith`), in the tokens the host counts: the
    *  `price` of one that is read, how many it counts for each the engine estimates (`ratio`), how many more the prompt
-   *  holds before older words leave it (`room`), and how many of those there are to leave (`story`). */
-  typing: { price: number; ratio: number; room: number; story: number };
+   *  holds before older words leave it (`room`), and how many of those there are to leave (`story`). `lore`: what tells
+   *  which entries of the lorebook it would call; absent for a card with none. */
+  typing: { price: number; ratio: number; room: number; story: number; lore?: LoreAhead };
   /** The update of the memory that this reply will set off; null when it sets none off. */
   memory: Energy | null;
   pen: Energy;

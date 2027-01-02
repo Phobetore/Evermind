@@ -42,6 +42,10 @@ export const promptTokens = (payload: { system: string; messages: { content?: st
 export const windowLeft = (payload: Parameters<typeof promptTokens>[0], window: number): number =>
   window - CONTEXT_MARGIN - promptTokens(payload);
 
+/** The most a reply is ever sent as its ceiling, however long its model is known to think: half the window any ceiling is held
+ *  to, and what its model writes at once. */
+export const highestCeiling = ({ window, output }: Limits): number => Math.min(Math.floor(window / 2), output ?? Infinity);
+
 /** What a reply of the host's model is given under a way's room (null: left to the model),
  *  decided once for the turn and for what a conversation is said to read: the max tokens the
  *  turn sends (`sent`), those it is asked again with when the host refuses more for its price
@@ -55,7 +59,8 @@ export const windowLeft = (payload: Parameters<typeof promptTokens>[0], window: 
  *  Evermind, as the server's `call_for` counts one: over what the host's list says of it (`limits`),
  *  with what its replies taught (`learned`: its ratio, its margin, whether it reasons and how long it
  *  thinks), or as one never measured. */
-export function hostReply(room: number | null, learned: ModelRow | null, { window, output }: Limits) {
+export function hostReply(room: number | null, learned: ModelRow | null, limits: Limits) {
+  const { window, output } = limits;
   const model = learned ?? {};
   const allowance = thinkingAllowance(model);
   const given = (reasons: 1 | null) => replyCeiling(
@@ -64,7 +69,7 @@ export function hostReply(room: number | null, learned: ModelRow | null, { windo
   );
   const { sent, reserve } = given(model.reasons === 1 ? 1 : null);
   const own = given(null);
-  const bounded = Math.min((own.sent ?? own.reserve) + (model.reasons === 1 ? allowance : 0), Math.floor(window / 2), output ?? Infinity);
+  const bounded = Math.min((own.sent ?? own.reserve) + (model.reasons === 1 ? allowance : 0), highestCeiling(limits));
   return {
     sent: sent ?? bounded,
     bounded,

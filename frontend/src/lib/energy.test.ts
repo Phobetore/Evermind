@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { translatorFor } from "@/i18n/variant";
+import type { EnergyAhead, LoreEntry } from "@/types";
 import { energyNumber, energyText, replyWith, TYPED } from "./energy";
 
 // What an action will take is said before it is asked for: never less than what it is foreseen to take.
@@ -58,5 +59,37 @@ describe("a reply with what is typed for it", () => {
     // Always sent whole, though it takes the place of the whole story.
     expect(added(10_140)).toBe(2_000);
     expect(added(4_000, { ...ahead, typing: { ...ahead.typing, room: 0 } })).toBe(0);
+  });
+
+  /** A lorebook whose one entry of 400 tokens is called by a word, and how many times it was read for it. */
+  const book = () => {
+    let reads = 0;
+    const entry = { keys: ["harbour"], enabled: true, get content() { return (reads++, text(400)); } } as unknown as LoreEntry;
+    const typing: EnergyAhead["typing"] = {
+      ...ahead.typing, lore: { entries: [entry], recent: [], rules: 2, budget: 1_000, char: "Ana", user: "Leo", held: 0 },
+    };
+    return { ahead: { ...ahead, typing }, reads: () => reads };
+  };
+
+  it("adds the entries of the lorebook it calls, in the room there is, and only once it calls them", () => {
+    const { ahead: with1 } = book();
+    const more = (said: string, a: Pick<EnergyAhead, "reply" | "typing"> = with1) => Math.round((replyWith(a, said).likely - 0.2) / 0.0001);
+    expect(more("To the har")).toBe(0);
+    expect(more("To the harbour")).toBe(200);
+    expect(more("To the harbourside")).toBe(0);
+    expect(more("")).toBe(0);
+    expect(more("harbour", { ...with1, typing: { ...with1.typing, room: 50 } })).toBe(50);
+    // What the prompt carries of it already is not counted again.
+    expect(more("harbour", { ...with1, typing: { ...with1.typing, lore: { ...with1.typing.lore!, held: 300 } } })).toBe(50);
+  });
+
+  it("reads the lorebook again only as a word that may call an entry comes or goes, never at each key", () => {
+    const { ahead: with1, reads } = book();
+    const line = "We go down to the harbour, and then we wait there for her to come back.";
+    for (let i = 1; i <= line.length; i++) replyWith(with1, line.slice(0, i));
+    const first = reads();
+    for (let i = line.length; i > 0; i--) replyWith(with1, line.slice(0, i));
+    expect(reads()).toBe(first);
+    expect(first).toBeLessThan(12);
   });
 });

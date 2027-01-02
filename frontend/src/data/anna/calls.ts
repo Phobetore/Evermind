@@ -10,7 +10,7 @@ import { costOf, errorOf, figuresOf, outcomeOf, pricingOf, thrown, tokensOf, typ
 import { priceOf, type Listed } from "./catalog";
 import { now } from "./host";
 import * as kv from "./kv";
-import type { ModelRow } from "./learning";
+import { ratioOf, type ModelRow } from "./learning";
 import { codeOf, count, hadBy, hadRun, NO_USAGE, STOPPED_FOR_LENGTH, tookBy, type Had, type ModelEvent, type Usage } from "./model";
 import type { TurnInputs } from "./prompt";
 import { ENERGY, type Line, type Purpose } from "./spendLines";
@@ -49,7 +49,7 @@ export const forCard = (job_id: string, { card_id, kind, name }: { card_id: stri
 
 /** The engine's count of a prompt as its model has been seen to count. */
 export const asCounted = (tokens: number, learned: ModelRow | null): number =>
-  roundHalfEven(tokens * ((learned?.token_ratio_n ? learned.token_ratio : null) || 1));
+  roundHalfEven(tokens * ratioOf(learned));
 
 /** How long a line waits for what it asks of the host: as its call begins, to be there while it runs; and once
  *  it is over, when nothing else hangs on it. Past it, the line does without. */

@@ -28,6 +28,10 @@ export type ModelRow = {
   context_read?: number | null;
   context_read_kind?: string | null;
   context_own?: number | null;
+  /** What the updates of the memory written by it took, its thinking in, as its replies' lengths are kept, and the room one
+   *  that ran out of its own asks for: the page's alone, which says ahead what the next takes. */
+  pass_tokens?: unknown;
+  pass_room?: number | null;
 };
 
 export type Earlier = [prompt: number, estimate: number][];
@@ -224,9 +228,30 @@ export function measuredReplies(model: ModelRow): Record<(typeof LENGTHS)[number
   return { short, medium, long, thinking };
 }
 
-/** What a model known to reason takes for its thinking, as measured, or as guessed until it is; nothing of another. */
-export const thinkingTaken = (model: ModelRow): number =>
-  (model.reasons === 1 ? measuredReplies(model).thinking ?? THINKING_ALLOWANCE : 0);
+/** What a model known to reason takes for its thinking, as measured, or as guessed until it is; nothing of another. Of one
+ *  that last thought its whole room away, only the least it takes is known (`least`): as much as it may be sent, then. */
+export function thinkingTaken(model: ModelRow): number {
+  if (model.reasons !== 1) return 0;
+  if (recordOf(replyAverages(model).thinking).least === true) return Infinity;
+  return measuredReplies(model).thinking ?? THINKING_ALLOWANCE;
+}
+
+/** What an update of the memory teaches of its model: how much it `wrote`, its thinking in, or that it filled its room (`filled`) before it
+ *  was done, of which the next takes as much at least. */
+export function passLesson(model: ModelRow, { wrote, filled }: { wrote: number; filled: boolean }): Pick<ModelRow, "pass_tokens"> {
+  if (filled) return { pass_tokens: { avg: wrote, n: 1, last: wrote, least: true } };
+  const before = recordOf(model.pass_tokens);
+  return { pass_tokens: { ...entry(before.least === true ? null : before, wrote), last: wrote } };
+}
+
+/** What an update of the memory most often writes with this model, never less than the last one did; as much as it may be
+ *  sent once one filled its room. Null until one has been counted. */
+export function passWrites(model: ModelRow): number | null {
+  const kept = averageOf(model.pass_tokens);
+  const { last, least } = recordOf(model.pass_tokens);
+  if (kept === null) return null;
+  return least === true ? Infinity : Math.max(kept.avg, typeof last === "number" ? last : 0);
+}
 
 /** What a model that reasons is given on top of the reply for its thinking. */
 export function thinkingAllowance(model: ModelRow): number {
@@ -237,12 +262,20 @@ export function thinkingAllowance(model: ModelRow): number {
 /** What a reply that thought through all its room, `room` tokens, and wrote nothing teaches of its model: that its thinking
  *  takes as much at least, so that the next is given twice that. Without it, a model that thinks for longer than its
  *  replies showed, or than is guessed of one never measured, is sent the same room at every try, and each is paid for. The
- *  server sends such a model no ceiling, and has nothing to learn there. Nothing when it is given as much already; what
- *  whole replies take then brings it back. */
+ *  server sends such a model no ceiling, and has nothing to learn there. It is given no more where it has as much already;
+ *  what whole replies take then brings it back. `least`: it took that much, and nothing says how much more it would have:
+ *  kept until a whole reply tells, whatever it is given. */
 export function thoughtThrough(model: ModelRow, room: number): Pick<ModelRow, "reply_tokens_avg"> {
-  if (THINKING_HEADROOM * room <= thinkingAllowance(model)) return {};
-  return { reply_tokens_avg: { ...replyAverages(model), thinking: { avg: room, n: 1 } } };
+  const averages = replyAverages(model);
+  const given = THINKING_HEADROOM * room <= thinkingAllowance(model);
+  const kept = averageOf(averages.thinking);
+  // Measured by no reply (`n`), a room smaller than what is guessed of its thinking does not take the place of that guess.
+  const measured = given ? kept ?? { avg: room, n: 0 } : { avg: room, n: 1 };
+  return { reply_tokens_avg: { ...averages, thinking: { ...measured, least: true } } };
 }
+
+/** What the host counts of a prompt for each token the engine estimates, as the model's replies showed on average. */
+export const ratioOf = (model: ModelRow | null): number => (model?.token_ratio_n ? model.token_ratio : null) || 1;
 
 /** What the prompt leaves unused under the window: wider until the model's own count has been
  *  measured, and wider again by what a refusal taught (a share of the window). */
