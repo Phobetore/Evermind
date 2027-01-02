@@ -147,7 +147,7 @@ const TOKEN_BYTES = 4;
 export const leaseFor = (bytes: number): number => LEASE_MS + Math.ceil((bytes * 1000) / UPLOAD_FLOOR);
 
 /** The room an answer that ran out of its own asks for, by model: where the next pass starts, so that a model that
- *  needs more room pays one call, not two. Kept in this page, and of the memory's own passes with what is learned of the
+ *  needs more room pays one call, not two. Kept in this page, and, for a pass of the memory, with what is learned of the
  *  model, for the pages opened since (`pass_room`). */
 const learned = new Map<string, number>();
 
@@ -336,8 +336,9 @@ async function take(id: string, op: Operation): Promise<Held> {
 }
 
 /** A new date for the lease before a call that carries `bytes`, only while it is still this
- *  page's, which says of an automatic pass that its call leaves: whoever finds it lapsed counts it. Written again, twice at most, while it came back too late for the call to end
- *  under it. Then the pass gives up, as a link that slow cannot hold a lease. */
+ *  page's, which says of an automatic pass that its call leaves: whoever finds it lapsed counts
+ *  it. Written again, twice at most, while it came back too late for the call to end under it.
+ *  Then the pass gives up, as a link that slow cannot hold a lease. */
 async function renew(held: Held, bytes: number): Promise<void> {
   for (let i = 0; i < 3; i++) {
     const since = serverStamp(await serverTime());
@@ -404,8 +405,9 @@ export function roomsFor(
   return { own, left, room, first: firstAsk(own, room, left) };
 }
 
-/** What a pass over this prompt is foreseen to take, which most often `writes` that much, its thinking in. `again`: one the person asks for, whose answer is asked for a second time
- *  when it runs out of its room, which is in what it may take at most. */
+/** What a pass over this prompt is foreseen to take, which most often `writes` that much, its thinking in. `again`: one the
+ *  person asks for, whose answer is asked for a second time when it runs out of its room: that is in what it may take at
+ *  most. */
 export function passEnergy(
   payload: Parameters<typeof promptTokens>[0], writes: number, way: Way, asked: Asked, price: Price, again: boolean,
 ): Energy {
@@ -439,9 +441,7 @@ async function askedOf(messages: readonly Message[]): Promise<Asked & { price: P
 /** The model's answer to a pass, asked again once, with more room, if it ran out of it: the
  *  server's `_ask`. An automatic one is not: it was said to take what one ask does, and the room it lacked is kept for the
  *  next, which says it. Nor is one foreseen to take more than HEAVY asked at all: it waits for the person. The lease is
- *  renewed before each call. A call whose answer was lost throws
- *  `model_connection_lost`, its lease to be kept.
- *  An answer that does not read is of no use to anyone, whatever is asked after it. */
+ *  renewed before each call. A call whose answer was lost throws `model_connection_lost`, its lease to be kept. An answer that does not read is of no use to anyone, whatever is asked after it. */
 async function ask(
   held: Held, payload: { system: string; messages: { role: string; content: string }[] }, way: Way,
   reads: (text: string) => boolean, to: Asked & { price: Price }, who: Who,
