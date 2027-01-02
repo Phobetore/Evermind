@@ -1,4 +1,5 @@
 import { WITH_ACTION_MS } from "@/components/chat/ChatToast";
+import { InItsRoom } from "@/components/chat/InItsRoom";
 import type { ConversationBackdrop } from "@/components/chat/useConversationBackdrop";
 import { SpentLine } from "@/components/spending/SpentLine";
 import { Avatar } from "@/components/ui/Avatar";
@@ -44,6 +45,7 @@ export function ChatSidePanel({
   spent = null,
   costUnsaid = 0,
   energy,
+  energyBefore = null,
   counting = false,
   agree,
   onPromptChange,
@@ -78,6 +80,8 @@ export function ChatSidePanel({
   /** What each action of the conversation takes of the person's Energy; null until it is known, absent from an
    *  edition that says nothing of it. */
   energy?: EnergyAhead | null;
+  /** What was last said of it, whose room is kept while it is worked out again. */
+  energyBefore?: EnergyAhead | null;
   /** That is still being worked out: nothing here asks a model meanwhile. */
   counting?: boolean;
   /** Whether the person agrees to what this takes of their Energy, asked before anything is. Absent, nothing is asked. */
@@ -395,8 +399,13 @@ export function ChatSidePanel({
         describeFailure({ kind: failed.kind, message: failed.error, reason: failed.reason, resource: "memory" }, t)
       : null);
 
-  // What asking again for what failed takes, as its button may be far under the line of the other two.
-  const again = energy && (failedCondense ? energy.condense : energy.remember);
+  // What each button takes, in words; while it is worked out again, those last said, for the room they took.
+  const said = energy ?? energyBefore;
+  const costs = said && t("anna.cost.panel", {
+    remember: energyNumber(said.remember?.likely ?? 0, locale), condense: energyNumber(said.condense?.likely ?? 0, locale),
+  });
+  // Asking again for what failed: its button may be far under the line of the other two.
+  const again = said && t("anna.cost.one", { amount: energyText((failedCondense ? said.condense : said.remember)?.likely ?? 0, locale, t) });
 
   const fail = (where: Where, text: string | null) =>
     setErrors((prev) => ({ ...prev, [where]: text ?? undefined }));
@@ -991,13 +1000,12 @@ export function ChatSidePanel({
         </div>
         {/* Nothing to read, or too few facts: the button asks nothing of a model, and takes nothing. */}
         {energy !== undefined && (
-          <p data-cost className="mb-2 text-xs leading-snug text-mist [overflow-wrap:anywhere]">
-            {energy
-              ? t("anna.cost.panel", {
-                  remember: energyNumber(energy.remember?.likely ?? 0, locale), condense: energyNumber(energy.condense?.likely ?? 0, locale),
-                })
-              : t("anna.cost.counting")}
-          </p>
+          <InItsRoom
+            data-cost
+            said={energy && costs ? costs : t("anna.cost.counting")}
+            room={energy ? null : costs}
+            className="mb-2 text-xs leading-snug text-mist [overflow-wrap:anywhere]"
+          />
         )}
         <p className="mb-2 text-xs leading-relaxed text-mist-dim">
           {t("chat.panel.facts.description")}
@@ -1304,10 +1312,13 @@ export function ChatSidePanel({
         {/* What failed on its own is offered again here, where it is told, not only by Remember above. */}
         {!errors.memory && failed && (
           <>
-            {energy && (
-              <p data-cost className="mt-1.5 text-xs leading-snug text-mist [overflow-wrap:anywhere]">
-                {t("anna.cost.one", { amount: energyText(again?.likely ?? 0, locale, t) })}
-              </p>
+            {energy !== undefined && again && (
+              <InItsRoom
+                data-cost
+                said={energy ? again : t("anna.cost.counting")}
+                room={energy ? null : again}
+                className="mt-1.5 text-xs leading-snug text-mist [overflow-wrap:anywhere]"
+              />
             )}
             <button
               className="btn btn-ghost mt-1.5 max-w-full whitespace-normal !px-2 !py-1 text-xs"

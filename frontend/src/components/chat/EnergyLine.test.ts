@@ -30,6 +30,16 @@ test("what each action takes is said as being worked out until it is known, then
   expect(said({}, "fr")).toBe(`Coût estimé${NBSP}: réponse 0,13 · plume 0,14${NBSP}Energy`);
 });
 
+test("worked out again, it says so in the room of what was last said, which nobody can read any more", () => {
+  const waiting = { ahead: null, before: withMemory, left: 0.2 };
+  const html = renderToString(createElement(I18nProvider, { initialLocale: "en", children: createElement(EnergyLine, { text: "", update: null, penSince: null, ...waiting }) }));
+  expect(html.replace(/<[^>]*>/g, "")).toBe("Estimated cost: working it out…");
+  const rooms = [...html.matchAll(/data-room="([^"]*)"/g)].map(([, words]) => words);
+  expect(rooms).toEqual([both({ left: 0.2 }).note, said({ ahead: withMemory })]);
+  // What does not depend on it is said as ever, and keeps no room but its own.
+  expect(both({ ...waiting, update: { amount: 0.2, state: "done" } }).note).toBe(`Memory updated: 0.20${NBSP}Energy`);
+});
+
 test("the reply that sets an update of the memory off is said with it, in one amount", () => {
   expect(said({ ahead: withMemory })).toBe(`Estimated cost: reply and memory 0.31 · quill 0.14${NBSP}Energy`);
 });

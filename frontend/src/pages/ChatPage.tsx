@@ -312,6 +312,12 @@ function ChatView({ id }: { id: string }) {
   // What the conversation's AI reads of it under its way, for the way's chip: read as the story is
   // first shown, at each turn's end, and when the AI or the way changes. The last sent counts.
   const [glance, setGlance] = useState<Outlook["current"] | null>(null);
+  // Whether the conversation was played another way when it was read: what each action takes is then being worked out.
+  const [outdated, setOutdated] = useState(false);
+  const takeGlance = useCallback((now: Outlook["current"]) => {
+    setGlance(now);
+    setOutdated(false);
+  }, []);
   const glanceAsked = useRef(0);
   const glanceFailed = useRef(0);
   const readGlance = useCallback(function read() {
@@ -319,7 +325,7 @@ function ChatView({ id }: { id: string }) {
     data.conversations.outlook(id, { only: "current" }).then(
       (got) => {
         glanceFailed.current = 0;
-        if (sent === glanceAsked.current) setGlance(got.current);
+        if (sent === glanceAsked.current) takeGlance(got.current);
       },
       // The chip keeps what it said, or the way's name: nothing to tell. But what each action takes comes with it
       // where the edition says it, and is said before anything is asked for: it is read again.
@@ -330,11 +336,13 @@ function ChatView({ id }: { id: string }) {
         }, COUNTED_AGAIN_AFTER_MS);
       },
     );
-  }, [id]);
+  }, [id, takeGlance]);
   // No read follows a page that has gone.
   useEffect(() => () => void (glanceAsked.current += 1), []);
-  // What each action of the conversation takes of the person's Energy, in an edition that says it; null until it does.
-  const energy = glance?.energy ?? null;
+  // What each action of the conversation takes of the person's Energy, in an edition that says it; null until it does, and
+  // from a change of the way until it is worked out under the new one. What was said before keeps its room meanwhile.
+  const lastSaid = glance?.energy ?? null;
+  const energy = outdated ? null : lastSaid;
   // A reply, whichever button asks for it, as the line under the box says it with nothing typed.
   const replyCost = energy ? energyText(replyInAll(energy).likely, locale, t) : undefined;
   const { left, read: readLeft, took } = useEnergyLeft(energy?.reply.likely);
@@ -364,6 +372,11 @@ function ChatView({ id }: { id: string }) {
   const promptChanged = useCallback(() => {
     if (data.energy) outlookChanged();
   }, [outlookChanged]);
+  /** The way it is played was changed, here or elsewhere: what was said under the other is said no more. */
+  const wayChanged = useCallback(() => {
+    setOutdated(true);
+    outlookChanged();
+  }, [outlookChanged]);
   useEffect(() => {
     if (!data.connections) return;
     readAis();
@@ -376,7 +389,7 @@ function ChatView({ id }: { id: string }) {
     setWholeReading(true);
     data.conversations.outlook(id).then(
       (read) => {
-        if (glanceAt === glanceAsked.current) setGlance(read.current);
+        if (glanceAt === glanceAsked.current) takeGlance(read.current);
         if (sent !== wholeAsked.current) return;
         setWhole(read);
         setWholeReading(false);
@@ -384,6 +397,8 @@ function ChatView({ id }: { id: string }) {
       (error) => {
         if (sent !== wholeAsked.current) return;
         setWholeReading(false);
+        // What each action takes was to come with it, where the edition says it: it is read by itself.
+        if (data.energy && glanceAt === glanceAsked.current) readGlance();
         // The sheet of the ways has nothing to show without it: it closes, and the line over the
         // input says why. The AIs' sheet does without its figures.
         if (!waySheetShown.current) return;
@@ -424,7 +439,7 @@ function ChatView({ id }: { id: string }) {
   function playing(saved: Conversation) {
     setConversation((c) => (c ? { ...c, play_style: saved.play_style, play_overrides: saved.play_overrides } : c));
     // The sheet still open after an adjustment shows the figures it changed; closed, the chip does.
-    outlookChanged();
+    wayChanged();
   }
 
   /** Whether the server took a change; given `landed`, a lost answer or a message gone shows what it holds. */
@@ -529,7 +544,7 @@ function ChatView({ id }: { id: string }) {
         conversation.model_id !== before.model_id
         || conversation.play_style !== before.play_style
         || JSON.stringify(conversation.play_overrides) !== JSON.stringify(before.play_overrides)
-      )) outlookChanged();
+      )) wayChanged();
       setConversation((shown) => (shown
         ? {
             ...shown,
@@ -544,7 +559,7 @@ function ChatView({ id }: { id: string }) {
       return true;
     };
     return { conversation, show };
-  }, [id, summaryTaker, readAis, outlookChanged]);
+  }, [id, summaryTaker, readAis, wayChanged]);
 
   // The person's message as the server saved it, before the conversation is read again.
   const add = useCallback((sent: Message) => {
@@ -570,7 +585,7 @@ function ChatView({ id }: { id: string }) {
     if (ended.glance && !(waySheetShown.current || aiSheetShown.current)) {
       glanceAsked.current += 1; // a short read sent before does not overwrite it
       setWhole(null);
-      setGlance(ended.glance);
+      takeGlance(ended.glance);
     } else outlookChanged();
     // What the next one takes is about what this one took.
     const reply = ended.glance?.energy?.reply.likely;
@@ -578,7 +593,7 @@ function ChatView({ id }: { id: string }) {
     if (!rewriting.current) return;
     rewriting.current = false;
     setStoryCuts((n) => n + 1);
-  }, [outlookChanged, took]);
+  }, [outlookChanged, takeGlance, took]);
 
   const turn = useTurn(id, read, add, settled);
   // The facts the last reply went with, for the panel to mark.
@@ -1578,7 +1593,7 @@ function ChatView({ id }: { id: string }) {
                 capacityTold={answeringAi ? sizeTold(answeringAi) : data.connections !== undefined}
                 onOpen={openWaySheet}
               />
-              {data.energy && <EnergyLine ahead={energy} text={typed} update={update} penSince={penSince} left={left} />}
+              {data.energy && <EnergyLine ahead={energy} before={lastSaid} text={typed} update={update} penSince={penSince} left={left} />}
             </ChatStatusRow>
           )}
         />
@@ -1597,6 +1612,7 @@ function ChatView({ id }: { id: string }) {
           spent={spent}
           costUnsaid={costUnsaid}
           energy={data.energy && energy}
+          energyBefore={lastSaid}
           counting={counting}
           agree={data.energy && agreed}
           onPromptChange={promptChanged}

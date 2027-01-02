@@ -9,6 +9,8 @@ const HELD_MOST_MS = 12_000;
  *  to hold. Never, in an edition that says no such thing. */
 export function useCounting(known: boolean): boolean {
   const [tooLong, setTooLong] = useState(false);
+  // Said, then worked out again after a change: as long is given to each.
+  if (known && tooLong) setTooLong(false);
   const counting = data.energy !== undefined && !known && !tooLong;
   useEffect(() => {
     if (!counting) return;

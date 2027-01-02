@@ -536,6 +536,125 @@ async function held(page: Page, prefix: string): Promise<(how?: "refused") => Pr
   };
 }
 
+test.describe("a way of playing changed", () => {
+  const COUNTING = "Estimated cost: working it out…";
+  const note = (page: Page) => page.locator("[data-energy-note]");
+  const rows = (page: Page) => page.getByRole("dialog").getByRole("list").getByRole("button");
+  /** Holds whatever works out what each action takes, in the page open now, which alone asks what is known of a model; gives
+   *  what lets it go. */
+  const counted = async (page: Page) => {
+    await page.evaluate(() => {
+      const gate = new Promise<void>((open) => ((window as unknown as { letGo: () => void }).letGo = open));
+      window.evermindFake!.host.beforeCall = (call, key) => (call === "list" && key.startsWith("hm/") ? gate : undefined);
+    });
+    return () => page.evaluate(() => (window as unknown as { letGo: () => void }).letGo());
+  };
+  const openWays = async (page: Page) => {
+    await page.locator("[data-way-chip]").click();
+    await expect(rows(page)).toHaveCount(4);
+  };
+  const figures = async (page: Page) => {
+    await expect(line(page)).toContainText(/\d/);
+    return line(page).innerText();
+  };
+
+  test("what each action takes is said to be worked out again, in the room the last figures took, and the buttons wait for it", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await speaks(page, "de");
+    await listing(page, { left: 0.05 });
+    const convo = await conversationWith(page, SEVEN);
+    await open(page, `/chat/${convo.id}`);
+    const before = await figures(page);
+    await expect(note(page)).toContainText("zu wenig");
+    await page.locator("textarea").first().fill("Und die Tür?");
+    const send = page.getByTitle(t("chat.input.sendTitle", {}, "de"), { exact: true });
+    const quill = page.getByTitle(t("chat.input.ghostwriteTitle", {}, "de"), { exact: true });
+    const again = reply(page).getByTitle(new RegExp(`^${t("chat.message.regenerateTitle", {}, "de")}`));
+    for (const button of [send, quill, again]) await expect(button).toBeEnabled();
+    const places = () => page.locator("[data-chat-input], [data-chat-input] textarea, [data-way-chip], [data-energy-note], [data-energy-line]")
+      .evaluateAll((all) => all.map((el) => { const { x, y, width, height } = el.getBoundingClientRect(); return [x, y, width, height].map(Math.round); }));
+    const placed = await places();
+
+    await openWays(page);
+    const letGo = await counted(page);
+    await rows(page).filter({ hasText: t("ways.names.maximum", {}, "de") }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(line(page)).toHaveText(t("anna.cost.counting", {}, "de"));
+    // What a reply was said to take is in that note too.
+    await expect(note(page)).toHaveText("");
+    for (const button of [send, quill, again]) await expect(button).toBeDisabled();
+    expect(await places()).toEqual(placed);
+    // The room is kept by words nobody can read.
+    for (const kept of [line(page), note(page)]) {
+      expect(await kept.evaluate((el) => getComputedStyle(el, "::before").visibility)).toBe("hidden");
+    }
+    await letGo();
+    expect(await figures(page)).not.toBe(before);
+    await expect(note(page)).toContainText("zu wenig");
+    for (const button of [send, quill, again]) await expect(button).toBeEnabled();
+  });
+
+  test("the buttons wait no longer than twelve seconds for it, each time", async ({ page }) => {
+    await page.clock.install();
+    const convo = await conversationWith(page, ["Where is the key?", "Under the mat."]);
+    await open(page, `/chat/${convo.id}`);
+    await figures(page);
+    for (const way of [/^Light/, /^Maximum/]) {
+      await openWays(page);
+      const letGo = await counted(page);
+      await rows(page).filter({ hasText: way }).click();
+      await expect(line(page)).toHaveText(COUNTING);
+      await page.clock.runFor(11_000);
+      await expect(pen(page)).toBeDisabled();
+      await page.clock.runFor(1_500);
+      await expect(pen(page)).toBeEnabled();
+      await expect(line(page)).toHaveText(COUNTING);
+      await letGo();
+      await figures(page);
+    }
+  });
+
+  test("so it is for an adjustment made in the sheet, and the figures come by themselves when its own reading fails", async ({ page }) => {
+    const convo = await conversationWith(page, ["Where is the key?", "Under the mat."]);
+    await open(page, `/chat/${convo.id}`);
+    const before = await figures(page);
+    await openWays(page);
+    await page.evaluate((id) => {
+      const { host } = window.evermindFake!;
+      let saved = false;
+      let refused = false;
+      host.beforeCall = (call, key) => {
+        if (key !== `c/${id}`) return;
+        saved ||= call === "set";
+        if (!saved || refused || call !== "list") return;
+        refused = true;
+        throw Object.assign(new Error("Not now."), { code: "invalid_path" });
+      };
+    }, convo.id);
+    await page.getByRole("dialog").getByText(t("ways.sheet.adjust")).click();
+    await page.getByRole("dialog").getByRole("button", { name: t("ways.length.long"), exact: true }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("alert")).toBeVisible();
+    await expect.poll(() => line(page).innerText()).toMatch(/\d/);
+    expect(await line(page).innerText()).not.toBe(before);
+    await expect(pen(page)).toBeEnabled();
+  });
+
+  test("so it is for one changed in another window, as the page finds it", async ({ page }) => {
+    const convo = await conversationWith(page, ["Where is the key?", "Under the mat."]);
+    await open(page, `/chat/${convo.id}`);
+    const before = await figures(page);
+    const other = await page.context().newPage();
+    await seed(other, ({ data }, id) => data.conversations.update(id, { play_style: "maximum" } as never), convo.id);
+    await other.close();
+    const letGo = await counted(page);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(line(page)).toHaveText(COUNTING);
+    await letGo();
+    expect(await figures(page)).not.toBe(before);
+  });
+});
+
 test.describe("a wait is seen", () => {
   const preparing = (page: Page) => page.locator(".animate-pulse-soft");
   const talk = async (page: Page) => {
