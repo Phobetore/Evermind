@@ -1581,7 +1581,11 @@ function ChatView({ id }: { id: string }) {
           status={(typed, penSince) => (
             // On a touch screen the chips take the place of the keyboard's sentence. It steps aside while
             // the line over the input is said, where there is no room for both and a line of the story.
-            <ChatStatusRow keyboardHint={hasKeyboard() ? t("chat.input.hintDefault") : null} hintAside={Boolean(truncatedLine) && hintAside}>
+            <ChatStatusRow
+              keyboardHint={hasKeyboard() ? t("chat.input.hintDefault") : null}
+              hintAside={Boolean(truncatedLine) && hintAside}
+              full={data.energy !== undefined}
+            >
               {data.connections && (chipShown
                 ? <AiChip ai={answeringAi} onOpen={() => (answeringAi ? openAiSheet() : setAddingAi(true))} />
                 : aisUnread && <AiUnread onRetry={readAis} />)}

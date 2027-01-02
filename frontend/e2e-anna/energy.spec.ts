@@ -869,19 +869,37 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
   });
 }
 
+/** Over the box, a line of the story's own text at least. */
+const roomToRead = (page: Page, where: string) => expect.poll(() => page.evaluate(() => {
+  const text = document.querySelector("[data-message-text]")!;
+  return document.querySelector("[data-story]")!.clientHeight - parseFloat(getComputedStyle(text).lineHeight);
+}), { message: where }).toBeGreaterThanOrEqual(0);
+
 test("with a keyboard up and the largest text, the figures stay on the screen and the story over the box", async ({ page, hasTouch }) => {
   test.skip(!hasTouch, "a phone's keyboard");
   await speaks(page, "de");
   await listing(page, { left: 0.05 });
   const convo = await conversationWith(page, SEVEN);
-  for (const [width, height, root] of [[423, 457, "16px"], [320, 400, "16px"], [423, 457, "32px"], [390, 457, "32px"]] as const) {
+  for (const [width, height, root] of [[423, 457, "16px"], [320, 400, "16px"], [423, 457, "32px"], [390, 457, "32px"], [320, 400, "32px"]] as const) {
     await page.setViewportSize({ width, height });
     await open(page, `/chat/${convo.id}`);
     await page.evaluate((size) => (document.documentElement.style.fontSize = size), root);
     const where = `${width}x${height}, a root of ${root}`;
     await expect(page.locator("[data-energy-note]"), where).toContainText("zu wenig");
     await expect(line(page), where).toBeInViewport({ ratio: 1 });
-    // A line of it, at least, over the box.
-    await expect.poll(async () => (await page.locator("[data-story]").boundingBox())!.height, { message: where }).toBeGreaterThan(50);
+    await roomToRead(page, where);
   }
+
+  // The longest that is told there, on the last of those pages.
+  await listing(page);
+  await scriptModel(page, "run", [{ pieces: ["The eighth."] }]);
+  await scriptModel(page, "complete", [{ pieces: ["Not what was asked for."], firstAfter: 500, credits: 0.25 }]);
+  await open(page, `/chat/${convo.id}`);
+  await page.evaluate(() => (document.documentElement.style.fontSize = "32px"));
+  await expect(line(page)).toContainText(/\d/);
+  await page.locator("textarea").first().fill("Nachricht 8.");
+  await page.getByTitle(t("chat.input.sendTitle", {}, "de"), { exact: true }).click();
+  await expect(page.locator("[data-energy-note]")).toContainText("ohne Ergebnis", { timeout: 15_000 });
+  await expect(line(page)).toBeInViewport({ ratio: 1 });
+  await roomToRead(page, "an update that came to nothing");
 });

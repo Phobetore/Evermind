@@ -311,8 +311,12 @@ export function ChatInput({
     // box takes a line of its own. Asked of the box, not of the screen: the side panel narrows it too.
     <div
       data-chat-input
-      className="@container border-t border-ink-700 bg-ink-900 px-4 py-3 md:bg-ink-900/80 md:backdrop-blur"
-      style={{ paddingBottom: "max(0.75rem, var(--edge-bottom))", "--input-scale": scale } as React.CSSProperties}
+      className={clsx(
+        "@container border-t border-ink-700 bg-ink-900 px-4 pt-(--above-below) [--above-below:0.75rem] md:bg-ink-900/80 md:backdrop-blur",
+        // As the row under the box, where it says what each action takes: a phone's keyboard leaves the two little room.
+        data.energy && "[@media(max-height:500px)]:[--above-below:min(0.75rem,12px)]",
+      )}
+      style={{ paddingBottom: "max(var(--above-below), var(--edge-bottom))", "--input-scale": scale } as React.CSSProperties}
     >
       {above}
       {/* Right above the box, which is where you were looking when you asked. */}
