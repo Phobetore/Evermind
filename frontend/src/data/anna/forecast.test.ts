@@ -157,6 +157,19 @@ describe("a reply", () => {
     await learned(s, { reasons: 1, reply_tokens_avg: { medium: { avg: 900, n: 2 }, thinking: { avg: 700, n: 2 } } });
     const next = await s.current();
     expect(next.energy!.reply.likely).toBeCloseTo(taken(next.used_tokens, 900), 9);
+    // Measured at a length before it thought, and thinking since: the thinking comes with the words, which are as long as they
+    // were, and in this story as long as its own are.
+    await learned(s, { reasons: 1, reply_tokens_avg: { medium: { avg: 90, n: 8 }, thinking: { avg: 2_000, n: 2 } } });
+    const since = await s.current();
+    expect(since.energy!.reply.likely).toBeCloseTo(taken(since.used_tokens, 2_000 + 90), 9);
+    // However long an average half of thinking says they are.
+    await learned(s, { reasons: 1, reply_tokens_avg: { medium: { avg: 1_500, n: 8 }, thinking: { avg: 2_000, n: 5 } } });
+    const mixed = await s.current();
+    expect(mixed.energy!.reply.likely).toBeCloseTo(taken(mixed.used_tokens, 2_000 + 400), 9);
+    await s.reply();
+    await learned(s, { reasons: 1, reply_tokens_avg: { medium: { avg: 1_500, n: 8 }, thinking: { avg: 2_000, n: 5 } } });
+    const known = await s.current();
+    expect(known.energy!.reply.likely / taken(known.used_tokens, 2_000 + 80)).toBeCloseTo(1, 1);
   });
 
   test.each([2_500, 5_000, 9_000])("of a model that thinks %i tokens in spite of what it was asked is foreseen with that thinking, as soon as it is known, and at all it may write once it thought its room away", async (thinking) => {

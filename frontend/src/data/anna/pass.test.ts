@@ -955,8 +955,11 @@ describe("the automatic memory says what it takes, and knows when to stop", () =
     c.store.model.queue("complete", { pieces: [], fail: { code: "transport", after: 0 } });
     c.a.pass.scheduleIfDue(c.id);
     await until(async () => (await c.memory()).misses === 1);
-    // Its lease is kept: the call may still run.
+    // Its lease is kept: the call may still run. Counted already, it is not counted again once that lease has lapsed.
     expect((await c.memory()).running).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(20 * MINUTE);
+    await oneMore(c, c.a);
+    expect(await c.memory()).toMatchObject({ misses: 1, left: 6 });
 
     const d = await scene(6);
     d.store.model.queue("complete", pass(["First."]), { ...pass(["From the old third."]), firstAfter: 10 * SECOND });
