@@ -216,3 +216,35 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
     await holds("the deletion of a conversation", [say("spending.forgetTick")], "[role=alertdialog]");
   });
 }
+
+/** How many words each line of this text holds, as it is drawn. */
+const lineWords = (page: Page, selector: string) => page.locator(selector).first().evaluate((el) => {
+  const tops: number[] = [];
+  const text = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let node = text.nextNode(); node; node = text.nextNode()) {
+    for (const word of node.textContent!.matchAll(/\S+/g)) {
+      const range = document.createRange();
+      range.setStart(node, word.index);
+      range.setEnd(node, word.index + word[0].length);
+      tops.push(Math.round(range.getBoundingClientRect().top));
+    }
+  }
+  const lines = new Map<number, number>();
+  for (const top of tops) lines.set(top, (lines.get(top) ?? 0) + 1);
+  return [...lines.values()];
+});
+
+for (const locale of ["en", "fr", "de", "es"] as const) {
+  test(`the sentence under the home page's title leaves no word alone on its last line, in ${locale}`, async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop", "the widths are set here");
+    await speaks(page, locale);
+    await open(page, "/");
+    await expect(page.getByText(t("home.hero.subtitle@anna", undefined, locale))).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [320, 360, 390, 430, 768, 1024, 1280, 1664]) {
+      await page.setViewportSize({ width, height: 820 });
+      const lines = await lineWords(page, "main header p");
+      expect.soft(lines.at(-1), `${lines.join(" + ")} words, at ${width}px`).toBeGreaterThan(1);
+    }
+  });
+}
