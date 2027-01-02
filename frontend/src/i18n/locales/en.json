@@ -18,7 +18,7 @@
       "left": "You have {left} left.",
       "go": "Go on"
     },
-    "short": "You have {left} left: too little for a reply ({amount}).",
+    "short": "You have {left} left: too little for a reply (up to {amount}).",
     "lighter": "A lighter way to play",
     "penWriting": "The model is writing your line… {seconds} s",
     "slow": "Anna is taking a while to answer…"

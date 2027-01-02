@@ -18,7 +18,7 @@
       "left": "Le quedan {left}.",
       "go": "Continuar"
     },
-    "short": "Le quedan {left}: muy poco para una respuesta ({amount}).",
+    "short": "Le quedan {left}: muy poco para una respuesta (hasta {amount}).",
     "lighter": "Una forma de jugar más ligera",
     "penWriting": "El modelo escribe su respuesta… {seconds} s",
     "slow": "Anna está tardando en responder…"

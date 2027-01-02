@@ -18,7 +18,7 @@
       "left": "Il vous reste {left}.",
       "go": "Continuer"
     },
-    "short": "Il vous reste {left}\u00a0: trop peu pour une réponse ({amount}).",
+    "short": "Il vous reste {left}\u00a0: trop peu pour une réponse (jusqu'à {amount}).",
     "lighter": "Une façon de jouer plus légère",
     "penWriting": "Le modèle écrit votre réplique… {seconds} s",
     "slow": "Anna met du temps à répondre…"

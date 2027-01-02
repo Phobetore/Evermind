@@ -351,7 +351,7 @@ test("a reply whose model thought through all the room there is offers a lighter
 
 test.describe("what is left of the person's Energy", () => {
   const note = (page: Page) => page.locator("[data-energy-note]");
-  const SHORT = new RegExp(`^You have 0\\.05\u00a0Energy left: too little for a reply \\(${AMOUNT}\u00a0Energy\\)\\.$`);
+  const SHORT = new RegExp(`^You have 0\\.05\u00a0Energy left: too little for a reply \\(up to ${AMOUNT}\u00a0Energy\\)\\.$`);
   const refused = { pieces: [], fail: { code: "quota_exceeded", after: -1 } };
   const lighter = (page: Page) => page.getByRole("button", { name: "A lighter way to play" });
   /** What the host says is left from now on, to the page open now as to those opened after it. */

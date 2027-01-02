@@ -1,3 +1,4 @@
+import type { Locale } from "@/i18n/config";
 import { I18nProvider } from "@/i18n/I18nProvider";
 import type { EnergyAhead } from "@/types";
 import { createElement, type ComponentProps } from "react";
@@ -13,12 +14,12 @@ const ahead: EnergyAhead = {
 const withMemory: EnergyAhead = { ...ahead, memory: { likely: 0.18, most: 0.5 } };
 
 /** What the line says: the note, if any, then what each action takes. */
-function both(props: Partial<ComponentProps<typeof EnergyLine>>, locale: "en" | "fr" = "en") {
+function both(props: Partial<ComponentProps<typeof EnergyLine>>, locale: Locale = "en") {
   const html = renderToString(createElement(I18nProvider, {
     initialLocale: locale,
     children: createElement(EnergyLine, { ahead, text: "", update: null, penSince: null, left: null, ...props }),
   }));
-  const part = (name: string) => html.match(new RegExp(`<p[^>]*${name}[^>]*>(.*?)</p>`, "s"))?.[1].replace(/<!-- -->/g, "") ?? null;
+  const part = (name: string) => html.match(new RegExp(`<p[^>]*${name}[^>]*>(.*?)</p>`, "s"))?.[1].replace(/<!-- -->/g, "").replaceAll("&#x27;", "'") ?? null;
   return { note: part("data-energy-note"), line: part("data-energy-line"), blood: html.includes("text-blood") };
 }
 const said = (...args: Parameters<typeof both>) => both(...args).line;
@@ -49,7 +50,7 @@ test("an update of the memory is said as it runs and once it is done, and what t
 
 test("a balance that does not cover the most a reply may take is said in red, with that most, and one that does says nothing", () => {
   expect(both({ left: 0.2 })).toEqual({
-    note: `You have 0.20${NBSP}Energy left: too little for a reply (0.30${NBSP}Energy).`, line: said({}), blood: true,
+    note: `You have 0.20${NBSP}Energy left: too little for a reply (up to 0.30${NBSP}Energy).`, line: said({}), blood: true,
   });
   expect(both({ left: 0.3 }).note).toBeNull();
   expect(both({ left: null }).note).toBeNull();
@@ -59,6 +60,11 @@ test("a balance that does not cover the most a reply may take is said in red, wi
   expect(both({ left: 0.35, ahead: withMemory }).note).toBeNull();
   // An update under way, which is over in a moment, is said before it.
   expect(both({ left: 0.1, update: { amount: 0.2, over: false } })).toMatchObject({ note: expect.stringContaining("Updating"), blood: false });
+});
+
+test("that most is said as a most, as the line under it says less: what a reply most often takes", () => {
+  const most = { en: `(up to 0.30${NBSP}Energy).`, fr: `(jusqu'à 0,30${NBSP}Energy).`, de: `(bis zu 0,30${NBSP}Energy).`, es: `(hasta 0,30${NBSP}Energy).` };
+  for (const locale of ["en", "fr", "de", "es"] as const) expect(both({ left: 0.2 }, locale).note).toContain(most[locale]);
 });
 
 test("a pen that writes is said from the third second, before anything else, and what the next action takes stays", () => {

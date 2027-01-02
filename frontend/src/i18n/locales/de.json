@@ -18,7 +18,7 @@
       "left": "Ihnen bleiben {left}.",
       "go": "Fortfahren"
     },
-    "short": "Ihnen bleiben {left}: zu wenig für eine Antwort ({amount}).",
+    "short": "Ihnen bleiben {left}: zu wenig für eine Antwort (bis zu {amount}).",
     "lighter": "Eine leichtere Spielweise",
     "penWriting": "Das Modell schreibt Ihre Antwort… {seconds} s",
     "slow": "Anna braucht etwas länger…"
