@@ -387,6 +387,16 @@ one made before the new ones are there waits for them (`src/lib/energyNow.ts`; t
 the same of its own). A press nobody can tell the figures of, twelve seconds on, is asked about too,
 with that said: nothing is taken that the page has not spoken of.
 
+A change made by hand counts from when it is sent, and not from when the storage has it, seconds later
+on a phone: whoever makes one that a prompt reads passes it to `changing` (`ChatPage.tsx`), and says
+that it is kept with `promptChanged`. Nothing read before it landed is taken after, the end of a reply
+worked out meanwhile among it. One that fails has the figures read again. One never answered is waited
+for twelve seconds: the figures are then drawn as they are without it, and a press is asked about as
+one nobody can tell of, since it may still land. The page reads them again by itself three times after
+a failure, then at a press, or as the link comes back. What a question says may be so no more once it
+is answered: the person is asked again where the page would then write more, and only there
+(`agreedAsItLeaves`).
+
 What holds them: `forecast.test.ts` compares each figure with what the stand-in of the host then
 takes, and with what the platform once took; `roundTrips.test.ts` counts the trips; the storm fails
 on an automatic pass that leaves unsaid; `e2e-anna/energy.spec.ts` presses each button of the
@@ -424,6 +434,14 @@ opens (`src/lib/useHolding.ts`). So it does when the host's list comes after wha
 or changes it (`onPrices` in `src/data/anna/catalog.ts`). What a token read again costs is not in the list: a reply that read some
 teaches it (`againLesson`), and `src/data/anna/fallback.ts` says it of our model until one has, with how
 to measure it again. A model whose replies show none is said at the whole price.
+
+The host counts a prompt whole, and the part read again is a share of that count. No two tokenizers
+share a text out alike, so each kind of character has the least and the most it may make beside a letter
+of plain English (`KINDS`), and the beginning is given the least share they allow: a block counted that
+was not read again would say an action far under what it takes, where one left out says it a little over.
+A count is set beside what the engine estimated of the same prompt, which a turn's root keeps
+(`asked.estimate` in `src/data/anna/turnRoot.ts`) for the page that may end it, as its story may have
+changed by then.
 
 A turn gone quiet is read back; a plain stream cannot be, and is taken for lost after two minutes
 without a frame. No frame of one says that its model reasons: one known to is given five minutes
