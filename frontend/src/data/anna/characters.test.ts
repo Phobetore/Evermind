@@ -1487,7 +1487,7 @@ describe("the home page's cards", () => {
     readFileSync(new URL("../../../../backend/tests/cases/card_excerpt.json", import.meta.url), "utf8"),
   ).cases as { name: string; input: { description: string; name: string }; expected: string }[];
   const TILE_KEYS = ["id", "kind", "name", "nickname", "tagline", "tags", "excerpt", "avatar_url",
-    "avatar_thumb_url", "is_favorite", "card_rules", "created_at", "updated_at"].sort();
+    "avatar_thumb_url", "portrait", "is_favorite", "card_rules", "created_at", "updated_at"].sort();
   const root = (store: FakeStore, id: string) => server(store).value<Record<string, unknown>>(`char/${id}`);
 
   test("a tile has its excerpt", async () => {
@@ -1501,6 +1501,60 @@ describe("the home page's cards", () => {
     expect(tile.tagline).toBe("Gardienne du gué");
     expect(tile.avatar_url).toBeNull();
     expect(tile.avatar_thumb_url).toBeNull();
+    expect(tile.portrait).toBeNull();
+  });
+
+  test("a tile names its whole portrait, which is read by that name and no other way", async () => {
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    const { id } = await w.data.characters.create(card());
+    const named = async () => (await w.data.characters.tiles())[0].portrait!;
+    const whole = (name: string) => w.data.characters.portrait!(name);
+    await w.data.characters.uploadAvatar(id, PNG());
+    const first = await named();
+    const { type, data } = await server(store).value<{ type: string; data: string }>(`media/${first}`);
+    w.calls.length = 0;
+    expect(await whole(first)).toBe(`data:${type};base64,${data}`);
+    expect(w.calls.map(({ call, key }) => `${call} ${key}`)).toEqual([`get media/${first}`]);
+
+    // Another portrait has another name: the one before is no longer there, and is never the new one.
+    await w.data.characters.uploadAvatar(id, PNG());
+    await w.kv.idle();
+    const second = await named();
+    expect(second).not.toBe(first);
+    expect(await whole(first)).toBeNull();
+    expect(await whole(second)).toMatch(/^data:/);
+    await w.data.characters.remove(id);
+    await w.kv.idle();
+    expect(await whole(second)).toBeNull();
+    // What names no image asks for nothing.
+    w.calls.length = 0;
+    for (const name of ["", "char", `../char/${id}`]) expect(await whole(name)).toBeNull();
+    expect(w.calls).toEqual([]);
+  });
+
+  test("whole portraits let what the page asks for go ahead, and hold no more of the link than an export does", async () => {
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    const { PASSING_AT_ONCE } = await import("./kv");
+    const names: string[] = [];
+    for (let i = 0; i < 8; i++) {
+      const { id } = await w.data.characters.create(card({ name: `C${i}` }));
+      await w.data.characters.uploadAvatar(id, PNG());
+    }
+    for (const tile of await w.data.characters.tiles()) names.push(tile.portrait!);
+    let release = () => {};
+    const gate = new Promise<void>((open) => (release = open));
+    w.calls.length = 0;
+    w.hook = (call, key) => (call === "get" && key.startsWith("media/") ? gate : undefined);
+    const all = Promise.all(names.map((name) => w.data.characters.portrait!(name)));
+    await new Promise((done) => setTimeout(done, 20));
+    expect(count(w, "get", /^media\//)).toBe(PASSING_AT_ONCE);
+    // Asked for after them, and answered before.
+    await w.data.characters.tiles();
+    expect(count(w, "get", /^media\//)).toBe(PASSING_AT_ONCE);
+    release();
+    expect((await all).every((url) => url?.startsWith("data:"))).toBe(true);
   });
 
   test("the excerpt is kept in the card's root, with its rule, when the card is written", async () => {

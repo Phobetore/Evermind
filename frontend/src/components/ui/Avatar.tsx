@@ -46,8 +46,8 @@ export function Avatar({
   className?: string;
   rounded?: string;
   loading?: "lazy" | "eager";
-  decoding?: "async" | "auto";
-  onLoad?: () => void;
+  decoding?: "async" | "sync" | "auto";
+  onLoad?: (picture: HTMLImageElement) => void;
   /** The name when left out; "" where the name is already said beside the picture. */
   alt?: string;
   /** The picture from sm up, where `src` would be drawn larger than it was made. */
@@ -60,7 +60,7 @@ export function Avatar({
         alt={alt ?? name}
         loading={loading}
         decoding={decoding}
-        onLoad={onLoad}
+        onLoad={onLoad && ((event) => onLoad(event.currentTarget))}
         className={clsx("object-cover", rounded, className)}
         draggable={false}
       />

@@ -47,6 +47,10 @@ export interface DataSource {
     list(): Promise<Character[]>;
     /** Every card, as the home page draws it. */
     tiles(): Promise<CharacterTile[]>;
+    /** The whole portrait a tile names (`CharacterTile.portrait`), as an address to draw; null when it is no longer
+     *  there. Only where a tile carries a small copy in its place: left out where its address is the portrait's own,
+     *  which the browser reads by itself. */
+    portrait?(name: string): Promise<string | null>;
     /** The ids of the cards whose name, tagline or description holds this text as one piece,
      *  whatever its case (toLowerCase / .lower()): "elfe brume" does not find the two words apart.
      *  An empty text finds nothing. */

@@ -65,7 +65,9 @@ export async function viewOf(w: Win, idIn: (id: string) => string) {
     return path;
   };
   const view = {
-    settings: await settings.get(), ways: await ways.list(), personas: await personas.list(), tiles: await characters.tiles(),
+    settings: await settings.get(), ways: await ways.list(), personas: await personas.list(),
+    // Without the name of a whole portrait, which is one of this storage's own and of nothing a person sees.
+    tiles: (await characters.tiles()).map((tile) => ({ ...tile, portrait: undefined })),
     list: await conversations.list(), characters: {} as Json, files: {} as Json, conversations: {} as Json, facts: {} as Json,
     forgotten: {} as Json, memory: {} as Json, asked: {} as Json,
   };
