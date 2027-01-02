@@ -254,6 +254,19 @@ describe("a reply", () => {
     if (new Set(lengths).size === 1) expect(fair.at(-1)!).toBeLessThan(1.1);
   });
 
+  test("is not foreseen at a count that was of another prompt, as of a reply that one page began and another ended, its story made longer meanwhile", async () => {
+    const { ratioIn } = await import("./hostModel");
+    const call = { model_id: "m", model: "m" };
+    const counted = (prompt: number, used_tokens: number) =>
+      [{ id: "r", role: "assistant" as const, meta: { usage: { ...call, prompt, completion: 80 }, context: { used_tokens } } }];
+    expect(ratioIn(counted(3_200, 2_000), call, null)).toBe(1.6);
+    expect(ratioIn(counted(1_800, 2_000), call, null)).toBe(0.9);
+    expect(ratioIn(counted(1_122, 3_286), call, null)).toBe(1);
+    expect(ratioIn(counted(1_122, 3_286), call, { token_ratio: 1.15, token_ratio_n: 4 })).toBe(1.15);
+    // A model whose every count is as low is believed.
+    expect(ratioIn(counted(1_300, 2_000), call, { token_ratio: 0.65, token_ratio_n: 4 })).toBe(0.65);
+  });
+
   test("in a story the host counts otherwise than most, as in another language, is foreseen at the count of its last one, and so is all else", async () => {
     const s = await scene();
     await settled(s.data.settings.update({ auto_memory: false } as never));

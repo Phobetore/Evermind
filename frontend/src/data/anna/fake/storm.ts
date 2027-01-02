@@ -440,9 +440,11 @@ function asSaid(store: FakeStore, watch: Watch, ops: readonly Op[], run: RunReco
   if (price?.inputCU === undefined || Math.abs(price.inputCU - said.price) > 1e-6) return;
   watch.foreseen++;
   if (run.again > 0) watch.reread++;
-  const reading = ((run.script.usage!.prompt - run.again * (1 - AGAIN_SHARE)) * price.inputCU) / 1e6;
-  if (said.energy.likely < 0.85 * reading) {
-    watch.violations.push(`T17 a reply of ${conv.slice(0, 6)} was said to take ${said.energy.likely.toFixed(4)}, and its prompt alone took ${reading.toFixed(4)} (${run.script.usage!.prompt} tokens, ${run.again} of them again)`);
+  const cost = (tokens: number) => ((tokens - run.again * (1 - AGAIN_SHARE)) * price.inputCU!) / 1e6;
+  const { prompt } = run.script.usage!;
+  // Its tokens are foreseen from its words, to a tenth or so: an error on all of them, where a tenth of most is taken.
+  if (said.energy.likely < cost(0.85 * prompt)) {
+    watch.violations.push(`T17 a reply of ${conv.slice(0, 6)} was said to take ${said.energy.likely.toFixed(4)}, and its prompt alone took ${cost(prompt).toFixed(4)} (${prompt} tokens, ${run.again} of them again)`);
   }
 }
 
@@ -737,11 +739,11 @@ function models(store: FakeStore, seed: number): void {
   });
   store.model.answer("complete", (ask) => {
     const content = (ask.request?.messages ?? []).map((m) => m.content).join("\n");
-    return plain(draw(`plain:${ask.request?.maxTokens}:${content}`), completeScript(draw(`complete:${content}`), content));
+    return plain(draw(`plain:${ask.request?.maxTokens}:${content}`), ask, completeScript(draw(`complete:${content}`), content));
   });
   store.model.answer("stream", (ask) => {
     const content = JSON.stringify(ask.request?.messages ?? []);
-    return plain(draw(`plain:${ask.request?.maxTokens}:${content}`), (ask.mark === null ? penScript : cardScript)(draw(`stream:${content}`)));
+    return plain(draw(`plain:${ask.request?.maxTokens}:${content}`), ask, (ask.mark === null ? penScript : cardScript)(draw(`stream:${content}`)));
   });
 }
 
@@ -815,14 +817,15 @@ function tookBy(r: () => number): Script["credits"] {
   return (took) => (x < 0.8 ? took : x < 0.9 ? { context: took } : x < 0.95 ? { end: took } : { context: took, end: took + 0.25 });
 }
 
-/** What the host says of a plain call: what it read and wrote, the Energy it took one time in two, and now and
- *  then a model its list does not name, or that takes nothing. One in fifteen is refused for its price at the
+/** What the host says of a plain call: what it read, counted as it counts a turn or next to it, and wrote, the Energy it
+ *  took one time in two, and now and then a model its list does not name, or that takes nothing. One in fifteen is refused for its price at the
  *  start, and one in twenty-five runs out of its room before it made sense; asked again in another room, it is
  *  drawn again. */
-function plain(r: () => number, script: Script): Script {
+function plain(r: () => number, { request }: Ask, script: Script): Script {
   const x = r();
+  const read = [request?.systemPrompt, ...(request?.messages ?? []).map(({ content }) => content)].reduce((sum: number, text) => sum + String(text ?? "").length, 0) / 3.5;
   const told: Script = {
-    ...script, usage: { prompt: 50 + Math.floor(r() * 4000), completion: Math.ceil(script.pieces.join("").length / 4) },
+    ...script, usage: { prompt: Math.ceil(read * (0.97 + 0.06 * r())), completion: Math.ceil(script.pieces.join("").length / 4) },
     ...(r() < 0.5 ? (r(), { credits: "priced" as const }) : {}), ...(x < 0.05 ? { model: "fake-free" } : x < 0.1 ? { model: "fake-elsewhere" } : {}),
   };
   const y = r();

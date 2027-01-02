@@ -94,7 +94,8 @@ export function countsOf(usage: unknown): [number, number | null] | null {
 
 const justUnder = (prompt: number, size: number) => size * (1 - ROUND_SIZE_SLACK) <= prompt && prompt <= size;
 
-const farUnder = (prompt: number, estimate: number, ratio: number) =>
+/** A count that cannot be of the prompt estimated so, or only of its end. */
+export const farUnder = (prompt: number, estimate: number, ratio: number) =>
   prompt < TRUNCATED_BELOW * roundHalfEven(estimate * ratio);
 
 const bounded = (ratio: number) => Math.min(Math.max(ratio, RATIO_BOUNDS[0]), RATIO_BOUNDS[1]);
