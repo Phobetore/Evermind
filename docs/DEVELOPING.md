@@ -267,10 +267,10 @@ fake of the platform's SDK (`vite.fake-sdk.config.ts`, from `frontend/e2e-anna/`
 at the address the page imports it from, and serves the folder with
 `vite preview` on `E2E_ANNA_PORT` (3097 by default). The fake keeps the store in
 the page's `localStorage`, so a reload finds it, and every test has a browser
-context, so a store, of its own: the files run side by side, in two to three minutes.
+context, so a store, of its own: the files run side by side, in a quarter of an hour.
 A test sets up its data through the edition's own store, in `seed.html` on the
 same origin (`seed` in `e2e-anna/fixtures.ts`), never by clicking. CI runs the
-suite as "Anna edition".
+suite in two parts at once, under the check "Anna edition".
 
 The preview serves every page with the platform's security policy
 (`integrations/anna/platform.json`), except `frame.html`, which stands for the
