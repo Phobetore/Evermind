@@ -118,6 +118,10 @@ const KIND_KEYS: Record<string, string> = {
   // and a memory that waits for a part of its story that could not be read.
   window_closed: "errors.windowClosed",
   story_incomplete: "errors.storyIncomplete",
+  // Its automatic memory stopped by itself, after failures in a row or before an update too dear: only a press of the
+  // person's starts it again.
+  memory_paused: "anna.memory.paused",
+  memory_heavy: "anna.memory.heavy",
   // An import of what the browser edition exported. importWords.ts says more of some, by what is known.
   import_not_evermind: "errors.import.notEvermind",
   import_newer: "errors.import.newer",

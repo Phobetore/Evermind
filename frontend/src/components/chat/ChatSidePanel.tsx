@@ -1310,11 +1310,11 @@ export function ChatSidePanel({
               </p>
             )}
             <button
-              className="btn btn-ghost mt-1.5 !px-2 !py-1 text-xs"
+              className="btn btn-ghost mt-1.5 max-w-full whitespace-normal !px-2 !py-1 text-xs"
               onClick={failedCondense ? consolidateMemory : memorizeNow}
               disabled={remembering || condensing || counting}
             >
-              {(failedCondense ? condensing : remembering) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5" />}
+              {(failedCondense ? condensing : remembering) ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5 shrink-0" />}
               {t("memoryMark.retry")}
             </button>
           </>

@@ -214,7 +214,7 @@ describe("what the browser edition says", () => {
     for (const name of ["service.ts", "cardJob.ts"]) files.push(new URL(`../engine/${name}`, import.meta.url));
     const words = files.flatMap((file) => [...readFileSync(file, "utf8").matchAll(/"([a-z]+(?:_[a-z]+)*)"/g)].map(([, word]) => word));
     const said = new Set(words.map((kind) => describeFailure({ kind }, (key) => key)));
-    for (const key of ["errors.modelNoCredit", "errors.windowClosed", "errors.briefTooLong", "errors.replyRepeats", "errors.unreachable"]) {
+    for (const key of ["anna.memory.paused", "anna.memory.heavy", "errors.modelNoCredit", "errors.windowClosed", "errors.briefTooLong", "errors.replyRepeats", "errors.unreachable"]) {
       expect([...said]).toContain(key);
     }
     expect([...said].filter(neverShown)).toEqual([]);

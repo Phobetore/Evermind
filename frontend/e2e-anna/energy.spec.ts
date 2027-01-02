@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { misfits, t } from "../e2e/fixtures";
-import { answer, conversationWith, listing, makeConversation, open, openPanel, scriptModel, seed, send, slowLink, speaks } from "./fixtures";
+import { answer, changeStore, conversationWith, listing, makeConversation, open, openPanel, scriptModel, seed, send, slowLink, speaks, stored } from "./fixtures";
 
 /** What each action takes of the person's Energy, said before it can be asked for. The stand-in of the platform lists
  *  our model at what it took on 27 December 2026, unless a test says otherwise. */
@@ -214,6 +214,121 @@ test.describe("an action foreseen over 20 Energy", () => {
   });
 });
 
+test.describe("the automatic memory", () => {
+  const note = (page: Page) => page.locator("[data-energy-note]");
+  /** The eighth message sent, whose reply sets the update off. */
+  const eighth = async (page: Page, pass: Record<string, unknown>) => {
+    await scriptModel(page, "run", [{ pieces: ["The eighth."], credits: 0.1 }]);
+    await scriptModel(page, "complete", [pass as never]);
+    const convo = await conversationWith(page, SEVEN);
+    await open(page, `/chat/${convo.id}`);
+    return convo.id;
+  };
+  const mark = (page: Page) => page.getByRole("img", { name: "This conversation's memory could not be updated" });
+
+  test("an update is said as it runs, then with what it took, while what the next reply takes stays in sight", async ({ page }, info) => {
+    await eighth(page, { ...FACTS, firstAfter: 3_500, credits: 0.1761 });
+    await expect(line(page)).toContainText("reply and memory");
+    await send(page, "Message 8.", 17);
+    await expect(note(page)).toHaveText(new RegExp(`^Updating the memory: about ${AMOUNT}\u00a0Energy…$`));
+    await expect(line(page)).toHaveText(new RegExp(`^Estimated cost: reply ${AMOUNT} · quill`));
+    const heard = page.locator("main [role=status].sr-only");
+    await expect(heard).toContainText("Updating the memory");
+    await expect(sendButton(page)).toBeVisible();
+    await expect(note(page)).toHaveText("Memory updated: 0.18\u00a0Energy", { timeout: 8_000 });
+    await expect(heard).toContainText("Memory updated");
+    await expect(line(page)).toHaveText(new RegExp(`^Estimated cost: reply ${AMOUNT} · quill`));
+    if (info.project.name === "desktop") {
+      // The panel beside the story has what was learnt, and its total what the update took too.
+      await expect(page.getByRole("button", { name: "She keeps the key.", exact: true })).toBeVisible();
+      await expect(page.locator("[data-spent-line]")).toContainText("0.28");
+    }
+    await expect(note(page)).toHaveCount(0, { timeout: 8_000 });
+    await expect(heard).not.toContainText("Memory");
+  });
+
+  test("an update is said in its own conversation alone", async ({ page }) => {
+    const other = await makeConversation(page);
+    const id = await eighth(page, { ...FACTS, firstAfter: 3_000 });
+    await expect(line(page)).toContainText("reply and memory");
+    await send(page, "Message 8.", 17);
+    await expect(note(page)).toContainText("Updating the memory");
+    await open(page, `/chat/${other.id}`);
+    await expect(line(page)).toContainText("reply");
+    await expect.poll(async () => (await stored<{ facts: unknown[] }>(page, `f/${id}`))?.facts.length, { timeout: 15_000 }).toBe(1);
+    // It is told as its memory is let go, which comes a moment after; and would stay said for six seconds.
+    await expect.poll(async () => (await stored<{ running: unknown }>(page, `f/${id}`))?.running).toBeNull();
+    await page.waitForTimeout(1_000);
+    // Looked at once: asked again and again, a note that should not be there would be waited out.
+    expect(await note(page).count()).toBe(0);
+  });
+
+  test("an update that failed is never said to be done, and the header says so at once", async ({ page }) => {
+    await eighth(page, { pieces: ["Not what was asked for."], firstAfter: 1_500, credits: 0.1 });
+    const closer = page.getByRole("button", { name: "Close panel" });
+    if (await closer.isVisible()) await closer.click();
+    await expect(line(page)).toContainText("reply and memory");
+    const notes = await page.evaluateHandle(() => {
+      const seen: string[] = [];
+      new MutationObserver(() => {
+        const now = document.querySelector("[data-energy-note]")?.textContent;
+        if (now && now !== seen.at(-1)) seen.push(now);
+      }).observe(document.body, { childList: true, subtree: true, characterData: true });
+      return seen;
+    });
+    await send(page, "Message 8.", 17);
+    await expect(note(page)).toContainText("Updating the memory");
+    await expect(mark(page)).toBeVisible({ timeout: 10_000 });
+    await expect(note(page)).toHaveCount(0);
+    expect((await notes.jsonValue()).filter((said) => !said.startsWith("Updating"))).toEqual([]);
+  });
+
+  test("the one that makes three failures in a row says that it stopped, and Try again starts it again", async ({ page }) => {
+    const id = await eighth(page, { pieces: ["Not what was asked for."], credits: 0.1 });
+    await changeStore(page, (entries) => {
+      const root = entries.get(`f/${id}`)!;
+      root.value = { ...(root.value as object), misses: 2 };
+    });
+    await page.reload();
+    await expect(line(page)).toContainText("reply and memory");
+    await send(page, "Message 8.", 17);
+    await expect.poll(() => asked(page)).toBe(2);
+    await openPanel(page);
+    const panel = page.locator("aside:has(textarea)");
+    await expect(panel).toContainText("The automatic memory stopped after three failures in a row, so as not to spend your Energy for nothing. Press Try again to start it again.");
+    await expect(line(page)).toHaveText(new RegExp(`^Estimated cost: reply ${AMOUNT} · quill`));
+    await scriptModel(page, "complete", [FACTS]);
+    await panel.getByRole("button", { name: "Try again", exact: true }).click();
+    await expect(panel.getByRole("button", { name: "She keeps the key.", exact: true })).toBeVisible();
+    await expect(panel).not.toContainText("The automatic memory stopped");
+  });
+
+  test("an update foreseen over 20 Energy waits for the person, and leaves once they agree", async ({ page }) => {
+    await listing(page, DEAR);
+    await eighth(page, FACTS);
+    await expect(line(page)).toContainText("reply");
+    await page.locator("textarea").first().fill("Message 8.");
+    await sendButton(page).click();
+    await answer(page, true);
+    await expect(reply(page)).toContainText("The eighth.");
+    await expect(page.getByTitle("Stop generation")).toHaveCount(0);
+    await openPanel(page);
+    const panel = page.locator("aside:has(textarea)");
+    await expect(async () => {
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await expect(panel).toContainText("This update of the memory would take more than 20\u00a0Energy: it waits for your agreement. Press Try again to run it.", { timeout: 1_000 });
+    }).toPass({ timeout: 10_000 });
+    expect(await asked(page)).toBe(1);
+    await panel.getByRole("button", { name: "Try again", exact: true }).click();
+    await answer(page, true);
+    await expect(panel.getByRole("button", { name: "She keeps the key.", exact: true })).toBeVisible();
+    expect(await asked(page)).toBe(2);
+  });
+});
+
+/** The area a finger is given around an icon, wider than the icon's own button, which is drawn whole. */
+const FINGER = / wide in [12]\d$/;
+
 // The ordinary text of a phone, then the largest it sets, which a page draws from a root twice as large.
 for (const locale of ["en", "fr", "de", "es"] as const) {
   test(`what each action takes is read whole on a phone, in ${locale}`, async ({ page, hasTouch }) => {
@@ -226,7 +341,7 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
         await page.setViewportSize({ width, height: 800 });
         await page.evaluate((size) => (document.documentElement.style.fontSize = size), root);
         await page.waitForFunction((size) => getComputedStyle(document.documentElement).fontSize === size, root);
-        expect.soft(await misfits(page, within, { words: true }), `${screen}, at ${width}px, a root of ${root}`).toEqual([]);
+        expect.soft((await misfits(page, within, { words: true })).filter((one) => !FINGER.test(one)), `${screen}, at ${width}px, a root of ${root}`).toEqual([]);
       }
       await page.evaluate(() => (document.documentElement.style.fontSize = ""));
     };
@@ -245,6 +360,31 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
     await open(page, "/characters/new");
     await expect(page.locator("[data-cost]")).toContainText(around("anna.cost.one")[0]);
     await holds("a new card", "div:has(> [data-cost])");
+
+    // An update of the memory as it runs, then once it is done, in the row; and the two ways it stops, in the panel.
+    await scriptModel(page, "run", [{ pieces: ["The eighth."] }]);
+    await scriptModel(page, "complete", [{ ...FACTS, firstAfter: 5_000 }]);
+    const { id } = await conversationWith(page, SEVEN);
+    await open(page, `/chat/${id}`);
+    await expect(line(page)).toContainText(/\d/);
+    await page.locator("textarea").first().fill("Message 8.");
+    await page.getByTitle(say("chat.input.sendTitle"), { exact: true }).click();
+    for (const key of ["anna.memory.running", "anna.memory.done"]) {
+      await expect(page.locator("[data-energy-note]")).toContainText(around(key)[0], { timeout: 15_000 });
+      await holds(key, "[data-status-row]");
+    }
+    for (const kind of ["paused", "heavy"]) {
+      await changeStore(page, (entries) => {
+        const root = entries.get(`f/${id}`)!;
+        root.value = { ...(root.value as object), failed: { pass: { error: "", kind: `memory_${kind}`, operation: "pass" }, last: "pass" } };
+      });
+      await page.reload();
+      await page.getByRole("button", { name: say("chat.header.memorySettingsAriaLabel") }).click();
+      await expect(page.locator("aside:has(textarea)")).toContainText(say(`anna.memory.${kind}`));
+      await expect(page.locator("aside:has(textarea) [data-cost]")).toHaveCount(2);
+      await holds(`a memory ${kind}`, "aside:has(textarea) div:has(> [data-cost])");
+    }
+
     await listing(page, DEAR);
     await open(page, `/chat/${(await conversationWith(page, SEVEN)).id}`);
     await reply(page).getByTitle(new RegExp(`^${say("chat.message.regenerateTitle")} · `)).click();

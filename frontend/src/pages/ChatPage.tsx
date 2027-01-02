@@ -31,7 +31,7 @@ import { beginSending, type MessageMode } from "@/lib/drafts";
 import { factsSent } from "@/lib/consolidation";
 import { closedWindowSpeaksOf, closeOpenAction, cutAtCeilingOf, describeCut, thoughtUnderCeilingOf, unansweredMarks, whyUnanswered } from "@/lib/cutShort";
 import { energyText } from "@/lib/energy";
-import { replyInAll } from "@/lib/energySaid";
+import { replyInAll, updateSaid, type MemoryUpdate } from "@/lib/energySaid";
 import { describeError, describeFailure, isUnanswered } from "@/lib/errors";
 import { memoryFailed } from "@/lib/memoryMark";
 import { TITLE_MAX } from "@/lib/oneLineText";
@@ -76,6 +76,8 @@ const ABOVE_FOUND = 16;
 /** How many times in a row what the next actions take is read again after a read that failed, and how long after. */
 const COUNTED_AGAIN = 3;
 const COUNTED_AGAIN_AFTER_MS = 3_000;
+/** How long what an update of the memory took is said, once it is over. */
+const UPDATE_SAID_MS = 6_000;
 
 /** Where the message being read stands against the top of the story: the share of its height above
  *  that top, or, its top below it (the story's start, a message the page was asked to show), how far
@@ -651,6 +653,33 @@ function ChatView({ id }: { id: string }) {
     const takeSummary = summaryTaker();
     data.conversations.withoutMessages(id, { signal: reading.signal }).then(takeSummary, () => {});
   }, [id, summaryTaker]);
+
+  // An automatic update of the memory, which asks a model with nobody having pressed anything: an edition that says what
+  // is taken says it as it runs, then what it took. What it learnt, or why it failed, is read then, and with it what
+  // comes next takes: one that failed is never said to be done, and the header marks it at once.
+  const [update, setUpdate] = useState<MemoryUpdate | null>(null);
+  useEffect(() => data.energy?.onUpdate((said) => {
+    if (said.conversation_id !== id) return;
+    if (!said.over) return setUpdate({ amount: said.energy.likely, over: false });
+    const { took } = said;
+    const takeSummary = summaryTaker();
+    setCostUnsaid((n) => n + 1);
+    setStoryCuts((n) => n + 1);
+    promptChanged();
+    data.conversations.withoutMessages(id).then(
+      (read) => {
+        takeSummary(read);
+        const failed = !!read.memory_error && read.memory_error.operation !== "consolidate";
+        setUpdate(took === null || failed ? null : { amount: took, over: true });
+      },
+      () => setUpdate(null),
+    );
+  }), [id, summaryTaker, promptChanged]);
+  useEffect(() => {
+    if (!update?.over) return;
+    const said = setTimeout(() => setUpdate(null), UPDATE_SAID_MS);
+    return () => clearTimeout(said);
+  }, [update]);
 
   // Each read that answers is taken, over a slow link the first to come too, unless one sent after it
   // has answered already: late, it would take back what that one brought.
@@ -1491,6 +1520,7 @@ function ChatView({ id }: { id: string }) {
           {heard.said && t(`chat.stream.${heard.said}`, { name: character.name })}
           {heard.cut && ` ${heard.cut}`}
           {busy && stopping && ` ${t("chat.input.stoppingTitle")}`}
+          {update && ` ${updateSaid(update, locale, t)}`}
           {toastHeard}
         </p>
         {/* Out of the scrolling: what failed may be far above, or in the header. */}
@@ -1529,7 +1559,7 @@ function ChatView({ id }: { id: string }) {
                 capacityTold={answeringAi ? sizeTold(answeringAi) : data.connections !== undefined}
                 onOpen={openWaySheet}
               />
-              {data.energy && <EnergyLine ahead={energy} text={typed} />}
+              {data.energy && <EnergyLine ahead={energy} text={typed} update={update} />}
             </ChatStatusRow>
           )}
         />

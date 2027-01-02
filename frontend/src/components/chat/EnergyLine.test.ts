@@ -12,14 +12,16 @@ const ahead: EnergyAhead = {
 };
 const withMemory: EnergyAhead = { ...ahead, memory: { likely: 0.18, most: 0.5 } };
 
-/** What the line says. */
-function said(props: Partial<ComponentProps<typeof EnergyLine>>, locale: "en" | "fr" = "en") {
+/** What the line says: the note, if any, then what each action takes. */
+function both(props: Partial<ComponentProps<typeof EnergyLine>>, locale: "en" | "fr" = "en") {
   const html = renderToString(createElement(I18nProvider, {
     initialLocale: locale,
-    children: createElement(EnergyLine, { ahead, text: "", ...props }),
+    children: createElement(EnergyLine, { ahead, text: "", update: null, ...props }),
   }));
-  return html.match(/<p[^>]*data-energy-line[^>]*>(.*?)<\/p>/s)?.[1].replace(/<!-- -->/g, "");
+  const part = (name: string) => html.match(new RegExp(`<p[^>]*${name}[^>]*>(.*?)</p>`, "s"))?.[1].replace(/<!-- -->/g, "") ?? null;
+  return { note: part("data-energy-note"), line: part("data-energy-line") };
 }
+const said = (...args: Parameters<typeof both>) => both(...args).line;
 
 test("what each action takes is said as being worked out until it is known, then in two figures, rounded up", () => {
   expect(said({ ahead: null })).toBe("Estimated cost: working it out…");
@@ -34,4 +36,13 @@ test("the reply that sets an update of the memory off is said with it, in one am
 test("a long message typed for the reply is counted as it is typed, and a short one moves nothing", () => {
   expect(said({ text: "Hello there." })).toBe(said({}));
   expect(said({ text: "word ".repeat(1_000) })).toMatch(/reply 0\.2\d · quill 0\.14/);
+});
+
+test("an update of the memory is said as it runs and once it is done, and what the next action takes stays", () => {
+  expect(both({}).note).toBeNull();
+  for (const ahead of [null, withMemory]) {
+    const line = said({ ahead });
+    expect(both({ ahead, update: { amount: 0.175, over: false } })).toEqual({ note: `Updating the memory: about 0.18${NBSP}Energy…`, line });
+    expect(both({ ahead, update: { amount: 0.2, over: true } })).toEqual({ note: `Memory updated: 0.20${NBSP}Energy`, line });
+  }
 });

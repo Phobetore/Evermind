@@ -2,7 +2,7 @@
 
 import type { Translate as T } from "@/i18n/I18nProvider";
 import type { Energy, EnergyAhead } from "@/types";
-import { replyWith } from "./energy";
+import { energyText, replyWith } from "./energy";
 
 /** All that asking for a reply takes, as the page says it: with this text typed for it, and the update of the memory it
  *  will set off. */
@@ -10,6 +10,12 @@ export function replyInAll(ahead: EnergyAhead, text = ""): Energy {
   const reply = replyWith(ahead, text);
   return ahead.memory ? { likely: reply.likely + ahead.memory.likely, most: reply.most + ahead.memory.most } : reply;
 }
+
+/** An automatic update of the memory, as the page says it: about what it is to take, then, once it is over, what it took. */
+export type MemoryUpdate = { amount: number; over: boolean };
+
+export const updateSaid = ({ amount, over }: MemoryUpdate, locale: string, t: T): string =>
+  t(over ? "anna.memory.done" : "anna.memory.running", { amount: energyText(amount, locale, t) });
 
 /** What is left of it, with the name of its unit: always down, as what an action takes is always up (`energyNumber`), so
  *  that it is never said to be as much as an action that it does not cover. No cents from 10 up. */
