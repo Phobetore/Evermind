@@ -21,6 +21,13 @@ test.each([
   expect(initial(name)).toBe(shown);
 });
 
+// Round or in a tile, a picture taller than its box loses more under its foot than over its head, where the face is; one
+// wider than its box is cut the same on both sides, whatever is said of its height.
+test("a picture is framed by its upper part, as the one behind a story is", () => {
+  const drawn = renderToStaticMarkup(createElement(Avatar, { name: "Vane", src: "vane.png" }));
+  expect(/class="([^"]*)"/.exec(drawn)![1].split(" ")).toEqual(expect.arrayContaining(["object-cover", "object-[50%_20%]"]));
+});
+
 test("a usual name shows its first letter in capitals, and an empty one a question mark", () => {
   expect(initial("  vane")).toBe("V");
   expect(initial("\u00e9lo\u00efse")).toBe("\u00c9");

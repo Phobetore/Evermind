@@ -61,7 +61,8 @@ export function Avatar({
         loading={loading}
         decoding={decoding}
         onLoad={onLoad && ((event) => onLoad(event.currentTarget))}
-        className={clsx("object-cover", rounded, className)}
+        // What does not fit of a tall picture goes mostly from its foot: faces sit high in a portrait.
+        className={clsx("object-cover object-[50%_20%]", rounded, className)}
         draggable={false}
       />
     );

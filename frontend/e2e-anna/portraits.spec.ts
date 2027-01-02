@@ -173,3 +173,33 @@ test("a card with no portrait has nothing read", async ({ page }) => {
   await page.waitForTimeout(800);
   expect(await read(page)).toEqual([]);
 });
+
+test("a tall portrait in its circle shows its head", async ({ page }) => {
+  const card = await makeCard(page);
+  // 300 by 450: grey, but for a green band where a head would be, which a circle on the middle of it leaves out.
+  await seed(page, async ({ data }, id) => {
+    const canvas = document.createElement("canvas");
+    [canvas.width, canvas.height] = [300, 450];
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "#606060";
+    context.fillRect(0, 0, 300, 450);
+    context.fillStyle = "#00c040";
+    context.fillRect(0, 32, 300, 36);
+    const blob = await new Promise<Blob>((done) => canvas.toBlob((made) => done(made!), "image/png"));
+    await data.characters.uploadAvatar(id, new File([blob], "tall.png", { type: "image/png" }));
+  }, card.id);
+  const convo = await seed(page, ({ data }, id) => data.conversations.create({ character_id: id } as never), card.id);
+  await open(page, `/chat/${convo.id}`);
+  const avatar = page.locator("[data-message-id] img").first();
+  await expect(avatar).toBeVisible();
+  const shot = (await avatar.screenshot()).toString("base64");
+  const [red, green, blue] = await page.evaluate(async (encoded) => {
+    const bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const context = canvas.getContext("2d")!;
+    context.drawImage(bitmap, 0, 0);
+    return [...context.getImageData(bitmap.width >> 1, Math.round(bitmap.height * 0.06), 1, 1).data];
+  }, shot);
+  expect(green, `rgb(${red} ${green} ${blue}) at the top of the circle`).toBeGreaterThan(2 * Math.max(red, blue));
+});
