@@ -330,7 +330,6 @@ export interface OutlookEntry {
  *  page says. `most`: what its request may take at most, which is what the host weighs it by. */
 export interface Energy { likely: number; most: number }
 
-/** What may be asked of a conversation next, and what each would take. */
 /** What the engine reads to say which entries of a lorebook the next message calls (`matchLore`): the `entries` and the
  *  `rules` they are called by, the newest turns (`recent`), the names of both, and the room the entries have (`budget`).
  *  `held`: what those the prompt carries already take, in the engine's tokens, as the budget is. */
@@ -343,6 +342,8 @@ export interface LoreAhead {
   user: string;
   held: number;
 }
+
+/** What may be asked of a conversation next, and what each would take. */
 export interface EnergyAhead {
   /** Sent, written again or gone on with. */
   reply: Energy;
