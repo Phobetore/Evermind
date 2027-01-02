@@ -139,7 +139,7 @@ function ahead(id: string, inputs: TurnInputs, entry: Outlook["current"], known:
     memory: setOff !== null && setOff.likely > HEAVY ? null : setOff,
     pen: energyOfPrompt(pen.payload, FORECAST_WRITES.pen, pen.room, known.price, known.ratio, known.learned),
     remember: update(inputs.messages, true),
-    condense: merging && pass.passEnergy(merging.payload, FORECAST_WRITES.condense, way, to, known.price, true),
+    condense: merging && pass.passEnergy(merging.payload, pass.condenseWrites(to.rows), way, to, known.price, true),
   };
 }
 
@@ -195,7 +195,7 @@ async function update(): Promise<Energy> {
     // What a pass reads of it is its words, without the thinking before them.
     : Math.max(REPLY_MEASURED, replyTokensOf(reader, length) - (reader.thinkingTokens ?? 0));
   const { first } = pass.roomsFor({ system: "", messages: [] }, way, { model, limits, rows: [learned] });
-  return energyOf(PASS_READS + EXCHANGES_A_PASS * (TYPED + reply), pass.writesOf([learned]) + thinkingTaken(learned ?? {}), first, price);
+  return energyOf(PASS_READS + EXCHANGES_A_PASS * (TYPED + reply), pass.writesOf([learned]), first, price);
 }
 
 export const energy: NonNullable<DataSource["energy"]> = {

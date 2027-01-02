@@ -884,6 +884,19 @@ describe("the automatic memory says what it takes, and knows when to stop", () =
     expect(after.memory!.most - after.memory!.likely).toBeCloseTo(((8192 - 2_600) * OUT) / 1e6, 6);
   });
 
+  test("one that only thinks its room away is foreseen, the next time, at all the room it is given, though its model's replies think little", async () => {
+    const c = await scene(8);
+    await c.s.put(`hm/${DEFAULT_MODEL}`, { reasons: 1, reply_tokens_avg: { medium: { avg: 90, n: 8 }, thinking: { avg: 10, n: 8 } } });
+    const said: { likely: number; most: number }[] = [];
+    c.a.data.energy!.onUpdate((now) => void (now.over || said.push(now.energy)));
+    c.store.model.answer("complete", ({ request }) => ({
+      pieces: [], stop: "maxTokens", usage: { prompt: 1_500, completion: request!.maxTokens!, reasoning: request!.maxTokens! },
+    }));
+    for (let n = 0; n < 3; n++) await next(c);
+    expect(said.map(({ likely, most }) => likely === most)).toEqual([false, true, true]);
+    expect((await c.memory()).failed!.pass!.kind).toBe("memory_paused");
+  });
+
   test("one refused for lack of Energy took nothing: it is no failure of those that stop the memory, which goes on once there is some", async () => {
     const c = await scene(8);
     let asked = 0;

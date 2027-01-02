@@ -22,7 +22,7 @@ import { energyOfPrompt, FORECAST_WRITES } from "./foreseen";
 import { age, fresh, serverMs, serverStamp, serverTime } from "./clock";
 import { learnPass, learnReasons, ratioIn, readLearned, servedBefore, showsThinking } from "./hostModel";
 import * as kv from "./kv";
-import { passWrites, type ModelRow } from "./learning";
+import { passWrites, thinkingTaken, type ModelRow } from "./learning";
 import {
   changeMemory, factOrder, factsOf, forgottenOf, inForce, memoryDue, newFact, outdate, readMemory, remembered, settleOwed, withMisses,
   type Lease, type StoredFact, type StoredMemory, type Texts,
@@ -301,7 +301,7 @@ function slotsAfter(slots: Slots | null, operation: Operation, body: Failed | nu
   return out.pass || out.consolidate ? out : null;
 }
 
-/** `model`: the one the host served, when it said. `wrote`: what it wrote, its thinking apart, as the host counted it; null when
+/** `model`: the one the host served, when it said. `wrote`: what it wrote, its thinking in, as the host counted it; null when
  *  it did not. `call`: the line of the ask it came from. */
 type Answer = { text: string; thought: number; stop: string | null; model: string | null; wrote: number | null; call: Recording };
 
@@ -404,23 +404,28 @@ export function roomsFor(
   return { own, left, room, first: firstAsk(own, room, left) };
 }
 
-/** What a pass over this prompt is foreseen to take. `again`: one the person asks for, whose answer is asked for a second time
+/** What a pass over this prompt is foreseen to take, which most often `writes` that much, its thinking in. `again`: one the person asks for, whose answer is asked for a second time
  *  when it runs out of its room, which is in what it may take at most. */
 export function passEnergy(
   payload: Parameters<typeof promptTokens>[0], writes: number, way: Way, asked: Asked, price: Price, again: boolean,
 ): Energy {
   const { own, left, room, first } = roomsFor(payload, way, asked);
-  const energy = energyOfPrompt(payload, writes, first, price, asked.ratio, reasoningOf(asked.rows));
+  const energy = energyOfPrompt(payload, writes, first, price, asked.ratio, null);
   const { second } = secondAsk(own, room, left, STOPPED_FOR_LENGTH, 0, true, false);
   if (!again || second === null) return energy;
   return { likely: energy.likely, most: energy.most + energyOfPrompt(payload, 0, second, price, asked.ratio, null).most };
 }
 
-/** What a pass most often writes: as its model's were counted, else as one was on the platform. */
-export const writesOf = (rows: Asked["rows"]): number => {
+/** What a pass most often writes, its thinking in: as its model's were counted, and never less than its replies showed of its
+ *  thinking, which it may have begun since; else as one was on the platform, with that thinking. */
+export function writesOf(rows: Asked["rows"]): number {
   const counted = rows.map((row) => passWrites(row ?? {})).filter((wrote) => wrote !== null);
-  return counted.length ? Math.max(...counted) : FORECAST_WRITES.pass;
-};
+  const thinking = thinkingTaken(reasoningOf(rows) ?? {});
+  return counted.length ? Math.max(...counted, thinking) : FORECAST_WRITES.pass + thinking;
+}
+
+/** The same of a Condense, whose length nobody has counted yet. */
+export const condenseWrites = (rows: Asked["rows"]): number => FORECAST_WRITES.condense + thinkingTaken(reasoningOf(rows) ?? {});
 
 /** Whom a pass of this story is asked of, whose replies name the model served last, and its price. Refused when there is no
  *  model to ask. */
@@ -468,7 +473,7 @@ async function ask(
     took(answer.usage.credits);
     const { output, reasoning } = answer.usage;
     // None counted is none told, as its text is there.
-    const wrote = Math.max(0, (output ?? 0) - (reasoning ?? 0)) || null;
+    const wrote = output || null;
     return { text: answer.text, thought: reasoning ?? 0, stop: answer.stop, model: answer.model, wrote, call: line };
   };
   // An answer that shows its model reasons says so whether or not it reads, as soon as it is there:

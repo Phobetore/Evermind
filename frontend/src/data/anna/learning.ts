@@ -28,8 +28,8 @@ export type ModelRow = {
   context_read?: number | null;
   context_read_kind?: string | null;
   context_own?: number | null;
-  /** What an update of the memory written by it took, its thinking apart, and the room one that ran out of its own asks for:
-   *  the page's alone, which says ahead what the next takes. */
+  /** What the updates of the memory written by it took, its thinking in, as its replies' lengths are kept, and the room one
+   *  that ran out of its own asks for: the page's alone, which says ahead what the next takes. */
   pass_tokens?: unknown;
   pass_room?: number | null;
 };
@@ -236,7 +236,7 @@ export function thinkingTaken(model: ModelRow): number {
   return measuredReplies(model).thinking ?? THINKING_ALLOWANCE;
 }
 
-/** What an update of the memory teaches of its model: how much it `wrote`, or that it filled its room (`filled`) before it
+/** What an update of the memory teaches of its model: how much it `wrote`, its thinking in, or that it filled its room (`filled`) before it
  *  was done, of which the next takes as much at least. */
 export function passLesson(model: ModelRow, { wrote, filled }: { wrote: number; filled: boolean }): Pick<ModelRow, "pass_tokens"> {
   if (filled) return { pass_tokens: { avg: wrote, n: 1, last: wrote, least: true } };

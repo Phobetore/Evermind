@@ -104,7 +104,7 @@ export function wroteLately(
 export const thoughtFirst = (raw: string) => pyLstrip(raw).startsWith("<think>");
 
 /** What an update of the memory taught, of the model served and of the one `asked`, as `learnReasons` does: how much it
- *  `wrote`, whether that `filled` its room, and the `room` the next needs, if more. */
+ *  `wrote`, its thinking in, whether that `filled` its room, and the `room` the next needs, if more. */
 export function learnPass(served: string | null, asked: string, took: { wrote: number | null; filled: boolean; room: number | null }): void {
   const { wrote, filled, room } = took;
   for (const name of new Set([served || asked, asked])) {
