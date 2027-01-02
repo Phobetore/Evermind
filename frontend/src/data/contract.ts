@@ -258,8 +258,9 @@ export interface DataSource {
     ): () => void;
   };
 
-  /** Told when a call of the storage has gone unanswered for three seconds, and when none does any more: one sign for
-   *  whatever was written that shows nothing of itself meanwhile. Gives back what stops the telling. Absent where a
+  /** Told when what the person did is not done after three seconds, however many calls of the storage it takes, or when one
+   *  call has gone unanswered that long; and when nothing is waited for any more: one sign for whatever was written that
+   *  shows nothing of itself meanwhile. Gives back what stops the telling. Absent where a
    *  call is answered in a few milliseconds. */
   onSlow?(hear: (slow: boolean) => void): () => void;
 
