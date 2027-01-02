@@ -726,6 +726,8 @@ export class Books {
     if (!owing.length) {
       if (call.ends.some((end) => owesNone(end.by) && covered(end))) return "left to a clear";
       const { by, host, landed, ends } = call;
+      // The one that sent it after all, once another had been told that it never was, is the only one to know of it.
+      if (nowhere && by.slow) return "too slow a link";
       return host !== "had" && by.dead && landed !== null && ends.every((end) => end.by !== by && end.how.begun === true && end.over < landed)
         ? "its page woke once it was known never to be had, and closed" : null;
     }
