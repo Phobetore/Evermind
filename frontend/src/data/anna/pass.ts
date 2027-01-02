@@ -192,6 +192,10 @@ function afterMiss(memory: StoredMemory, body: Failed | null): StoredMemory {
   return told ? { ...now, failed: slotsAfter(now.failed, "pass", told) } : now;
 }
 
+/** The memory once a pass or a Remember succeeded: why one had failed is told no more, and none waits. */
+const succeeded = (memory: StoredMemory, op: Operation): StoredMemory =>
+  withMisses({ ...memory, failed: slotsAfter(memory.failed, op, null), left: 0 }, 0);
+
 /** A lease as it stands once what came of its call is counted. */
 function settledLease(lease: Lease | null): Lease | null {
   if (!lease?.asked) return lease;
@@ -623,8 +627,15 @@ async function remember(id: string, op: "pass" | "extract", holdBack: number, sa
     const to = extractionOf(inputs, read, window) && await askedOf(inputs.messages);
     const built = to && extractionWithin(inputs, read, window, way, to);
     if (to === null || built === null) {
-      await lift(held);
-      return { facts_added: [], facts_corrected: [], summary: read.summary, memories: factsOf(id, read) };
+      const none = { facts_added: [], facts_corrected: [], summary: read.summary, memories: factsOf(id, read) };
+      if (op === "pass" || !(isPaused(read) || read.failed?.pass)) {
+        await lift(held);
+        return none;
+      }
+      // Asked for by the person, to start again what had stopped or failed: nothing is left of that to wait for.
+      const { changed } = await changeMemory(id, async (now) => (mine(now, held) ? { memory: succeeded({ ...now, running: null }, op) } : undefined));
+      if (!changed) throw busy();
+      return { ...none, ...(isPaused(read) ? { restarted: true as const } : {}) };
     }
     const { existing } = built;
     const top = built.turns[built.turns.length - 1].position;
@@ -671,7 +682,7 @@ async function remember(id: string, op: "pass" | "extract", holdBack: number, sa
         ({ memory, texts } = remembered(memory, top, summary === now.summary ? null : summary));
       }
       return {
-        memory: withMisses({ ...memory, running: null, failed: slotsAfter(now.failed, op, null), left: 0, edits_seen: Math.max(now.edits_seen, seen) }, 0),
+        memory: { ...succeeded({ ...memory, running: null }, op), edits_seen: Math.max(now.edits_seen, seen) },
         texts,
       };
     });

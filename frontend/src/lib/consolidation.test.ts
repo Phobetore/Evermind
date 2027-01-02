@@ -34,6 +34,13 @@ describe("what a consolidation says it did", () => {
 });
 
 describe("what an extraction says it did", () => {
+  test("that the automatic memory goes on again, when the press had nothing else to do", () => {
+    const none = { facts_added: [], summary: "So far.", memories: [] };
+    expect(describeExtraction({ ...none, restarted: true }, t, "So far.")).toContain("anna.memory.restarted");
+    expect(describeExtraction(none, t, "So far.")).toContain("chat.panel.facts.noneNew");
+    expect(typeof lookup("anna.memory.restarted")).toBe("string");
+  });
+
   test("how many facts it added", () => {
     expect(
       describeExtraction({ facts_added: [fact, fact], summary: "Then.", memories: [] }, t, ""),

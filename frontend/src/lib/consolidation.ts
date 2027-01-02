@@ -21,6 +21,8 @@ export function describeExtraction(
   if (corrected > 0) return t("chat.panel.facts.correctedCount", { count: corrected });
   if (added > 0) return t("chat.panel.facts.addedCount", { count: added });
   if (result.summary && result.summary !== summaryBefore) return t("chat.panel.facts.summaryOnly");
+  // The press was for it to go on, and there was nothing to pay for.
+  if (result.restarted) return t("anna.memory.restarted");
   return t("chat.panel.facts.noneNew");
 }
 

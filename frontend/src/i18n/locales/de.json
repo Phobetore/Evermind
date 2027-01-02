@@ -11,6 +11,7 @@
       "running": "Das Gedächtnis wird aktualisiert: etwa {amount}…",
       "done": "Gedächtnis aktualisiert: {amount}",
       "paused": "Das automatische Gedächtnis hat nach drei Fehlschlägen in Folge angehalten, um Ihre Energy nicht umsonst zu verbrauchen. Drücken Sie auf „Noch einmal versuchen“, um es wieder zu starten.",
+      "restarted": "Das automatische Gedächtnis läuft wieder. Es gab nichts Neues zu lesen.",
       "heavy": "Diese Aktualisierung des Gedächtnisses würde mehr als 20\u00a0Energy brauchen: Sie wartet auf Ihre Zustimmung. Drücken Sie auf „Noch einmal versuchen“, um sie zu starten."
     },
     "heavy": {
