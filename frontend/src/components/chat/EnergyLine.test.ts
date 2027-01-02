@@ -33,9 +33,13 @@ test("the reply that sets an update of the memory off is said with it, in one am
   expect(said({ ahead: withMemory })).toBe(`Estimated cost: reply and memory 0.31 · quill 0.14${NBSP}Energy`);
 });
 
-test("a long message typed for the reply is counted as it is typed, and a short one moves nothing", () => {
-  expect(said({ text: "Hello there." })).toBe(said({}));
-  expect(said({ text: "word ".repeat(1_000) })).toMatch(/reply 0\.2\d · quill 0\.14/);
+test("a long message typed for the reply is counted as it is typed, for the pen too, which is sent it; a short one moves no reply", () => {
+  const figures = (text: string) => said({ text })!.match(/reply ([\d.]+) · quill ([\d.]+)/)!.slice(1).map(Number);
+  const [reply, pen] = figures("");
+  expect(figures("Hello there.")[0]).toBe(reply);
+  const long = figures("word ".repeat(1_000));
+  expect(long[0]).toBeGreaterThan(reply + 0.05);
+  expect(long[1]).toBeGreaterThan(pen + 0.05);
 });
 
 test("an update of the memory is said as it runs and once it is done, and what the next action takes stays", () => {

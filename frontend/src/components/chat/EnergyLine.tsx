@@ -1,5 +1,5 @@
 import { useI18n } from "@/i18n/I18nProvider";
-import { energyNumber, energyText, replyWith } from "@/lib/energy";
+import { energyNumber, energyText, penWith, replyWith } from "@/lib/energy";
 import { energyLeft, replyInAll, updateSaid, type MemoryUpdate } from "@/lib/energySaid";
 import { COUNTED_FROM_MS } from "@/lib/useTurn";
 import type { EnergyAhead } from "@/types";
@@ -56,7 +56,7 @@ export function EnergyLine({ ahead, text, update, penSince, left }: {
       <p data-energy-line className={clsx(SMALL, "text-mist")}>
         {ahead
           ? t(ahead.memory ? "anna.cost.aheadMemory" : "anna.cost.ahead", {
-              reply: energyNumber(replyInAll(ahead, text).likely, locale), pen: energyNumber(ahead.pen.likely, locale),
+              reply: energyNumber(replyInAll(ahead, text).likely, locale), pen: energyNumber(penWith(ahead, text).likely, locale),
             })
           : t("anna.cost.counting")}
       </p>

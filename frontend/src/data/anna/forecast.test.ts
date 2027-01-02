@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { estimateTokens } from "@/engine/tokens";
-import { replyWith } from "@/lib/energy";
+import { penWith, replyWith } from "@/lib/energy";
 import type { EnergyAhead, Outlook } from "@/types";
 import type { Catalog } from "./host";
 import { FakeHost, FakeStore, type Call } from "./fake/store";
@@ -856,6 +856,49 @@ describe("the thinking of a model known to reason", () => {
     for (const what of ["memory", "remember"] as const) expect(thinks[what].likely - plain[what].likely, what).toBeCloseTo(taken(0, 900), 6);
     // Its replies and the pen's words are the other's, of which nothing says that it thinks.
     expect(thinks.pen).toEqual(plain.pen);
+  });
+});
+
+describe("the pen after what is typed", () => {
+  test.each([1, 9, 24])("is foreseen with it, which goes with its prompt: after %i exchanges", async (turns) => {
+    const s = await scene();
+    await s.talk(turns);
+    await s.reply();
+    const ahead = await s.ahead();
+    expect(penWith(ahead, "")).toEqual(ahead.pen);
+    expect(penWith(ahead, "  \n ")).toEqual(ahead.pen);
+    s.store.model.answer("stream", (ask) => counting("Where else?", readBy(ask), 300));
+    for (const chars of [20, 250, 1_000, 4_000, 12_000]) {
+      // Apart from one another, for none to be read again by the next.
+      await vi.advanceTimersByTimeAsync(7 * MINUTE);
+      const typed = prose(4_000).slice(0, chars);
+      const said = penWith(ahead, typed);
+      await settled(s.data.turns.impersonate(s.id, typed));
+      const took = s.store.model.streams.at(-1)!.took!;
+      // The words it goes with are some forty tokens, which a few per cent would hide.
+      expect(said.likely / took, `${chars} characters`).toBeGreaterThan(0.985);
+      expect(said.likely / took, `${chars} characters`).toBeLessThan(1.05);
+      expect(said.most, `${chars} characters`).toBeGreaterThan(said.likely);
+    }
+  });
+
+  test("loses what was spared of the story, which comes after it", async () => {
+    const s = await scene({ card: { description: `A baker. ${prose(300)}` } });
+    await s.talk(12, () => prose(80));
+    await s.reply();
+    s.store.model.answer("stream", (ask) => counting("Where else?", readBy(ask), 300));
+    await settled(s.data.turns.impersonate(s.id));
+    const ahead = await s.ahead();
+    const took = async (draft: string) => {
+      await settled(s.data.turns.impersonate(s.id, draft));
+      return s.store.model.streams.at(-1)!.took!;
+    };
+    for (const typed of ["", "I take the lamp, and"]) {
+      const said = penWith(ahead, typed).likely;
+      const its = await took(typed);
+      expect(said / its, typed).toBeGreaterThan(0.9);
+      expect(said / its, typed).toBeLessThan(1.1);
+    }
   });
 });
 

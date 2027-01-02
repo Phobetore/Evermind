@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { translatorFor } from "@/i18n/variant";
 import type { EnergyAhead, LoreEntry } from "@/types";
-import { energyNumber, energyText, replyWith, TYPED } from "./energy";
+import { energyNumber, energyText, penWith, replyWith, TYPED } from "./energy";
 
 // What an action will take is said before it is asked for: never less than what it is foreseen to take.
 describe("an amount of Energy said ahead", () => {
@@ -110,5 +110,21 @@ describe("a reply with what is typed for it", () => {
     for (let i = line.length; i > 0; i--) replyWith(with1, line.slice(0, i));
     expect(reads()).toBe(first);
     expect(first).toBeLessThan(12);
+  });
+});
+
+describe("the pen with what is typed", () => {
+  const ahead = { pen: { likely: 0.1, most: 0.15 }, typing: { price: 0.0001, ratio: 2, room: 1_000, story: 3_000, pen: { begun: 44, again: 0.05 } } };
+
+  it("takes each word of it, as the host counts them, in the instruction it goes with, and reads the story that follows anew", () => {
+    const { likely, most } = penWith(ahead, "I take the lamp, and");
+    expect(likely).toBeCloseTo(0.1 + (6 + 44) * 2 * 0.0001 + 0.05, 9);
+    expect(most).toBeCloseTo(0.15 + (6 + 44) * 2 * 0.0001, 9);
+    // As much as the whole of it, however little room a reply would have.
+    expect(penWith({ ...ahead, typing: { ...ahead.typing, room: 0 } }, "x".repeat(3_500)).likely).toBeCloseTo(0.1 + (1_001 + 44) * 2 * 0.0001 + 0.05, 9);
+  });
+
+  it("takes nothing more for blanks, which are not sent", () => {
+    for (const text of ["", "  ", " \n\t "]) expect(penWith(ahead, text)).toBe(ahead.pen);
   });
 });

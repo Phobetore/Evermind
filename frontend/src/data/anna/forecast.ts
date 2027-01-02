@@ -14,7 +14,7 @@ import { askedNow, forecastPrice, limitsNow, priceNow, quotaOf, type Price } fro
 import { energyOf, energyOfPrompt, FORECAST_WRITES, priceWith, spared, type Foreseen } from "./foreseen";
 import { ratioIn, readLearned, wroteLately } from "./hostModel";
 import { marginFor, measuredReplies, ratioOf, thinkingTaken, type ModelRow } from "./learning";
-import { hostReply, promptOf, type Limits } from "./model";
+import { hostReply, promptOf, promptTokens, type Limits } from "./model";
 import * as pass from "./pass";
 import { learnedFor, names, penAsk, readInputs, sessionPrompt, STORY_HEADING, turnPrompt, wayOffered, type TurnInputs } from "./prompt";
 import { readAgain, sameUpTo, type Prompt } from "./rereads";
@@ -149,6 +149,14 @@ const typingAhead = ({ used_tokens, budget, parts }: Counted, { price, ratio }: 
   price: price.price_in / 1_000_000, ratio, room: Math.max(0, budget - used_tokens), story: parts.history, ...(again ? { again } : {}), ...(lore ? { lore } : {}),
 });
 
+/** What the pen's prompt (`pen`) becomes of a message begun in the box: one of a single letter says where it goes, and the
+ *  words it goes with. */
+function begunAhead(inputs: TurnInputs, { learned, limits, served, ratio, price }: Known, { payload }: ReturnType<typeof penAsk>): NonNullable<EnergyAhead["typing"]["pen"]> {
+  const begun = penAsk(inputs, learned, limits, "x").payload;
+  const sparedUpTo = (upTo?: number) => spared(readAgain(served, payload, ratio, { upTo }).tokens, price);
+  return { begun: promptTokens(begun) - promptTokens(payload) - 1, again: sparedUpTo() - sparedUpTo(sameUpTo(payload, begun)) };
+}
+
 /** A message that is not in the story, `after` its last one by that much. */
 const added = ({ id, last_position }: TurnInputs["story"], role: "user" | "assistant", after: number, content: string): Message =>
   ({ id: "", conversation_id: id, role, content, variants: [content], active_index: 0, position: last_position + after, meta: {}, created_at: "" });
@@ -195,7 +203,7 @@ function ahead(id: string, inputs: TurnInputs, entry: Outlook["current"], known:
   const said: EnergyAhead = {
     reply: say(replyAhead(entry, coming, known, spares)),
     ...(over && redone ? { redo: say(replyAhead(entry, redone, known, againOf(over, redone, known))) } : {}),
-    typing: typingAhead(coming.counted, known, spares, loreAhead(inputs, entry, known, typed)),
+    typing: { ...typingAhead(coming.counted, known, spares, loreAhead(inputs, entry, known, typed)), pen: begunAhead(inputs, known, pen) },
     // One that heavy waits for the person: no reply sets it off.
     memory: setOff !== null && setOff.likely > HEAVY ? null : setOff,
     pen: say(energyOfPrompt(pen.payload, { writes: FORECAST_WRITES.pen, most: pen.room, price, ratio, reasoning: learned, model: known.served })),

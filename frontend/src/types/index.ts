@@ -359,7 +359,12 @@ export interface EnergyAhead {
    *  which entries of the lorebook it would call; absent for a card with none. `again`: what is spared in `reply` by the
    *  model reading again what it has just read, and no longer is once an entry comes into the prompt before it (`lore`), or
    *  once older words leave it (`older`); absent when nothing is. */
-  typing: { price: number; ratio: number; room: number; story: number; again?: { lore: number; older: number }; lore?: LoreAhead };
+  typing: {
+    price: number; ratio: number; room: number; story: number; again?: { lore: number; older: number }; lore?: LoreAhead;
+    /** The same of the pen, which is sent what is typed in the words of an instruction (`begun`, in the engine's tokens), before
+     *  the turns of the story: what was spared of those in `pen` no longer is (`again`). */
+    pen?: { begun: number; again: number };
+  };
   /** The update of the memory that this reply will set off; null when it sets none off. */
   memory: Energy | null;
   pen: Energy;

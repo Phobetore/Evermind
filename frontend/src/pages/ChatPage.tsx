@@ -30,7 +30,7 @@ import { backdropOf, plateAlpha, useDisplay } from "@/lib/display";
 import { beginSending, type MessageMode } from "@/lib/drafts";
 import { factsSent } from "@/lib/consolidation";
 import { closedWindowSpeaksOf, closeOpenAction, cutAtCeilingOf, describeCut, thoughtUnderCeilingOf, unansweredMarks, whyUnanswered } from "@/lib/cutShort";
-import { energyText } from "@/lib/energy";
+import { energyText, penWith } from "@/lib/energy";
 import { redoInAll, replyInAll, updateSaid, type MemoryUpdate } from "@/lib/energySaid";
 import { describeError, describeFailure, isUnanswered } from "@/lib/errors";
 import { memoryFailed } from "@/lib/memoryMark";
@@ -1569,7 +1569,7 @@ function ChatView({ id }: { id: string }) {
           stopping={stopping}
           busy={busy && !lost}
           waits={counting || preparing !== null}
-          agree={data.energy && ((to, typed) => agreed(energy && (to === "pen" ? energy.pen : replyInAll(energy, typed))))}
+          agree={data.energy && ((to, typed) => agreed(energy && (to === "pen" ? penWith : replyInAll)(energy, typed)))}
           characterName={character.name}
           stopRef={stopButton}
           say={toast}
