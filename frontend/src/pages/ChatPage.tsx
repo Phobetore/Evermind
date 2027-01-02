@@ -950,6 +950,9 @@ function ChatView({ id }: { id: string }) {
 
   const spentOut = data.energy !== undefined && failure?.kind === "model_no_credit";
   useReadAfterRefusal(spentOut, readLeft);
+  // Its model thought through the most room it can ever be given: asked for again, it would take as much and end the same.
+  // Not in a story brought home to an edition with AIs of its own, where another may answer.
+  const neverEnds = data.energy !== undefined && failure?.kind === "model_thinks_too_long";
 
   /** The reply that failed, asked for again: a message that did not go is sent again with Send. */
   function retry() {
@@ -1494,14 +1497,15 @@ function ChatView({ id }: { id: string }) {
                       {t("chat.unreplied.letEvermindRetry")}
                     </button>
                   )}
-                  {/* What can be done until the person has more. Not where nothing is lighter. */}
-                  {spentOut && !lost && !refused && !(conversation.play_style === "light" && !adjusted) && (
+                  {/* What can be done until the person has more, or for a model that thinks for too long. Not where
+                      nothing is lighter. */}
+                  {(spentOut || neverEnds) && !lost && !refused && !(conversation.play_style === "light" && !adjusted) && (
                     <button className="btn btn-ghost max-w-full shrink-0 whitespace-normal !px-[min(1.1rem,17.6px)] !py-1.5 text-xs" onClick={openWaySheet}>
                       {t("anna.lighter")}
                     </button>
                   )}
                   {/* Under a ceiling typed by hand that still holds, Retry would fail the same way. */}
-                  {!busy && !lost && !refused && !liftable && (
+                  {!busy && !lost && !refused && !liftable && !neverEnds && (
                     <button className="btn btn-ghost max-w-full shrink-0 whitespace-normal !px-[min(1.1rem,17.6px)] !py-1.5 text-xs" disabled={lifting || counting} onClick={retry}>
                       {t(tooLong ? "chat.truncated.button" : "chat.errors.retryButton")}
                     </button>

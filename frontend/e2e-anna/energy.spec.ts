@@ -327,11 +327,27 @@ test.describe("the automatic memory", () => {
   });
 });
 
-/** A message of the person's whose reply the host refused for want of Energy, at the end of this story. */
-const unanswered = (page: Page, id: string) => seed(page, async ({ story }, id) => {
-  const message = { id: crypto.randomUUID().replace(/-/g, ""), role: "user", variants: ["And now?"], active_index: 0, meta: { unanswered: { kind: "model_no_credit", message: "" } }, created_at: new Date().toISOString().slice(0, 19) + "+00:00" };
+/** A message of the person's left without its reply for this, at the end of this story: unless told, one the host refused
+ *  for want of Energy. */
+const unanswered = (page: Page, id: string, kind = "model_no_credit") => seed(page, async ({ story }, { id, kind }) => {
+  const message = { id: crypto.randomUUID().replace(/-/g, ""), role: "user", variants: ["And now?"], active_index: 0, meta: { unanswered: { kind, message: "" } }, created_at: new Date().toISOString().slice(0, 19) + "+00:00" };
   await story.append(id, message as never, message.id);
-}, id);
+}, { id, kind });
+
+test("a reply whose model thought through all the room there is offers a lighter way in place of Retry, which would end the same", async ({ page }) => {
+  const convo = await conversationWith(page, ["Is there bread?"]);
+  await unanswered(page, convo.id, "model_thinks_too_long");
+  await open(page, `/chat/${convo.id}`);
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "A lighter way to play" }).click();
+  const sheet = page.getByRole("dialog", { name: "Way to play" });
+  await sheet.getByRole("list").getByRole("button", { name: /^Light/ }).click();
+  // Nothing is lighter: nothing is offered.
+  await expect(page.locator("[data-way-chip]")).toHaveText("Light");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.locator(".chat-banner").getByRole("button")).toHaveCount(0);
+});
 
 test.describe("what is left of the person's Energy", () => {
   const note = (page: Page) => page.locator("[data-energy-note]");
