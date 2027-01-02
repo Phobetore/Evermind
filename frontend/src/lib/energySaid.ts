@@ -13,10 +13,12 @@ export function replyInAll(ahead: EnergyAhead, text = ""): Energy {
 
 /** An automatic update of the memory, as the page says it: about what it is to take, then, once it is over, what it took,
  *  whether it wrote anything (`done`) or not (`unkept`): thrown away or unreadable, it was paid for all the same. */
-export type MemoryUpdate = { amount: number; state: "running" | "done" | "unkept" };
+export type MemoryUpdate = { amount: number; state: keyof typeof UPDATE_SAID };
+
+const UPDATE_SAID = { running: "anna.memory.running", done: "anna.memory.done", unkept: "anna.memory.unkept" } as const;
 
 export const updateSaid = ({ amount, state }: MemoryUpdate, locale: string, t: T): string =>
-  t(`anna.memory.${state}`, { amount: energyText(amount, locale, t) });
+  t(UPDATE_SAID[state], { amount: energyText(amount, locale, t) });
 
 /** What is left of it, with the name of its unit: always down, as what an action takes is always up (`energyNumber`), so
  *  that it is never said to be as much as an action that it does not cover. No cents from 10 up. */
