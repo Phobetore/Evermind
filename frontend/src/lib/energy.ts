@@ -98,11 +98,16 @@ function roundedUp(value: number): number {
   return Math.ceil(Number((least * scale).toPrecision(12))) / scale;
 }
 
+const written = (value: number) => (value > 0 ? figuresOf100(roundedUp(value)) : { rounded: 0, decimals: 0 });
+
+/** Whether the first is said to be more than the second: two amounts written alike are the same to who reads them. */
+export const saysMore = (value: number, than: number): boolean => written(value).rounded > written(than).rounded;
+
 const formats = new Map<string, Intl.NumberFormat>();
 
 /** What an action will take, as a number alone. */
 export function energyNumber(value: number, locale: string): string {
-  const { rounded, decimals } = value > 0 ? figuresOf100(roundedUp(value)) : { rounded: 0, decimals: 0 };
+  const { rounded, decimals } = written(value);
   const key = `${locale}\u0000${decimals}`;
   let format = formats.get(key);
   if (!format) formats.set(key, (format = new Intl.NumberFormat(locale, { minimumFractionDigits: decimals, maximumFractionDigits: decimals })));

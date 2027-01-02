@@ -39,7 +39,7 @@ import { TITLE_MAX } from "@/lib/oneLineText";
 import { personaPlayed } from "@/lib/persona";
 import { holdSizes, wantSizes } from "@/lib/portraitSizes";
 import { useCounting } from "@/lib/useCounting";
-import { useEnergyAsk } from "@/lib/useEnergyAsk";
+import { agreedAsItLeaves, useEnergyAsk, type Takes } from "@/lib/useEnergyAsk";
 import { useEnergyLeft, useReadAfterRefusal } from "@/lib/useEnergyLeft";
 import { useHolding } from "@/lib/useHolding";
 import { useTurn, waitingLine, type Ended, type LiveText } from "@/lib/useTurn";
@@ -941,27 +941,24 @@ function ChatView({ id }: { id: string }) {
     return () => watch.disconnect();
   }, [storyNode, sentenceNode]);
 
-  /** Whether the person agrees to what an action takes of their Energy, by what it takes as it is pressed: what it reads may
-   *  have changed since it was last worked out, which is then waited for (`waits`), and said. Yes at once in an edition that
-   *  says nothing of it. */
+  /** Whether the person agrees to what an action takes of their Energy, by what it takes as it leaves: what it reads may have
+   *  changed since it was last worked out, before it is pressed or as the question is read, which is then waited for
+   *  (`waits`), and said. Yes at once in an edition that says nothing of it. */
   const allowed = useCallback(async (takes: (now: EnergyAhead) => Energy | null, waits: (waiting: boolean) => void = () => {}) => {
     if (!data.energy) return true;
-    // A phone that slept may not have told yet that what it says is so no more: that is looked at now.
-    holds();
-    if (!figures.known()) {
-      setOutdated(true);
-      waits(true);
-    }
-    let now = await figures.now();
-    waits(false);
-    for (;;) {
-      // Nothing is asked of who has gone to another page meanwhile.
-      if (gone.current || !(await agreed(now ? takes(now) : "unknown"))) return false;
-      // The question may have been read for longer than that was so: they are asked again about more than they agreed to.
-      const then = now && (await figures.now());
-      if (now === then || (now && then && (takes(then)?.likely ?? 0) <= (takes(now)?.likely ?? 0))) return !gone.current;
-      now = then;
-    }
+    const known = async (): Promise<Takes> => {
+      // A phone that slept may not have told yet that what it says is so no more: that is looked at now.
+      holds();
+      if (!figures.known()) {
+        setOutdated(true);
+        waits(true);
+      }
+      const now = await figures.now();
+      waits(false);
+      return now ? takes(now) : "unknown";
+    };
+    // Nothing is asked of who has gone to another page meanwhile, nor by it.
+    return (await agreedAsItLeaves(known, async (its) => !gone.current && agreed(its))) && !gone.current;
   }, [agreed, figures, holds]);
 
   /** A reply asked for with no message of the person's: written again, or gone on with. In an edition that says what it

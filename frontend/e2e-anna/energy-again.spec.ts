@@ -24,6 +24,18 @@ const wakes = (page: Page) => page.evaluate((ms) => {
   Date.now = () => now() + ms;
 }, 12 * MINUTE);
 type Held = { letGo: () => void };
+/** Holds what works out what an action takes, until it is let go. */
+const held = async (page: Page): Promise<() => Promise<void>> => {
+  await page.evaluate(() => {
+    const { host } = window.evermindFake!;
+    const gate = new Promise<void>((resolve) => ((window as unknown as Held).letGo = () => {
+      host.beforeCall = null;
+      resolve();
+    }));
+    host.beforeCall = (call, key) => (call === "list" && key.startsWith("hm/") ? gate : undefined);
+  });
+  return () => page.evaluate(() => (window as unknown as Held).letGo());
+};
 
 /** A conversation whose card is long enough for its beginning to be read again, one reply after it was opened: what a reply was
  *  said to take before, and after. `prices`: of a model that takes more, whose first reply is asked about. */
@@ -68,14 +80,7 @@ test("a reply takes less just after another, and as much as ever once the minute
 test("a press made on a figure that is no longer so, as a phone that slept wakes, waits for what it takes now, which is said first", async ({ page }) => {
   const { after } = await replied(page);
   await page.locator("textarea").first().fill("And then?");
-  await page.evaluate(() => {
-    const { host } = window.evermindFake!;
-    const gate = new Promise<void>((resolve) => ((window as unknown as Held).letGo = () => {
-      host.beforeCall = null;
-      resolve();
-    }));
-    host.beforeCall = (call, key) => (call === "list" && key.startsWith("hm/") ? gate : undefined);
-  });
+  await held(page);
   await wakes(page);
   await sendButton(page).click();
   await expect(line(page)).toHaveText(t("anna.cost.counting"));
@@ -125,6 +130,24 @@ test("a question answered once it would take more than it said is asked again, w
   expect(await runs(page)).toBe(1);
   await answer(page, true);
   await expect.poll(() => runs(page)).toBe(2);
+});
+
+test("the last reply written again is asked about by what it takes, and not by what a new one would", async ({ page }) => {
+  await listing(page, { read: 10_000, written: 100 });
+  const convo = await conversationWith(page, ["Where is the key?", "Under the mat."], { description: `A baker. ${"She keeps the oven lit through the night. ".repeat(200)}` });
+  const long = Array.from({ length: 900 }, (_, n) => `Door ${n} gives way.`).join(" ");
+  await scriptModel(page, "run", [{ pieces: [long], usage: { prompt: 3_060, completion: 4_500 }, credits: "priced" }, { pieces: ["It holds."] }]);
+  await open(page, `/chat/${convo.id}`);
+  await expect(line(page)).toContainText(/reply \d/);
+  await page.locator("textarea").first().fill("And the door?");
+  await sendButton(page).click();
+  await answer(page, true);
+  await expect(page.locator("[data-message-id]")).toHaveCount(5);
+  // A new one reads the long reply it follows.
+  await expect.poll(() => figure(page)).toBeGreaterThan(40);
+  await page.locator("[data-message-id]").last().getByTitle(/^Regenerate/).click();
+  await expect.poll(() => runs(page)).toBe(2);
+  expect(await page.getByRole("alertdialog").count()).toBe(0);
 });
 
 test("the last reply written again says less than a new one, as its model has just read the whole of it", async ({ page }) => {
