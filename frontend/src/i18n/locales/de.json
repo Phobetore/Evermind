@@ -10,6 +10,7 @@
     "memory": {
       "running": "Das Gedächtnis wird aktualisiert: etwa {amount}…",
       "done": "Gedächtnis aktualisiert: {amount}",
+      "unkept": "Aktualisierung des Gedächtnisses ohne Ergebnis: {amount} verbraucht.",
       "paused": "Das automatische Gedächtnis hat nach drei Fehlschlägen in Folge angehalten, um Ihre Energy nicht umsonst zu verbrauchen. Drücken Sie auf „Noch einmal versuchen“, um es wieder zu starten.",
       "heavy": "Diese Aktualisierung des Gedächtnisses würde mehr als 20\u00a0Energy brauchen: Sie wartet auf Ihre Zustimmung. Drücken Sie auf „Noch einmal versuchen“, um sie zu starten."
     },

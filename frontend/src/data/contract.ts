@@ -246,10 +246,15 @@ export interface DataSource {
     update(): Promise<Energy>;
     /** What is left, as the host last said it; null when it does not. `fresh`: asked again past a minute. */
     left(options?: { fresh?: boolean }): Promise<number | null>;
-    /** Told of each automatic update of a memory this page makes, as it leaves and once it is over: `took`, what the host
-     *  said it took, null when it did not say of all of it. Gives back what stops the telling. */
+    /** Told of each automatic update of a memory this page makes, as it leaves, with what it is foreseen to take, and once it
+     *  is over: `took`, what the host said it took, null when it did not say of all of it; `kept`, whether anything of it
+     *  was written and still stands. One that leaves why it stopped in the conversation (`memory_error`) is told of as over
+     *  whether or not it was told of as it left: so is one too dear to leave by itself, and the last that a closed page may
+     *  lose. Gives back what stops the telling. */
     onUpdate(
-      hear: (said: { conversation_id: string; energy: Energy } & ({ over: false } | { over: true; took: number | null })) => void,
+      hear: (said: { conversation_id: string } & (
+        { over: false; energy: Energy } | { over: true; took: number | null; kept: boolean }
+      )) => void,
     ): () => void;
   };
 

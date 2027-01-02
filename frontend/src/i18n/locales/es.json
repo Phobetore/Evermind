@@ -10,6 +10,7 @@
     "memory": {
       "running": "Actualizando la memoria: unos {amount}…",
       "done": "Memoria actualizada: {amount}",
+      "unkept": "Actualización de la memoria sin resultado: ha usado {amount}.",
       "paused": "La memoria automática se ha detenido tras tres fallos seguidos, para no gastar su Energy en vano. Pulse Reintentar para reanudarla.",
       "heavy": "Esta actualización de la memoria usaría más de 20\u00a0Energy: espera su conformidad. Pulse Reintentar para iniciarla."
     },

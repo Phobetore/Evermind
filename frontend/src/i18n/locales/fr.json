@@ -10,6 +10,7 @@
     "memory": {
       "running": "Mise à jour de la mémoire\u00a0: environ {amount}…",
       "done": "Mémoire mise à jour\u00a0: {amount}",
+      "unkept": "La mise à jour de la mémoire n'a rien donné, mais a pris {amount}.",
       "paused": "La mémoire automatique s'est arrêtée après trois échecs de suite, pour ne pas dépenser votre Energy pour rien. Appuyez sur Réessayer pour la relancer.",
       "heavy": "Cette mise à jour de la mémoire demande plus de 20\u00a0Energy\u00a0: elle attend votre accord. Appuyez sur Réessayer pour la lancer."
     },

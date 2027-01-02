@@ -264,24 +264,61 @@ test.describe("the automatic memory", () => {
     expect(await note(page).count()).toBe(0);
   });
 
-  test("an update that failed is never said to be done, and the header says so at once", async ({ page }) => {
-    await eighth(page, { pieces: ["Not what was asked for."], firstAfter: 1_500, credits: 0.1 });
+  /** Every note said from now on, each once. */
+  const notes = (page: Page) => page.evaluateHandle(() => {
+    const seen: string[] = [];
+    new MutationObserver(() => {
+      const now = document.querySelector("[data-energy-note]")?.textContent;
+      if (now && now !== seen.at(-1)) seen.push(now);
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    return seen;
+  });
+  const closePanel = async (page: Page) => {
     const closer = page.getByRole("button", { name: "Close panel" });
     if (await closer.isVisible()) await closer.click();
+  };
+
+  test("an update that failed is never said to be done but is told with what it took, and the header says so at once", async ({ page }) => {
+    await eighth(page, { pieces: ["Not what was asked for."], firstAfter: 1_500, credits: 0.1 });
+    await closePanel(page);
     await expect(line(page)).toContainText("reply and memory");
-    const notes = await page.evaluateHandle(() => {
-      const seen: string[] = [];
-      new MutationObserver(() => {
-        const now = document.querySelector("[data-energy-note]")?.textContent;
-        if (now && now !== seen.at(-1)) seen.push(now);
-      }).observe(document.body, { childList: true, subtree: true, characterData: true });
-      return seen;
-    });
+    const seen = await notes(page);
     await send(page, "Message 8.", 17);
     await expect(note(page)).toContainText("Updating the memory");
     await expect(mark(page)).toBeVisible({ timeout: 10_000 });
+    await expect(note(page)).toHaveText("The memory update came to nothing, but took 0.10\u00a0Energy.");
+    await expect(page.locator("main [role=status].sr-only")).toContainText("The memory update came to nothing");
+    await expect(note(page)).toHaveCount(0, { timeout: 8_000 });
+    expect((await seen.jsonValue()).filter((said) => !said.startsWith("Updating"))).toHaveLength(1);
+  });
+
+  test("an update thrown away for what the person changed meanwhile is told with what it took, and is no failure", async ({ page }) => {
+    const id = await eighth(page, { ...FACTS, firstAfter: 4_000 });
+    await closePanel(page);
+    await expect(line(page)).toContainText("reply and memory");
+    const seen = await notes(page);
+    await send(page, "Message 8.", 17);
+    await expect(note(page)).toContainText("Updating the memory");
+    const first = page.locator("[data-message-id]").nth(1);
+    await first.getByTitle("Edit").click();
+    await first.locator("textarea").fill("Said otherwise.");
+    await first.getByRole("button", { name: "Save" }).click();
+    await expect(first).toContainText("Said otherwise.");
+    await expect(note(page)).toHaveText("The memory update came to nothing, but took 0.18\u00a0Energy.", { timeout: 15_000 });
+    expect((await seen.jsonValue()).filter((said) => said.startsWith("Memory updated"))).toEqual([]);
+    expect((await stored<{ facts: unknown[] }>(page, `f/${id}`))!.facts).toEqual([]);
+    await expect(mark(page)).toHaveCount(0);
+  });
+
+  test("an update refused for want of Energy took nothing: no amount is told of it, and the header says so at once", async ({ page }) => {
+    await eighth(page, { pieces: [], firstAfter: 1_000, fail: { code: "quota_exceeded", after: -1 } });
+    await closePanel(page);
+    await expect(line(page)).toContainText("reply and memory");
+    const seen = await notes(page);
+    await send(page, "Message 8.", 17);
+    await expect(mark(page)).toBeVisible({ timeout: 10_000 });
     await expect(note(page)).toHaveCount(0);
-    expect((await notes.jsonValue()).filter((said) => !said.startsWith("Updating"))).toEqual([]);
+    expect((await seen.jsonValue()).filter((said) => !said.startsWith("Updating"))).toEqual([]);
   });
 
   test("the one that makes three failures in a row says that it stopped, and Try again starts it again", async ({ page }) => {
@@ -304,7 +341,7 @@ test.describe("the automatic memory", () => {
     await expect(panel).not.toContainText("The automatic memory stopped");
   });
 
-  test("an update foreseen over 20 Energy waits for the person, and leaves once they agree", async ({ page }) => {
+  test("an update foreseen over 20 Energy waits for the person, says so at once, and leaves once they agree", async ({ page }, info) => {
     await listing(page, DEAR);
     await eighth(page, FACTS);
     await expect(line(page)).toContainText("reply");
@@ -313,12 +350,14 @@ test.describe("the automatic memory", () => {
     await answer(page, true);
     await expect(reply(page)).toContainText("The eighth.");
     await expect(page.getByTitle("Stop generation")).toHaveCount(0);
-    await openPanel(page);
     const panel = page.locator("aside:has(textarea)");
-    await expect(async () => {
-      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-      await expect(panel).toContainText("This update of the memory would take more than 20\u00a0Energy: it waits for your agreement. Press Try again to run it.", { timeout: 1_000 });
-    }).toPass({ timeout: 10_000 });
+    // Nothing is come back to, and nothing else is asked for: the page is told. By the header's mark, or in the panel that
+    // stands beside the story.
+    if (info.project.name === "phone") {
+      await expect(mark(page)).toBeVisible();
+      await openPanel(page);
+    }
+    await expect(panel).toContainText("This update of the memory would take more than 20\u00a0Energy: it waits for your agreement. Press Try again to run it.");
     expect(await asked(page)).toBe(1);
     await panel.getByRole("button", { name: "Try again", exact: true }).click();
     await answer(page, true);

@@ -665,28 +665,22 @@ function ChatView({ id }: { id: string }) {
   }, [id, summaryTaker]);
 
   // An automatic update of the memory, which asks a model with nobody having pressed anything: an edition that says what
-  // is taken says it as it runs, then what it took. What it learnt, or why it failed, is read then, and with it what
-  // comes next takes: one that failed is never said to be done, and the header marks it at once.
+  // is taken says it as it runs, then what it took, whether or not anything came of it. What it learnt, or why it failed,
+  // is read then, for the header to mark it at once, and with it what comes next takes.
   const [update, setUpdate] = useState<MemoryUpdate | null>(null);
   useEffect(() => data.energy?.onUpdate((said) => {
     if (said.conversation_id !== id) return;
-    if (!said.over) return setUpdate({ amount: said.energy.likely, over: false });
-    const { took } = said;
-    const takeSummary = summaryTaker();
+    if (!said.over) return setUpdate({ amount: said.energy.likely, state: "running" });
+    const { took, kept } = said;
+    // Nothing to tell of one whose amount nobody knows, nor of one that took nothing and brought nothing.
+    setUpdate(took === null || (took === 0 && !kept) ? null : { amount: took, state: kept ? "done" : "unkept" });
     setCostUnsaid((n) => n + 1);
     setStoryCuts((n) => n + 1);
     promptChanged();
-    data.conversations.withoutMessages(id).then(
-      (read) => {
-        takeSummary(read);
-        const failed = !!read.memory_error && read.memory_error.operation !== "consolidate";
-        setUpdate(took === null || failed ? null : { amount: took, over: true });
-      },
-      () => setUpdate(null),
-    );
+    data.conversations.withoutMessages(id).then(summaryTaker(), () => {});
   }), [id, summaryTaker, promptChanged]);
   useEffect(() => {
-    if (!update?.over) return;
+    if (!update || update.state === "running") return;
     const said = setTimeout(() => setUpdate(null), UPDATE_SAID_MS);
     return () => clearTimeout(said);
   }, [update]);

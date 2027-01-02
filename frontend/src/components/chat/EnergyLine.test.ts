@@ -43,8 +43,20 @@ test("an update of the memory is said as it runs and once it is done, and what t
   expect(both({}).note).toBeNull();
   for (const ahead of [null, withMemory]) {
     const line = said({ ahead });
-    expect(both({ ahead, update: { amount: 0.175, over: false } })).toEqual({ note: `Updating the memory: about 0.18${NBSP}Energy…`, line, blood: false });
-    expect(both({ ahead, update: { amount: 0.2, over: true } })).toEqual({ note: `Memory updated: 0.20${NBSP}Energy`, line, blood: false });
+    expect(both({ ahead, update: { amount: 0.175, state: "running" } })).toEqual({ note: `Updating the memory: about 0.18${NBSP}Energy…`, line, blood: false });
+    expect(both({ ahead, update: { amount: 0.2, state: "done" } })).toEqual({ note: `Memory updated: 0.20${NBSP}Energy`, line, blood: false });
+  }
+});
+
+test("an update that was paid for and brought nothing says both, and never that the memory was updated", () => {
+  const said = {
+    en: `The memory update came to nothing, but took 0.25${NBSP}Energy.`,
+    fr: `La mise à jour de la mémoire n'a rien donné, mais a pris 0,25${NBSP}Energy.`,
+    de: `Aktualisierung des Gedächtnisses ohne Ergebnis: 0,25${NBSP}Energy verbraucht.`,
+    es: `Actualización de la memoria sin resultado: ha usado 0,25${NBSP}Energy.`,
+  };
+  for (const locale of ["en", "fr", "de", "es"] as const) {
+    expect(both({ update: { amount: 0.25, state: "unkept" } }, locale)).toMatchObject({ note: said[locale], blood: false });
   }
 });
 
@@ -59,7 +71,7 @@ test("a balance that does not cover the most a reply may take is said in red, wi
   expect(both({ left: 0.35, text: "word ".repeat(1_000) }).note).toContain("too little");
   expect(both({ left: 0.35, ahead: withMemory }).note).toBeNull();
   // An update under way, which is over in a moment, is said before it.
-  expect(both({ left: 0.1, update: { amount: 0.2, over: false } })).toMatchObject({ note: expect.stringContaining("Updating"), blood: false });
+  expect(both({ left: 0.1, update: { amount: 0.2, state: "running" } })).toMatchObject({ note: expect.stringContaining("Updating"), blood: false });
 });
 
 test("that most is said as a most, as the line under it says less: what a reply most often takes", () => {
@@ -69,7 +81,7 @@ test("that most is said as a most, as the line under it says less: what a reply 
 
 test("a pen that writes is said from the third second, before anything else, and what the next action takes stays", () => {
   expect(both({ penSince: Date.now() - 2_000 }).note).toBeNull();
-  expect(both({ penSince: Date.now() - 4_100, update: { amount: 0.2, over: false }, left: 0.1 })).toEqual({
+  expect(both({ penSince: Date.now() - 4_100, update: { amount: 0.2, state: "running" }, left: 0.1 })).toEqual({
     note: "The model is writing your line… 4 s", line: said({}), blood: false,
   });
 });
