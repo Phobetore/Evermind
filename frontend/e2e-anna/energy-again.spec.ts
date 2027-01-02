@@ -132,6 +132,31 @@ test("a question answered once it would take more than it said is asked again, w
   await expect.poll(() => runs(page)).toBe(2);
 });
 
+test("between a yes and what it takes by then, the message stays as it was sent, and what is typed is never lost", async ({ page }) => {
+  await replied(page, { read: 30_000, written: 1_000 });
+  const box = page.locator("textarea").first();
+  await box.fill("And then?");
+  await sendButton(page).click();
+  await expect(question(page)).toBeVisible();
+  await expect(box).not.toBeEditable();
+  const letGo = await held(page);
+  await page.clock.runFor(4 * MINUTE);
+  await expect(line(page)).toHaveText(t("anna.cost.counting"));
+  await page.waitForTimeout(600);
+  await question(page).getByRole("button").last().click();
+  await expect(question(page)).toHaveCount(0);
+  await expect(sendButton(page).locator(".animate-spin")).toBeVisible();
+  await expect(box).not.toBeEditable();
+  expect(await runs(page)).toBe(1);
+  await letGo();
+  await expect(question(page)).toBeVisible();
+  await answer(page, false);
+  await expect(box).toBeEditable();
+  await box.pressSequentially(" Tell me all of it.");
+  await expect(box).toHaveValue("And then? Tell me all of it.");
+  expect(await runs(page)).toBe(1);
+});
+
 test("the last reply written again is asked about by what it takes, and not by what a new one would", async ({ page }) => {
   await listing(page, { read: 10_000, written: 100 });
   const convo = await conversationWith(page, ["Where is the key?", "Under the mat."], { description: `A baker. ${"She keeps the oven lit through the night. ".repeat(200)}` });
