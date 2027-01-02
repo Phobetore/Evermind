@@ -1761,19 +1761,43 @@ describe("the line of a turn taken over, beside the root that lets the turn go",
     expect(await onceEach(store)).toEqual([]);
   });
 
-  test("is none for a call that never left its window, when the host says so only as the phone that asked wakes, long after it stopped waiting", async () => {
+  test.each([
+    ["a minute later, long after it stopped waiting", 67 * SECOND, false],
+    ["minutes later, its line on its way to be written by then", 9 * MINUTE, false],
+    ["minutes later, its first answer lost, and as it may close its session", 9 * MINUTE, true],
+  ] as const)("is none for a call that never left its window, when the host says so only as the phone that asked wakes, %s", async (_, asleep, lost) => {
     const { store, id, b } = await left("before its call left");
     let slept = 0;
-    // Asleep from its question on: that call, and all it asks meanwhile, wait for it to wake, a minute later.
+    let questions = 0;
+    // Asleep from its question on, or from the second where the first was answered by nobody: that call, and all it asks
+    // meanwhile, wait for it to wake, the host's answer last of all.
     b.before = (call) => {
+      if (call === "runStatus" && ++questions === 1 && lost) return b.host.failNext("runStatus", "transport");
       if (call === "runStatus" && !slept) slept = Date.now();
-      return slept && Date.now() < slept + 67 * SECOND ? new Promise((resolve) => setTimeout(resolve, slept + 67 * SECOND - Date.now())) : undefined;
+      const wakes = slept + asleep + (call === "runStatus" ? 300 : 0);
+      return slept && Date.now() < wakes ? new Promise((resolve) => setTimeout(resolve, wakes - Date.now())) : undefined;
     };
     void b.data.turns.stop(id).catch(() => {});
-    await vi.advanceTimersByTimeAsync(3 * MINUTE);
+    await vi.advanceTimersByTimeAsync(asleep + 2 * MINUTE);
     await quiet();
     expect(slept).toBeGreaterThan(0);
     expect(await onceEach(store)).toEqual([]);
+    // Nothing is left open at the host for it.
+    expect([...store.model.sessions.values()].filter(({ revoked }) => !revoked)).toEqual([]);
+  });
+
+  test("is there for a call the host had, when it says so only as the phone that asked wakes: at what it took", async () => {
+    const { store, id, b } = await left("as the host had it");
+    store.model.runs[0].script.credits = 0.31;
+    let slept = 0;
+    b.before = (call) => {
+      if (call === "runStatus" && !slept) slept = Date.now();
+      const wakes = slept + 2 * MINUTE + (call === "runStatus" ? 300 : 0);
+      return slept && Date.now() < wakes ? new Promise((resolve) => setTimeout(resolve, wakes - Date.now())) : undefined;
+    };
+    void b.data.turns.stop(id).catch(() => {});
+    await vi.advanceTimersByTimeAsync(4 * MINUTE);
+    expect(await onceEach(store)).toMatchObject([{ outcome: "stopped", cost_source: "reported", cost: 0.31 }]);
   });
 
   test.each([
