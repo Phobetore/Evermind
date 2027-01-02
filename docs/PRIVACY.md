@@ -6,10 +6,11 @@ it: nothing below applies to it.
 
 ## What is kept, and where
 
-Your characters, personas, conversations, their memory, your pictures, your settings and the history
-of the Energy you used are kept in your own Anna storage, under your account. Evermind has no server
-of its own and no copy of them. Nothing in Evermind sends them to the people who make it, who have
-no way to read them.
+Your characters, personas, conversations, their memory, your pictures, your settings (the language and
+the display among them), the messages you have begun and not sent yet, and the history of the Energy
+you used are kept in your own Anna storage, under your account. Evermind has no server of its own and
+no copy of them. Nothing in Evermind sends them to the people who make it, who have no way to read
+them.
 
 ## What is sent to an AI
 
